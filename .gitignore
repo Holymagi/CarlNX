@@ -1,0 +1,17 @@
+.devenv*
+.direnv
+devenv.local.nix
+
+# original game files, never commit
+*.exe
+*.dll
+*.idb
+*.i64
+deps
+/data/
+/lib/
+
+# build outputs
+build/
+__pycache__/
+release_carlnx/
