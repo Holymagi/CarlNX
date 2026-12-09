@@ -6,7 +6,31 @@
 #include <string.h>
 #include <sys/stat.h>
 #include <unistd.h>
+#include <malloc.h>
 #include <switch.h>
+
+void PortSwitchQuerySysInfo(int *outAppletType, int *outDocked,
+                            double *outFreeMB, double *outUsedMB, double *outTotalMB)
+{
+    u64 totalMem = 0, usedMem = 0;
+    svcGetInfo(&totalMem, InfoType_TotalMemorySize, CUR_PROCESS_HANDLE, 0);
+    svcGetInfo(&usedMem, InfoType_UsedMemorySize, CUR_PROCESS_HANDLE, 0);
+    struct mallinfo mi = mallinfo();
+    u64 freeArena = mi.fordblks > 0 ? (u64)mi.fordblks : 0;
+    u64 unmapped = totalMem > usedMem ? (totalMem - usedMem) : 0;
+    u64 freeBytes = unmapped + freeArena;
+    u64 usedBytes = totalMem > freeBytes ? (totalMem - freeBytes) : usedMem;
+    if (outAppletType)
+        *outAppletType = (int)appletGetAppletType();
+    if (outDocked)
+        *outDocked = (appletGetOperationMode() == AppletOperationMode_Console) ? 1 : 0;
+    if (outFreeMB)
+        *outFreeMB = (double)freeBytes / (1024.0 * 1024.0);
+    if (outUsedMB)
+        *outUsedMB = (double)usedBytes / (1024.0 * 1024.0);
+    if (outTotalMB)
+        *outTotalMB = (double)totalMem / (1024.0 * 1024.0);
+}
 
 // Compact 8x8 ASCII bitmap font (32..126), MSB = left pixel
 static const unsigned char kFont8x8[95][8] = {

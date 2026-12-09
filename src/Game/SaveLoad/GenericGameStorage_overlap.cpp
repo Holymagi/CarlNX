@@ -46,13 +46,25 @@
 // itself is PC's, byte for byte. Our name
 static char SaveTempName[MAX_PATH + 4];
 
+#ifdef __SWITCH__
+extern "C" void PortSwitchLog(const char *format, ...);
+#endif
+
 // the slot's file replaced by the whole new one, or (whole false: the save failed) the new one thrown away. Our name
 static bool FinishSaveFile(bool whole, const char *slotFileName)
 {
     if (whole && MoveFileExA(SaveTempName, slotFileName,
                              MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH))
+    {
+#ifdef __SWITCH__
+        PortSwitchLog("[Save] FinishSaveFile OK: %s -> %s", SaveTempName, slotFileName);
+#endif
         return true;
+    }
 
+#ifdef __SWITCH__
+    PortSwitchLog("[Save] FinishSaveFile FAILED (whole=%d): %s -> %s", (int)whole, SaveTempName, slotFileName);
+#endif
     DeleteFileA(SaveTempName);
     return false;
 }
@@ -652,9 +664,18 @@ bool CGenericGameStorage::OpenFileForWriting()
 {
     // (fix) PC opened the slot's own file: the save goes to a file beside it first (SaveTempName above)
     sprintf(SaveTempName, "%s.tmp", ms_ValidSaveName);
+#ifdef __SWITCH__
+    // Ensure no stale temporary file or open handle remains on sdmc:/ before creating the fresh temp save
+    if (ms_FileHandle != 0)
+        CloseFile();
+    DeleteFileA(SaveTempName);
+#endif
     ms_FileHandle = CFileMgr::OpenFile(SaveTempName, "wb");
     if (ms_FileHandle == 0)
     {
+#ifdef __SWITCH__
+        PortSwitchLog("[Save] OpenFileForWriting FAILED: %s", SaveTempName);
+#endif
         PcSaveHelper.SetErrorCode(LOAD_NOT_SUCCESS_OPEN_ERR);
         return false;
     }

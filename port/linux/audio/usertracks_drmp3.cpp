@@ -103,35 +103,67 @@ struct tPortAudioFile
     bool Open(const char *path, CAEDataStream *stream)
     {
         if (path) {
-            fp = fopen(ResolvePath(path).c_str(), "rb");
-            if (!fp)
+            std::string resolved = ResolvePath(path);
+#ifdef __SWITCH__
+            PortSwitchLog("[dr_mp3] Parsing file start: %s", resolved.c_str());
+#endif
+            fp = fopen(resolved.c_str(), "rb");
+            if (!fp) {
+#ifdef __SWITCH__
+                PortSwitchLog("[dr_mp3] fopen failed: %s", resolved.c_str());
+#endif
                 return false;
+            }
             ioBuf = (char *)malloc(FILE_IO_BUFFER_BYTES);
             if (ioBuf)
                 setvbuf(fp, ioBuf, _IOFBF, FILE_IO_BUFFER_BYTES);
-            if (!drmp3_init(&mp3, FileRead, FileSeek, FileTell, NULL, fp, NULL))
+            if (!drmp3_init(&mp3, FileRead, FileSeek, FileTell, NULL, fp, NULL)) {
+#ifdef __SWITCH__
+                PortSwitchLog("[dr_mp3] drmp3_init failed: %s", resolved.c_str());
+#endif
                 return false;
+            }
         } else if (stream) {
+#ifdef __SWITCH__
+            PortSwitchLog("[dr_mp3] Parsing stream start (track stream=%p)", (void *)stream);
+#endif
             stream->Seek(0, FILE_BEGIN);
-            if (!drmp3_init(&mp3, StreamRead, StreamSeek, StreamTell, NULL, stream, NULL))
+            if (!drmp3_init(&mp3, StreamRead, StreamSeek, StreamTell, NULL, stream, NULL)) {
+#ifdef __SWITCH__
+                PortSwitchLog("[dr_mp3] drmp3_init failed on stream=%p", (void *)stream);
+#endif
                 return false;
+            }
         } else {
             return false;
         }
 
         mp3Open = true;
-        if (mp3.sampleRate == 0 || mp3.channels < 1 || mp3.channels > 2)
+        if (mp3.sampleRate == 0 || mp3.channels < 1 || mp3.channels > 2) {
+#ifdef __SWITCH__
+            PortSwitchLog("[dr_mp3] Invalid format (rate=%u, ch=%u) for %s",
+                          (unsigned)mp3.sampleRate, (unsigned)mp3.channels, path ? path : "(stream)");
+#endif
             return false;
+        }
 
         drmp3_uint64 totalFrames = drmp3_get_pcm_frame_count(&mp3);
-        if (totalFrames == 0)
+        if (totalFrames == 0) {
+#ifdef __SWITCH__
+            PortSwitchLog("[dr_mp3] Zero PCM frames decoded for %s", path ? path : "(stream)");
+#endif
             return false;
+        }
         drmp3_seek_to_pcm_frame(&mp3, 0);
 
         sampleRate = (int)mp3.sampleRate;
         channels = (int)mp3.channels;
         lengthMs = (long)((totalFrames * 1000ULL) / (unsigned long long)sampleRate);
         ended = false;
+#ifdef __SWITCH__
+        PortSwitchLog("[dr_mp3] Parsed OK: %s (rate=%dHz, ch=%d, duration=%ldms)",
+                      path ? path : "(stream)", sampleRate, channels, lengthMs);
+#endif
         return true;
     }
 

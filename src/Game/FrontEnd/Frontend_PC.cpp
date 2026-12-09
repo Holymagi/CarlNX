@@ -2040,8 +2040,8 @@ void CMenuManager::DrawControllerBound(uint16 StartingYPos, bool bOppositeScreen
             case JOYBUTTON_SEVEN:     swLabel = "~k~ L"; break;
             case JOYBUTTON_EIGHT:     swLabel = "~j~ R"; break;
             case JOYBUTTON_NINE:      swLabel = "~-~ -"; break;
-            case JOYBUTTON_TEN:       swLabel = "~a~ L-Stick"; break;
-            case JOYBUTTON_ELEVEN:    swLabel = "~c~ R-Stick"; break;
+            case JOYBUTTON_TEN:       swLabel = "~a~ L3"; break;
+            case JOYBUTTON_ELEVEN:    swLabel = "~c~ R3"; break;
             case JOYBUTTON_TWELVE:    swLabel = "~+~ +"; break;
             case JOYBUTTON_THIRTEEN:  swLabel = "~u~ Up"; break;
             case JOYBUTTON_FOURTEEN:  swLabel = "~>~ Right"; break;
@@ -2051,24 +2051,42 @@ void CMenuManager::DrawControllerBound(uint16 StartingYPos, bool bOppositeScreen
                 switch ((e_ControllerAction)OptionToDisplay)
                 {
                 case GO_FORWARD:
-                case GO_BACK:
-                case GO_LEFT:
-                case GO_RIGHT:
-                case VEHICLE_STEER_LEFT:
-                case VEHICLE_STEER_RIGHT:
                 case VEHICLE_STEER_UP:
+                    swLabel = "~[~ L-Stick Up";
+                    break;
+                case GO_BACK:
                 case VEHICLE_STEER_DOWN:
-                    swLabel = "~(~ L-Stick";
+                    swLabel = "~]~ L-Stick Down";
+                    break;
+                case GO_LEFT:
+                case VEHICLE_STEER_LEFT:
+                    swLabel = "~{~ L-Stick Left";
+                    break;
+                case GO_RIGHT:
+                case VEHICLE_STEER_RIGHT:
+                    swLabel = "~}~ L-Stick Right";
+                    break;
+                case PED_1RST_PERSON_LOOK_UP:
+                case VEHICLE_TURRETUP:
+                    swLabel = "~;~ R-Stick Up";
+                    break;
+                case PED_1RST_PERSON_LOOK_DOWN:
+                case VEHICLE_TURRETDOWN:
+                    swLabel = "~:~ R-Stick Down";
                     break;
                 case PED_1RST_PERSON_LOOK_LEFT:
-                case PED_1RST_PERSON_LOOK_RIGHT:
-                case PED_1RST_PERSON_LOOK_UP:
-                case PED_1RST_PERSON_LOOK_DOWN:
                 case VEHICLE_TURRETLEFT:
+                    swLabel = "~,~ R-Stick Left";
+                    break;
+                case PED_1RST_PERSON_LOOK_RIGHT:
                 case VEHICLE_TURRETRIGHT:
-                case VEHICLE_TURRETUP:
-                case VEHICLE_TURRETDOWN:
-                    swLabel = "~)~ R-Stick";
+                    swLabel = "~.~ R-Stick Right";
+                    break;
+                case PED_WALK:
+                    swLabel = "~(~ L-Stick (Tilt)";
+                    break;
+                case PED_CENTER_CAMERA_BEHIND_PLAYER:
+                    swLabel = "~m~ ZL";
                     break;
                 default:
                     break;
@@ -2116,7 +2134,9 @@ void CMenuManager::DrawControllerBound(uint16 StartingYPos, bool bOppositeScreen
             }
             else if (NumOfOptionsFoundWithOrder == 0)
             {
+#ifndef __SWITCH__
                 MenuIsAbleToQuit = false;
+#endif
 
                 if (ListSelection != OptionProcessing)
                 {
@@ -2322,6 +2342,7 @@ void CMenuManager::RedefineScreenUserInput(bool8 *EnterMenuOption, bool8 *GoBack
 
     if (*GoBackOneMenu)
     {
+#ifndef __SWITCH__
         if (MenuIsAbleToQuit)
         {
             // check the other screen's controls too: bOppositeScreen counts its unbound actions without drawing
@@ -2335,6 +2356,7 @@ void CMenuManager::RedefineScreenUserInput(bool8 *EnterMenuOption, bool8 *GoBack
         }
         else
             DisplayWarningScreenForUnboundControls = REDEFINE_ERROR_UNBOUND_GENERAL;
+#endif
     }
 }
 

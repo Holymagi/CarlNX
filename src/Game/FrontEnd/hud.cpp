@@ -1998,6 +1998,11 @@ void CHud::DrawMissionTitle()
         BigMessageInUse[BIG_MESSAGE_TITLE] = 0.0f;
 }
 
+#ifdef __SWITCH__
+extern "C" void PortSwitchLog(const char *format, ...);
+extern "C" void PortSwitchGetMemMB(double *outFreeMB, double *outUsedMB, double *outTotalMB);
+#endif
+
 void CHud::DrawAfterFade()
 {
     RwRenderStateSet(rwRENDERSTATETEXTUREFILTER, (void *)rwFILTERNEAREST);
@@ -2006,6 +2011,7 @@ void CHud::DrawAfterFade()
     RwRenderStateSet(rwRENDERSTATEVERTEXALPHAENABLE, (void *)FALSE);
 
 #ifdef CARLNX_BETA_BUILD
+    if (!FrontEndMenuManager.m_field5c && !CTimer::m_UserPause)
     {
         static DWORD lastTick = 0;
         static unsigned int frames = 0;
@@ -2035,6 +2041,75 @@ void CHud::DrawAfterFade()
         CFont::PrintString(SCALE_HUD_X(14.0f), SCALE_HUD_Y(24.0f), fpsText);
         CFont::SetEdge(0);
         CFont::RenderFontBuffer();
+    }
+#endif
+
+#ifdef __SWITCH__
+    {
+        static DWORD s_telWindowStart = 0;
+        static DWORD s_prevFrameTick = 0;
+        static unsigned int s_telFrames = 0;
+        static DWORD s_worstSpikeMs = 0;
+        DWORD nowTick = GetTickCount();
+
+        if (FrontEndMenuManager.m_field5c || CTimer::m_UserPause)
+        {
+            // Ignore pause/menu idle duration so resuming gameplay doesn't register a fake frame spike
+            s_prevFrameTick = 0;
+        }
+        else
+        {
+            if (s_telWindowStart == 0)
+                s_telWindowStart = nowTick;
+            if (s_prevFrameTick != 0)
+            {
+                DWORD dt = nowTick - s_prevFrameTick;
+                if (dt > s_worstSpikeMs)
+                    s_worstSpikeMs = dt;
+            }
+            s_prevFrameTick = nowTick;
+            s_telFrames++;
+
+            DWORD elapsedMs = nowTick - s_telWindowStart;
+            if (elapsedMs >= 10000)
+            {
+                double avgFps = (double)s_telFrames * 1000.0 / (double)elapsedMs;
+                double freeMB = 0.0, usedMB = 0.0, totalMB = 0.0;
+                PortSwitchGetMemMB(&freeMB, &usedMB, &totalMB);
+
+                char radioBuf[64];
+                if (AudioEngine.IsRadioOn())
+                {
+                    Int8 stId = AudioEngine.GetCurrentRadioStationID();
+                    GxtChar *gxtName = AudioEngine.GetRadioStationName(stId);
+                    char stName[32];
+                    int ni = 0;
+                    if (gxtName)
+                    {
+                        while (gxtName[ni] != 0 && ni < (int)sizeof(stName) - 1)
+                        {
+                            stName[ni] = (char)(gxtName[ni] & 0x7F);
+                            ni++;
+                        }
+                    }
+                    stName[ni] = '\0';
+                    snprintf(radioBuf, sizeof(radioBuf), "ON(id=%d,%s%s)", (int)stId,
+                             stName[0] ? stName : "unknown",
+                             AudioEngine.IsRadioRetuneInProgress() ? ",retuning" : "");
+                }
+                else
+                {
+                    snprintf(radioBuf, sizeof(radioBuf), "OFF");
+                }
+
+                PortSwitchLog("[Telemetry] avg_fps=%.1f worst_spike=%ums radio=%s free_heap=%.1fMB (used=%.1f/%.1fMB)",
+                              avgFps, (unsigned)s_worstSpikeMs, radioBuf, freeMB, usedMB, totalMB);
+
+                s_telWindowStart = nowTick;
+                s_telFrames = 0;
+                s_worstSpikeMs = 0;
+            }
+        }
     }
 #endif
 

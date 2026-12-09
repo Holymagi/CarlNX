@@ -570,7 +570,8 @@ void CMenuManager::DrawBackground()
 #ifdef __SWITCH__
         if (GETTIMEINMILLISECONDS() - LastFrame > UNBOUND_WARNING_TIME ||
             ((CPad::GetPad(CurrentPadInUse)->GetEscapeJustDown() ||
-              CPad::GetPad(CurrentPadInUse)->ButtonTriangleJustDown()) &&
+              CPad::GetPad(CurrentPadInUse)->ButtonTriangleJustDown() ||
+              CPad::GetPad(CurrentPadInUse)->ButtonCrossJustDown()) &&
              GETTIMEINMILLISECONDS() - LastFrame > UNBOUND_WARNING_MIN_TIME))
 #else
         if (GETTIMEINMILLISECONDS() - LastFrame > UNBOUND_WARNING_TIME ||
@@ -3522,13 +3523,6 @@ void CMenuManager::SmallMessageScreen(const char *pMsg)
                      RsGlobal.screenHeight - StretchY(165.0f)),
                NULL, 0, CRGBA(0, 0, 0, 255), SWIRLS_NONE, true);
 
-    Int32 num_lines = CFont::GetNumberLines(StretchX(320.0f), StretchY(135.0f), TheText.Get(pMsg));
-    Int32 y_position;
-    if (num_lines > 1)
-        y_position = StretchY(200.0f) - num_lines * StretchY(9.0f);
-    else
-        y_position = StretchY(190.0f);
-
     char *pMessageString = TheText.Get(pMsg);
     if (!TheText.IsBasicTextLoaded())
     {
@@ -3536,5 +3530,25 @@ void CMenuManager::SmallMessageScreen(const char *pMsg)
             _stricmp("CDERROR", pMsg))
             AsciiToGxtChar(TheText.GetLoadedCDErrorText(), pMessageString);
     }
+#ifdef __SWITCH__
+    char switchMsgBuf[512];
+    if (pMessageString && strstr(pMessageString, "ESC"))
+    {
+        strncpy(switchMsgBuf, pMessageString, sizeof(switchMsgBuf) - 1);
+        switchMsgBuf[sizeof(switchMsgBuf) - 1] = '\0';
+        for (char *hit = strstr(switchMsgBuf, "ESC"); hit != NULL; hit = strstr(hit + 3, "ESC"))
+        {
+            hit[0] = '~';
+            hit[1] = 'o';
+            hit[2] = '~';
+        }
+        pMessageString = switchMsgBuf;
+    }
+    Int32 num_lines = CFont::GetNumberLines(StretchX(320.0f), StretchY(135.0f), pMessageString);
+    Int32 y_position = (num_lines > 1) ? (StretchY(200.0f) - num_lines * StretchY(9.0f)) : StretchY(190.0f);
+#else
+    Int32 num_lines = CFont::GetNumberLines(StretchX(320.0f), StretchY(135.0f), TheText.Get(pMsg));
+    Int32 y_position = (num_lines > 1) ? (StretchY(200.0f) - num_lines * StretchY(9.0f)) : StretchY(190.0f);
+#endif
     CFont::PrintString(StretchX(320.0f), y_position, pMessageString);
 }

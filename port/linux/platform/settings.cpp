@@ -14,6 +14,15 @@
 #include <map>
 #include <string>
 
+#ifdef __SWITCH__
+#include <pthread.h>
+#include <stdarg.h>
+#include <sys/stat.h>
+#include <time.h>
+extern "C" void PortSwitchQuerySysInfo(int *outAppletType, int *outDocked,
+                                       double *outFreeMB, double *outUsedMB, double *outTotalMB);
+#endif
+
 // the compat header's renames: this file works on real paths
 #undef fopen
 
@@ -122,3 +131,97 @@ void PortSettingsSetInt(const char *section, const char *name, int value)
     snprintf(text, sizeof(text), "%d", value);
     PortSettingsSetString(section, name, text);
 }
+
+#ifdef __SWITCH__
+namespace {
+pthread_mutex_t gSwitchLogLock = PTHREAD_MUTEX_INITIALIZER;
+FILE *gSwitchLogFile = NULL;
+bool gSwitchLogReady = false;
+struct timespec gSwitchLogBoot = {0, 0};
+
+void EnsureSwitchLogLocked()
+{
+    if (gSwitchLogReady)
+        return;
+    gSwitchLogReady = true;
+    clock_gettime(CLOCK_MONOTONIC, &gSwitchLogBoot);
+
+    const char *userDir = PortUserDirectory();
+    if (!userDir || !userDir[0])
+        return;
+
+    std::string logPath = std::string(userDir) + "/carlnx.log";
+    std::string prevPath = std::string(userDir) + "/carlnx.prev.log";
+    struct stat st;
+    if (stat(logPath.c_str(), &st) == 0) {
+        remove(prevPath.c_str());
+        rename(logPath.c_str(), prevPath.c_str());
+    }
+    gSwitchLogFile = fopen(logPath.c_str(), "w");
+    if (gSwitchLogFile) {
+        setvbuf(gSwitchLogFile, NULL, _IOLBF, 0);
+        fprintf(gSwitchLogFile, "[00:00.000] === CarlNX v0.2.0 BETA Diagnostic Log ===\n");
+        fflush(gSwitchLogFile);
+    }
+}
+}  // namespace
+
+extern "C" void PortSwitchGetMemMB(double *outFreeMB, double *outUsedMB, double *outTotalMB)
+{
+    PortSwitchQuerySysInfo(NULL, NULL, outFreeMB, outUsedMB, outTotalMB);
+}
+
+extern "C" void PortSwitchLogInit()
+{
+    pthread_mutex_lock(&gSwitchLogLock);
+    EnsureSwitchLogLocked();
+    pthread_mutex_unlock(&gSwitchLogLock);
+
+    int appletType = 0, docked = 0;
+    double freeMB = 0.0, usedMB = 0.0, totalMB = 0.0;
+    PortSwitchQuerySysInfo(&appletType, &docked, &freeMB, &usedMB, &totalMB);
+    PortSwitchLog("[Boot] user_dir=%s applet_type=%d mode=%s mem_free=%.1fMB mem_total=%.1fMB",
+                  PortUserDirectory(), appletType,
+                  docked ? "Docked" : "Handheld",
+                  freeMB, totalMB);
+}
+
+extern "C" void PortSwitchLog(const char *format, ...)
+{
+    if (!format)
+        return;
+    pthread_mutex_lock(&gSwitchLogLock);
+    if (!gSwitchLogReady)
+        EnsureSwitchLogLocked();
+    if (!gSwitchLogFile) {
+        pthread_mutex_unlock(&gSwitchLogLock);
+        return;
+    }
+
+    struct timespec now = {0, 0};
+    clock_gettime(CLOCK_MONOTONIC, &now);
+    long long secDiff = (long long)now.tv_sec - (long long)gSwitchLogBoot.tv_sec;
+    long long nsecDiff = (long long)now.tv_nsec - (long long)gSwitchLogBoot.tv_nsec;
+    long long totalMs = secDiff * 1000LL + nsecDiff / 1000000LL;
+    if (totalMs < 0)
+        totalMs = 0;
+    unsigned int mins = (unsigned int)(totalMs / 60000LL);
+    unsigned int secs = (unsigned int)((totalMs / 1000LL) % 60LL);
+    unsigned int ms = (unsigned int)(totalMs % 1000LL);
+
+    char msg[1024];
+    va_list args;
+    va_start(args, format);
+    int n = vsnprintf(msg, sizeof(msg), format, args);
+    va_end(args);
+    if (n > 0) {
+        size_t len = (size_t)n < sizeof(msg) ? (size_t)n : sizeof(msg) - 1;
+        while (len > 0 && (msg[len - 1] == '\n' || msg[len - 1] == '\r'))
+            msg[--len] = '\0';
+    }
+
+    fprintf(gSwitchLogFile, "[%02u:%02u.%03u] %s\n", mins, secs, ms, msg);
+    fflush(gSwitchLogFile);
+    pthread_mutex_unlock(&gSwitchLogLock);
+}
+#endif

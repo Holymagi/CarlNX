@@ -2,16 +2,63 @@
 .direnv
 devenv.local.nix
 
-# original game files, never commit
+# original game files & user media, never commit
 *.exe
 *.dll
 *.idb
 *.i64
 deps
+/anim/
+/audio/
 /data/
 /lib/
+/models/
+/movies/
+/text/
+release/**/anim/
+release/**/audio/
+release/**/data/
+release/**/models/
+release/**/movies/
+release/**/text/
+*.img
+*.dir
+*.txd
+*.dff
+*.col
+*.ifp
+*.ipl
+*.ide
+*.gxt
+*.sfx
+*.mpg
+*.mp3
+*.ogg
+*.wav
 
-# build outputs
+# runtime saves, configs & diagnostic logs
+GTASAsf*.b
+gta_sa.set
+sa-ufiles.dat
+sa-utrax.dat
+replay.rep
+stats.html
+settings.ini
+*.log
+
+# build outputs & temporary binaries
 build/
 __pycache__/
 release_carlnx/
+SDCARD_READY/
+**/SDCARD_READY/
+/*.nro
+*.elf
+*.elf.symbols.txt
+*.nacp
+*.o
+*.obj
+*.tmp
+*.new
+*.swp
+release/

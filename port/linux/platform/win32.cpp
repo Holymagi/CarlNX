@@ -428,6 +428,31 @@ BOOL WINAPI DeleteFileA(LPCSTR name) { return unlink(ResolvePath(name).c_str()) 
 BOOL WINAPI MoveFileExA(LPCSTR from, LPCSTR to, DWORD flags)
 {
     std::string source = ResolvePath(from), target = ResolvePath(to);
+#ifdef __SWITCH__
+    // On libnx fsdev (sdmc:/), fsFsRenameFile fails with EEXIST whenever destination already exists.
+    // Remove the existing destination file first when MOVEFILE_REPLACE_EXISTING is requested.
+    struct stat targetStat;
+    bool targetExists = (stat(target.c_str(), &targetStat) == 0);
+    if (!(flags & MOVEFILE_REPLACE_EXISTING) && targetExists) {
+        lastError = FromErrno(EEXIST);
+        return FALSE;
+    }
+    if ((flags & MOVEFILE_REPLACE_EXISTING) && targetExists && source != target) {
+        if (unlink(target.c_str()) != 0 && remove(target.c_str()) != 0) {
+            int err = errno;
+            PortSwitchLog("[FS] MoveFileExA unlink existing target failed: %s (errno=%d: %s)",
+                          target.c_str(), err, strerror(err));
+        }
+    }
+    if (rename(source.c_str(), target.c_str()) != 0) {
+        int err = errno;
+        lastError = FromErrno(err);
+        PortSwitchLog("[FS] MoveFileExA rename failed: %s -> %s (errno=%d: %s)",
+                      source.c_str(), target.c_str(), err, strerror(err));
+        return FALSE;
+    }
+    return TRUE;
+#else
     if (flags & MOVEFILE_WRITE_THROUGH) {
         int fd = open(source.c_str(), O_RDONLY);
         if (fd >= 0) {
@@ -444,6 +469,7 @@ BOOL WINAPI MoveFileExA(LPCSTR from, LPCSTR to, DWORD flags)
         return FALSE;
     }
     return TRUE;
+#endif
 }
 
 // A file's attributes as Win32 has them: a folder, or a plain file. stat follows symbolic links, which stand for the

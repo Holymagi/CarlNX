@@ -166,6 +166,10 @@ bool CUserTracksStuff::InitializeUtrax()
     return true;
 }
 
+#ifdef __SWITCH__
+extern "C" void PortSwitchLog(const char *format, ...);
+#endif
+
 bool CUserTracksStuff::readSaUtraxDat()
 {
     CFileMgr::SetDirMyDocuments();
@@ -187,6 +191,9 @@ bool CUserTracksStuff::readSaUtraxDat()
     m_pTrackInfo = (tUserTrackInfo *)CMemoryMgr::Malloc(size, 0);
     CFileMgr::Read(file, (char *)m_pTrackInfo, size);
     CFileMgr::CloseFile(file);
+#ifdef __SWITCH__
+    PortSwitchLog("[UserTracks] readSaUtraxDat loaded %u track entries", (unsigned)m_nNumTracks);
+#endif
     return true;
 }
 
@@ -346,6 +353,10 @@ CAEStreamingDecoder *CUserTracksStuff::CreateDecoder(Int32 TrackID)
 
     if (!pPath)
         return NULL;
+#ifdef __SWITCH__
+    PortSwitchLog("[UserTracks] CreateDecoder(id=%d/%d, type=%d): %s",
+                  (int)TrackID, (int)m_nNumTracks, (int)m_pTrackInfo[TrackID].m_nType, pPath);
+#endif
     CAEStreamingDecoder *pDecoder = NULL;
 
     if (m_pTrackInfo[TrackID].m_nType == USER_TRACK_QUICKTIME)
@@ -399,14 +410,28 @@ Int32 CUserTracksStuff::writeSaUtraxDat(char *pPath, std::vector<tUserTrackInfo 
     lstrcpyA(pSearch, pPath);
     lstrcatA(pSearch, "\\*.*");
     Int32 numTracks = 0;
+#ifdef __SWITCH__
+    PortSwitchLog("[UserTracks] Scanning directory (depth=%d): %s (pattern=%s)", (int)depth, pPath, pSearch);
+#endif
     HANDLE hFind = FindFirstFileA(pSearch, &FindData);
     delete[] pSearch;
+#ifdef __SWITCH__
+    if (hFind == INVALID_HANDLE_VALUE)
+        PortSwitchLog("[UserTracks] FindFirstFileA returned no entries for: %s (err=%lu)",
+                      pPath, (unsigned long)GetLastError());
+#endif
     if (hFind != INVALID_HANDLE_VALUE)
     {
+#ifdef __SWITCH__
+    Int32 entriesSeen = 0;
+#endif
     do
     {
         if (FindData.cFileName[0] == '.')
             continue;
+#ifdef __SWITCH__
+        entriesSeen++;
+#endif
         if (FindData.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY)
         {
             char *pFolder = new char[lstrlenA(pPath) + lstrlenA(FindData.cFileName) + 2];
@@ -468,6 +493,10 @@ Int32 CUserTracksStuff::writeSaUtraxDat(char *pPath, std::vector<tUserTrackInfo 
             pInfo->m_nPathOffset = *pOffset;
             pInfo->m_nPathLength = length;
             pInfo->m_nType = getAudioFileTypeByName(pFile);
+#ifdef __SWITCH__
+            PortSwitchLog("[UserTracks] Found audio track #%d (type=%d): %s",
+                          (int)(numTracks + 1), (int)pInfo->m_nType, pFile);
+#endif
             CFileMgr::Write(file, pFile, length);
             delete[] pFile;
             pTracks->push_back(pInfo);
@@ -475,6 +504,10 @@ Int32 CUserTracksStuff::writeSaUtraxDat(char *pPath, std::vector<tUserTrackInfo 
             *pOffset += length;
         }
     } while (FindNextFileA(hFind, &FindData));
+#ifdef __SWITCH__
+    PortSwitchLog("[UserTracks] Directory %s: entries_seen=%d audio_tracks_matched=%d",
+                  pPath, (int)entriesSeen, (int)numTracks);
+#endif
     FindClose(hFind);
     }
     return numTracks;
@@ -497,11 +530,17 @@ DWORD WINAPI writeUtraxThread(LPVOID pParam)
 
     if (!file)
     {
+#ifdef __SWITCH__
+        PortSwitchLog("[UserTracks] ERROR: failed to open sa-ufiles.dat for writing");
+#endif
         pUserTracks->m_nScanState = USER_TRACKS_SCAN_FAILED;
         return 0;
     }
 
     char *pPath = UserFilePath("User Tracks\\");
+#ifdef __SWITCH__
+    PortSwitchLog("[UserTracks] writeUtraxThread started: target=%s", pPath);
+#endif
     Int32 numTracks = pUserTracks->writeSaUtraxDat(pPath, &tracks, file, &offset, 0);
     delete[] pPath;
     CFileMgr::CloseFile(file);
@@ -518,6 +557,9 @@ DWORD WINAPI writeUtraxThread(LPVOID pParam)
     CFileMgr::CloseFile(file);
     FrontEndMenuManager.m_PrefsLastUserTrackID = 0;
     pUserTracks->m_nScanState = USER_TRACKS_SCAN_DONE;
+#ifdef __SWITCH__
+    PortSwitchLog("[UserTracks] writeUtraxThread completed: total_tracks=%d", (int)numTracks);
+#endif
     CoUninitialize();
     return 0;
 }

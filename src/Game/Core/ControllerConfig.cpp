@@ -2660,18 +2660,43 @@ void CControllerConfigManager::GetGxtStringOfCommandKeys(UInt16 KeyIndex, char *
     {
         switch ((e_ControllerAction)KeyIndex)
         {
-        case PED_1RST_PERSON_LOOK_LEFT:
-        case PED_1RST_PERSON_LOOK_RIGHT:
+        case GO_FORWARD:
+        case VEHICLE_STEER_UP:
+            pRetString = (char *)"~[~"; // Switch L-Stick Up
+            break;
+        case GO_BACK:
+        case VEHICLE_STEER_DOWN:
+            pRetString = (char *)"~]~"; // Switch L-Stick Down
+            break;
+        case GO_LEFT:
+        case VEHICLE_STEER_LEFT:
+            pRetString = (char *)"~{~"; // Switch L-Stick Left
+            break;
+        case GO_RIGHT:
+        case VEHICLE_STEER_RIGHT:
+            pRetString = (char *)"~}~"; // Switch L-Stick Right
+            break;
         case PED_1RST_PERSON_LOOK_UP:
-        case PED_1RST_PERSON_LOOK_DOWN:
-        case VEHICLE_TURRETLEFT:
-        case VEHICLE_TURRETRIGHT:
         case VEHICLE_TURRETUP:
+            pRetString = (char *)"~;~"; // Switch R-Stick Up
+            break;
+        case PED_1RST_PERSON_LOOK_DOWN:
         case VEHICLE_TURRETDOWN:
-            pRetString = (char *)"~)~"; // Switch R-Stick
+            pRetString = (char *)"~:~"; // Switch R-Stick Down
+            break;
+        case PED_1RST_PERSON_LOOK_LEFT:
+        case VEHICLE_TURRETLEFT:
+            pRetString = (char *)"~,~"; // Switch R-Stick Left
+            break;
+        case PED_1RST_PERSON_LOOK_RIGHT:
+        case VEHICLE_TURRETRIGHT:
+            pRetString = (char *)"~.~"; // Switch R-Stick Right
+            break;
+        case PED_CENTER_CAMERA_BEHIND_PLAYER:
+            pRetString = (char *)"~m~"; // Switch ZL (Target / Center Camera)
             break;
         default:
-            pRetString = (char *)"~(~"; // Switch L-Stick
+            pRetString = (char *)"~(~"; // Switch L-Stick (e.g. Walk)
             break;
         }
     }

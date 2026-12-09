@@ -1938,6 +1938,9 @@ int main(int argc, char **argv)
     // the game's folder, before anything reads it (CFileMgr::Initialise takes the working directory)
     if (!PortSelectDataDirectory(&argc, argv))
         return 1;
+#ifdef __SWITCH__
+    PortSwitchLogInit();
+#endif
 
 #ifndef __SWITCH__
     {
@@ -2257,5 +2260,8 @@ int main(int argc, char **argv)
     RsEventHandler(rsTERMINATE, NULL);
     PortWindowShutdown();
     CMemoryMgr::Shutdown();
+#ifdef __SWITCH__
+    PortSwitchLog("[Lifecycle] Clean shutdown completed.");
+#endif
     return 0;
 }

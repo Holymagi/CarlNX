@@ -26,16 +26,31 @@ void C_PcSave::SetSaveDirectory(const char *pDirName)
     sprintf(DefaultPCSaveFileName, "%s\\%s", pDirName, "GTASAsf");
 }
 
+#ifdef __SWITCH__
+extern "C" void PortSwitchLog(const char *format, ...);
+#endif
+
 Int8 C_PcSave::SaveSlot(int8 SlotNum)
 {
+#ifdef __SWITCH__
+    PortSwitchLog("[Save] SaveSlot(%d) started", (int)(SlotNum + 1));
+#endif
     CGenericGameStorage::MakeValidSaveName(SlotNum);
     PcSaveHelper.ErrorCode = NO_ERR_SUCCESS;
     InitUserDirectories();
     CGenericGameStorage::DoGameSpecificStuffBeforeSave();
 
     if (CGenericGameStorage::GenericSave(0))
+    {
+#ifdef __SWITCH__
+        PortSwitchLog("[Save] SaveSlot(%d) succeeded", (int)(SlotNum + 1));
+#endif
         return NO_ERR_SUCCESS;
+    }
 
+#ifdef __SWITCH__
+    PortSwitchLog("[Save] SaveSlot(%d) FAILED (ErrorCode=%d)", (int)(SlotNum + 1), (int)PcSaveHelper.ErrorCode);
+#endif
     return SAVE_NOT_SUCCESS_WRITE_ERR;
 }
 

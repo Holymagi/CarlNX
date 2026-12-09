@@ -152,13 +152,21 @@ enum
     FO_PS2_R2,
     FO_PS2_R3,
 #ifdef __SWITCH__
-    FO_SWITCH_PLUS,     // 15 ~+~
-    FO_SWITCH_MINUS,    // 16 ~-~
-    FO_SWITCH_STICK_L,  // 17 ~(~
-    FO_SWITCH_STICK_R,  // 18 ~)~
-    FO_SWITCH_DPAD_ALL, // 19 ~=~
-    FO_SWITCH_DPAD_LR,  // 20 ~|~
-    FO_SWITCH_DPAD_UD,  // 21 ~^~
+    FO_SWITCH_PLUS,          // 15 ~+~
+    FO_SWITCH_MINUS,         // 16 ~-~
+    FO_SWITCH_STICK_L,       // 17 ~(~
+    FO_SWITCH_STICK_R,       // 18 ~)~
+    FO_SWITCH_DPAD_ALL,      // 19 ~=~
+    FO_SWITCH_DPAD_LR,       // 20 ~|~
+    FO_SWITCH_DPAD_UD,       // 21 ~^~
+    FO_SWITCH_STICK_L_UP,    // 22 ~[~
+    FO_SWITCH_STICK_L_DOWN,  // 23 ~]~
+    FO_SWITCH_STICK_L_LEFT,  // 24 ~{~
+    FO_SWITCH_STICK_L_RIGHT, // 25 ~}~
+    FO_SWITCH_STICK_R_UP,    // 26 ~;~
+    FO_SWITCH_STICK_R_DOWN,  // 27 ~:~
+    FO_SWITCH_STICK_R_LEFT,  // 28 ~,~
+    FO_SWITCH_STICK_R_RIGHT, // 29 ~.~
 #endif
     FO_MAX_PS2_SYMBOLS,
 };

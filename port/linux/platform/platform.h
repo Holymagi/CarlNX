@@ -288,3 +288,11 @@ bool PortWindowSelectionDialog(PortSelectionDialog *dialog);
 struct RwCamera;
 // the camera the movies' video window draws with: the game's (Scene.camera)
 RwCamera *PortMainCamera();
+
+#ifdef __SWITCH__
+extern "C" {
+void PortSwitchLogInit();
+void PortSwitchLog(const char *format, ...) __attribute__((format(printf, 1, 2)));
+void PortSwitchGetMemMB(double *outFreeMB, double *outUsedMB, double *outTotalMB);
+}
+#endif

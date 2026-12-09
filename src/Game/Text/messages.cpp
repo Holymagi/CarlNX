@@ -616,7 +616,12 @@ void CMessages::InsertPlayerControlKeysInString(char *pString)
     CharLoop = 0;
     while (CharLoop < StringLength)
     {
+#ifdef __SWITCH__
+        if (pString[CharLoop] == '~' && pString[CharLoop + 1] == 'k' && pString[CharLoop + 2] == '~' &&
+            pString[CharLoop + 3] == '~')
+#else
         if (pString[CharLoop] == '~' && pString[CharLoop + 1] == 'k' && pString[CharLoop + 2] == '~')
+#endif
         {
             CharLoop += 4;
             Found = false;

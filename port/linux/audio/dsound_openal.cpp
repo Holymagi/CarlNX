@@ -64,6 +64,7 @@ typedef void(AL_APIENTRY *LPALBUFFERCALLBACKSOFT)(ALuint buffer, ALenum format, 
 #ifndef ALC_STEREO_BASIC_SOFT
 #define ALC_STEREO_BASIC_SOFT 0x19AE
 #endif
+extern "C" void PortSwitchLog(const char *format, ...);
 #endif
 
 #include <math.h>
@@ -1351,6 +1352,9 @@ public:
         device = alcOpenDevice(NULL);
         if (!device) {
             fprintf(stderr, "gta_sa: no OpenAL device: no sound\n");
+#ifdef __SWITCH__
+            PortSwitchLog("[OpenAL] ERROR: alcOpenDevice(NULL) returned NULL");
+#endif
             return false;
         }
         // PC's primary buffer: 48000 Hz (InitialisePrimaryBuffer(2, 48000, 16)), plain stereo and no HRTF (the 3D
@@ -1373,6 +1377,10 @@ public:
         context = alcCreateContext(device, attributes);
         if (!context || !alcMakeContextCurrent(context)) {
             fprintf(stderr, "gta_sa: no OpenAL context: no sound\n");
+#ifdef __SWITCH__
+            PortSwitchLog("[OpenAL] ERROR: alcCreateContext / alcMakeContextCurrent failed (err=0x%x)",
+                          (unsigned)alcGetError(device));
+#endif
             return false;
         }
 #ifdef __SWITCH__
@@ -1383,11 +1391,17 @@ public:
             !(pAlBufferCallbackSOFT = (LPALBUFFERCALLBACKSOFT)alGetProcAddress("alBufferCallbackSOFT"))) {
 #endif
             fprintf(stderr, "gta_sa: OpenAL has no AL_SOFT_callback_buffer (OpenAL Soft 1.21 or later): no sound\n");
+#ifdef __SWITCH__
+            PortSwitchLog("[OpenAL] ERROR: missing AL_SOFT(X)_callback_buffer");
+#endif
             return false;
         }
         // the mono buffers' stereo floats (Buffer::Spread)
         if (!alIsExtensionPresent("AL_EXT_FLOAT32")) {
             fprintf(stderr, "gta_sa: OpenAL has no AL_EXT_FLOAT32: no sound\n");
+#ifdef __SWITCH__
+            PortSwitchLog("[OpenAL] ERROR: missing AL_EXT_FLOAT32");
+#endif
             return false;
         }
         alListenerf(AL_GAIN, 1.0f);
@@ -1402,6 +1416,17 @@ public:
             GetInteger64 = (LPALCGETINTEGER64VSOFT)alcGetProcAddress(device, "alcGetInteger64vSOFT");
         StartWatchThread(&watcher, WatchMain, this);
         watching = true;
+#ifdef __SWITCH__
+        {
+            ALCint frequency = 0;
+            alcGetIntegerv(device, ALC_FREQUENCY, 1, &frequency);
+            const char *ver = alGetString(AL_VERSION);
+            const char *devName = alcGetString(device, ALC_ALL_DEVICES_SPECIFIER);
+            PortSwitchLog("[OpenAL] Initialized: version=%s device=%s rate=%dHz eax=%s",
+                          ver ? ver : "?", devName ? devName : "default", (int)frequency,
+                          eax ? "ON" : "OFF");
+        }
+#endif
         if (traceAudio) {
             ALCint frequency = 0;
             alcGetIntegerv(device, ALC_FREQUENCY, 1, &frequency);

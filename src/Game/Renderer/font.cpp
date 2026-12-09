@@ -1020,11 +1020,38 @@ float CFont::GetStringWidth(char *pInCharacters, bool8 bIncludeSpaces, bool8 bUs
             if (!bIncludeSpaces && (FoundTilda || FoundWord))
                 return Width;
 
+#ifdef __SWITCH__
+            bool isBtnIcon = false;
+            if (pCharacters[1] != '\0' && pCharacters[2] == '~')
+            {
+                switch (pCharacters[1])
+                {
+                case 'Q': case 'q': case 'T': case 't': case 'O': case 'o': case 'X': case 'x':
+                case '<': case '>': case 'U': case 'u': case 'D': case 'd':
+                case 'K': case 'k': case 'M': case 'm': case 'A': case 'a':
+                case 'J': case 'j': case 'V': case 'v': case 'C': case 'c':
+                case '+': case '-': case '(': case ')': case '=': case '|': case '^':
+                case '[': case ']': case '{': case '}': case ';': case ':': case ',': case '.':
+                    isBtnIcon = true;
+                    break;
+                default:
+                    break;
+                }
+            }
+#endif
             pCharacters++;
             while (*pCharacters != '~')
                 pCharacters++;
             pCharacters++;
 
+#ifdef __SWITCH__
+            if (isBtnIcon)
+            {
+                Width += Details.EdgeSpace + Details.ScaleY * 17.0f;
+                FoundTilda = true;
+            }
+            else
+#endif
             if (FoundWord || *pCharacters == '~')
                 FoundTilda = true;
         }
@@ -1208,6 +1235,30 @@ char *CFont::ParseToken(char *pCharacters, CRGBA &color, bool8 shadow, char *lat
         break;
     case '^':
         PS2Symbol = FO_SWITCH_DPAD_UD;
+        break;
+    case '[':
+        PS2Symbol = FO_SWITCH_STICK_L_UP;
+        break;
+    case ']':
+        PS2Symbol = FO_SWITCH_STICK_L_DOWN;
+        break;
+    case '{':
+        PS2Symbol = FO_SWITCH_STICK_L_LEFT;
+        break;
+    case '}':
+        PS2Symbol = FO_SWITCH_STICK_L_RIGHT;
+        break;
+    case ';':
+        PS2Symbol = FO_SWITCH_STICK_R_UP;
+        break;
+    case ':':
+        PS2Symbol = FO_SWITCH_STICK_R_DOWN;
+        break;
+    case ',':
+        PS2Symbol = FO_SWITCH_STICK_R_LEFT;
+        break;
+    case '.':
+        PS2Symbol = FO_SWITCH_STICK_R_RIGHT;
         break;
 #endif
     case 'N':
