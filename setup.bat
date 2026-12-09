@@ -1,32 +1,23 @@
 @echo off
 setlocal EnableExtensions EnableDelayedExpansion
-title CarlNX v0.2.0 BETA (Source Repo) - GTA San Andreas PC to Switch Setup
+cd /d "%~dp0"
+title CarlNX v0.2.0 BETA - GTA San Andreas PC to Switch Setup
 
 set "ROOT_DIR=%~dp0"
-if "%ROOT_DIR:~-1%"=="\" set "ROOT_DIR=%ROOT_DIR:~0,-1%"
+if "!ROOT_DIR:~-1!"=="\" set "ROOT_DIR=!ROOT_DIR:~0,-1!"
 
 echo ==============================================================
 echo   CarlNX v0.2.0 BETA - Nintendo Switch Setup ^& Validator
 echo ==============================================================
 echo.
 
+:: Urutan deteksi NRO: release\v0.2.0 -> build\switch -> root
 set "NRO_FILE="
-if exist "%ROOT_DIR%\build\switch\gta_sa.nro" (
-    set "NRO_FILE=%ROOT_DIR%\build\switch\gta_sa.nro"
-) else if exist "%ROOT_DIR%\release\v0.2.0\gta_sa.nro" (
-    set "NRO_FILE=%ROOT_DIR%\release\v0.2.0\gta_sa.nro"
-) else if exist "%ROOT_DIR%\gta_sa.nro" (
-    set "NRO_FILE=%ROOT_DIR%\gta_sa.nro"
-)
+if not defined NRO_FILE if exist "%~dp0release\v0.2.0\gta_sa.nro" set "NRO_FILE=%~dp0release\v0.2.0\gta_sa.nro"
+if not defined NRO_FILE if exist "%~dp0build\switch\gta_sa.nro" set "NRO_FILE=%~dp0build\switch\gta_sa.nro"
+if not defined NRO_FILE if exist "%~dp0gta_sa.nro" set "NRO_FILE=%~dp0gta_sa.nro"
 
-if "!NRO_FILE!"=="" (
-    echo [ERROR] Binary gta_sa.nro belum ditemukan!
-    echo Silakan build terlebih dahulu dari source ^(cmake --build build/switch --target gta_sa_nro^)
-    echo atau pastikan file rilis ada di release\v0.2.0\gta_sa.nro.
-    echo.
-    pause
-    exit /b 1
-)
+if not defined NRO_FILE goto :err_no_nro
 
 echo Menggunakan NRO: "!NRO_FILE!"
 echo.
@@ -34,31 +25,26 @@ echo.
 set "SRC_DIR=%~1"
 set "OUT_ROOT=%~2"
 
-if "%SRC_DIR%"=="" (
+if not defined SRC_DIR (
     echo Masukkan lokasi folder GTA: San Andreas PC Anda ^(CLEAN / Tanpa Mod^)
     echo ^(Tips: Anda bisa drag ^& drop folder GTA San Andreas ke jendela ini lalu tekan ENTER^):
     set /p "SRC_DIR=> "
 )
 
-set "SRC_DIR=!SRC_DIR:"=!"
+if defined SRC_DIR set "SRC_DIR=!SRC_DIR:"=!"
+if not defined SRC_DIR goto :err_no_src
 if "!SRC_DIR:~-1!"=="\" set "SRC_DIR=!SRC_DIR:~0,-1!"
 
-if not exist "!SRC_DIR!\" (
-    echo.
-    echo [ERROR] Folder tidak ditemukan: "!SRC_DIR!"
-    echo.
-    pause
-    exit /b 1
-)
+if not exist "!SRC_DIR!\" goto :err_no_src
 
-if "%OUT_ROOT%"=="" (
+if not defined OUT_ROOT (
     echo.
     echo Masukkan drive SD Card ^(misal E:\^) atau tekan ENTER untuk simpan ke:
-    echo   "%ROOT_DIR%\SDCARD_READY"
+    echo   "!ROOT_DIR!\SDCARD_READY"
     set /p "OUT_ROOT=> "
 )
-set "OUT_ROOT=!OUT_ROOT:"=!"
-if "!OUT_ROOT!"=="" set "OUT_ROOT=%ROOT_DIR%\SDCARD_READY"
+if defined OUT_ROOT set "OUT_ROOT=!OUT_ROOT:"=!"
+if not defined OUT_ROOT set "OUT_ROOT=!ROOT_DIR!\SDCARD_READY"
 if "!OUT_ROOT:~-1!"=="\" set "OUT_ROOT=!OUT_ROOT:~0,-1!"
 
 echo.
@@ -78,14 +64,7 @@ for %%F in (
     )
 )
 
-if "!MISSING!"=="1" (
-    echo.
-    echo [GAGAL] Folder tersebut bukan instalasi GTA: San Andreas PC yang lengkap!
-    echo Pastikan Anda memilih folder utama GTA San Andreas ^(yang berisi models, data, anim, audio, text^).
-    echo.
-    pause
-    exit /b 1
-)
+if "!MISSING!"=="1" goto :err_incomplete
 
 echo [2/3] Memeriksa keaslian file ^(Deteksi Mod / GTA Extreme Indo / CLEO^)...
 
@@ -137,20 +116,7 @@ for %%S in ("!SRC_DIR!\data\script\main.scm") do (
     )
 )
 
-if "!MOD_DETECTED!"=="1" (
-    echo.
-    echo ==============================================================
-    echo   [DITOLAK] TERDETEKSI MOD / GTA EXTREME INDONESIA!
-    echo ==============================================================
-    echo CarlNX hanya mendukung GTA: San Andreas PC yang 100%% CLEAN ^(Vanilla/Original^).
-    echo Instalasi dengan CLEO, ModLoader, file .asi, d3d9.dll, atau paket modifikasi
-    echo seperti GTA Extreme Indonesia AKAN CRASH di Nintendo Switch.
-    echo.
-    echo Solusi: Gunakan instalasi GTA: San Andreas PC v1.0 yang masih bersih ^(tanpa mod^).
-    echo.
-    pause
-    exit /b 1
-)
+if "!MOD_DETECTED!"=="1" goto :err_modded
 
 echo [OK] Instalasi GTA: San Andreas terverifikasi CLEAN ^(bebas mod^).
 
@@ -171,9 +137,15 @@ echo.
 if not exist "!DEST_CARLNX!\user\User Tracks\" mkdir "!DEST_CARLNX!\user\User Tracks"
 
 copy /Y "!NRO_FILE!" "!DEST_CARLNX!\gta_sa.nro" >nul
-if exist "%ROOT_DIR%\port\switch\icon.jpg" copy /Y "%ROOT_DIR%\port\switch\icon.jpg" "!DEST_CARLNX!\icon.jpg" >nul
-if exist "%ROOT_DIR%\README-CarlNX.md" copy /Y "%ROOT_DIR%\README-CarlNX.md" "!DEST_CARLNX!\README.md" >nul
-if exist "%ROOT_DIR%\LICENSE-CarlNX.md" copy /Y "%ROOT_DIR%\LICENSE-CarlNX.md" "!DEST_CARLNX!\LICENSE-CarlNX.md" >nul
+if errorlevel 1 goto :err_copy
+
+if exist "%~dp0port\switch\icon.jpg" (
+    copy /Y "%~dp0port\switch\icon.jpg" "!DEST_CARLNX!\icon.jpg" >nul
+) else if exist "%~dp0release\v0.2.0\icon.jpg" (
+    copy /Y "%~dp0release\v0.2.0\icon.jpg" "!DEST_CARLNX!\icon.jpg" >nul
+)
+if exist "%~dp0README-CarlNX.md" copy /Y "%~dp0README-CarlNX.md" "!DEST_CARLNX!\README.md" >nul
+if exist "%~dp0LICENSE-CarlNX.md" copy /Y "%~dp0LICENSE-CarlNX.md" "!DEST_CARLNX!\LICENSE-CarlNX.md" >nul
 
 for %%G in (anim audio data models movies text) do (
     if exist "!SRC_DIR!\%%G\" (
@@ -205,3 +177,49 @@ echo      ^(TAHAN tombol R sambil membuka game apa saja di HOME Menu^), lalu jal
 echo.
 pause
 exit /b 0
+
+:err_no_nro
+echo [ERROR] Binary gta_sa.nro belum ditemukan!
+echo Script sudah mengecek lokasi berikut:
+echo   1. "%~dp0release\v0.2.0\gta_sa.nro"
+echo   2. "%~dp0build\switch\gta_sa.nro"
+echo   3. "%~dp0gta_sa.nro"
+echo.
+pause
+exit /b 1
+
+:err_no_src
+echo.
+echo [ERROR] Folder GTA San Andreas tidak ditemukan: "!SRC_DIR!"
+echo.
+pause
+exit /b 1
+
+:err_incomplete
+echo.
+echo [GAGAL] Folder tersebut bukan instalasi GTA: San Andreas PC yang lengkap!
+echo Pastikan Anda memilih folder utama GTA San Andreas ^(yang berisi models, data, anim, audio, text^).
+echo.
+pause
+exit /b 1
+
+:err_modded
+echo.
+echo ==============================================================
+echo   [DITOLAK] TERDETEKSI MOD / GTA EXTREME INDONESIA!
+echo ==============================================================
+echo CarlNX hanya mendukung GTA: San Andreas PC yang 100%% CLEAN ^(Vanilla/Original^).
+echo Instalasi dengan CLEO, ModLoader, file .asi, d3d9.dll, atau paket modifikasi
+echo seperti GTA Extreme Indonesia AKAN CRASH di Nintendo Switch.
+echo.
+echo Solusi: Gunakan instalasi GTA: San Andreas PC v1.0 yang masih bersih ^(tanpa mod^).
+echo.
+pause
+exit /b 1
+
+:err_copy
+echo.
+echo [ERROR] Gagal menyalin gta_sa.nro ke "!DEST_CARLNX!".
+echo.
+pause
+exit /b 1

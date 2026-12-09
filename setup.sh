@@ -19,12 +19,12 @@ echo -e "${CYAN}  CarlNX v0.2.0 BETA - Nintendo Switch Setup & Validator      ${
 echo -e "${CYAN}==============================================================${NC}"
 echo ""
 
-# Cari hasil build gta_sa.nro (prioritas: build/switch -> release/v0.2.0)
+# Cari hasil build gta_sa.nro (prioritas: release/v0.2.0 -> build/switch -> root)
 NRO_FILE=""
-if [[ -f "${ROOT_DIR}/build/switch/gta_sa.nro" ]]; then
-    NRO_FILE="${ROOT_DIR}/build/switch/gta_sa.nro"
-elif [[ -f "${ROOT_DIR}/release/v0.2.0/gta_sa.nro" ]]; then
+if [[ -f "${ROOT_DIR}/release/v0.2.0/gta_sa.nro" ]]; then
     NRO_FILE="${ROOT_DIR}/release/v0.2.0/gta_sa.nro"
+elif [[ -f "${ROOT_DIR}/build/switch/gta_sa.nro" ]]; then
+    NRO_FILE="${ROOT_DIR}/build/switch/gta_sa.nro"
 elif [[ -f "${ROOT_DIR}/gta_sa.nro" ]]; then
     NRO_FILE="${ROOT_DIR}/gta_sa.nro"
 fi
