@@ -11,7 +11,7 @@
 
 <p align="center">
   <b>🚧 Status: v0.2.0 BETA Released | v0.3.0 BETA In Active Development 🚧</b><br>
-  This repository is open to the public for transparency and development tracking. Core gameplay, audio, User Tracks, native Switch controls, and diagnostic logging are up and running while we polish stability and features toward v0.3.0 and v1.0.0.
+  This repository is open to the public for transparency and development tracking. Core gameplay, audio, User Tracks, native Switch controls, HD Rumble, and diagnostic logging are up and running while we polish stability and features toward v0.3.0 and v1.0.0.
 </p>
 
 ---
@@ -24,19 +24,19 @@
 ---
 
 ## 📊 Current Status (v0.2.0 BETA → v0.3.0 WIP)
-**Booting, running in-game, playing audio/radio & custom MP3 User Tracks, and saving/overwriting on real Nintendo Switch hardware!**
+**Booting, running in-game, playing audio/radio & custom MP3 User Tracks, HD Rumble, and saving/overwriting on real Nintendo Switch hardware!**
 
 | Component | Status | Notes |
 | :--- | :--- | :--- |
-| **Boot & Main Menu** | ✅ Working | Boots cleanly on real hardware (Title Takeover) — auto-scales 720p Handheld / 1080p Docked |
+| **Boot & Main Menu** | ✅ Working | Boots cleanly on real hardware (Title Takeover) with pre-launch Switch boot menu — auto-scales 720p Handheld / 1080p Docked |
 | **In-Game / Free Roam** | ✅ Working | Tested in Grove Street & Free Roam — **46–60 FPS on stock Switch clock** (smoother with light OC via `sys-clk`) |
 | **New Game Crash Fix** | ✅ Fixed | Resolved via `stream.ini` fallback & `FileMgr` NULL guard |
 | **Audio (SFX, Dialogue & Radio)** | ✅ Working | Powered by **OpenAL Soft 1.21.1 + Vorbis** using original PC v1.0 `audio/` files *(minor radio skipping being fixed in v0.3.0)* |
 | **User Track Player (MP3/OGG/WAV)** | ✅ Working | Powered by `dr_mp3` + Vorbis + WAV from `sdmc:/switch/CarlNX/user/User Tracks/` |
 | **Save / Load & Overwrite (`sdmc:/`)** | ✅ Working | Atomic save & overwrite verified on real hardware — supports all **8 PC v1.0 slots** (`GTASAsf1..8.b`) & `settings.ini` |
 | **Joy-Con / Pro Controller & UI** | 🔧 Polishing | GInput-style Joypad lock & **Kenney CC0** icons working; natural console layout, Shop/Gym prompts & NPC lock-on HUD arriving in v0.3.0 |
+| **HD Rumble & Debug Menu** | ✅ Implemented | Native `libnx` HD Rumble (weapons, explosions, vehicle impacts, melee) & in-game Debug Menu / HUD tools added in `main` *(testing for v0.3.0)* |
 | **Diagnostic Logger (`carlnx.log`)** | ✅ Working | Crash-safe logger recording 10s telemetry, OpenAL status, User Tracks scans, and save activity (`user/carlnx.log`) |
-| **HD Rumble & Debug Menu** | 🚧 In Progress | Native `libnx` HD Rumble, in-game Debug Menu, and Safe Teleport targeted for v0.3.0 BETA |
 | **ModLoader & Native CLEO** | 🧪 Experimental | Native ModLoader & CLEO scripting engine currently being experimented on (by **[FuraHan](https://github.com/FuraHan)**) |
 | **Clean Exit / Shutdown** | ⏳ Testing | Verifying clean return to `hbmenu` / Home Menu |
 | **Intro Movies / Cutscene Video** | ⏸️ Stubbed | Currently skipped via null movie backend |
@@ -88,11 +88,12 @@ sdmc:/switch/CarlNX/
 - [x] Closed Beta `.nro` release build
 
 ### v0.3.0 BETA (In Progress)
+- [x] Native **HD Rumble** support via `libnx` (Joy-Con & Pro Controller — weapons, explosions, melee & vehicle collisions)
+- [x] Built-in **Debug Menu**, HUD tools & pre-launch Switch **Boot Menu** for faster hardware testing
+- [x] Updated setup scripts (`setup.bat` / `setup.sh`) & Switch menu options
 - [ ] Fix NPC Lock-On health indicator triangles not rendering on Switch OpenGL backend
 - [ ] Refine default console control layout (natural Switch mapping + `L3` Crouch)
 - [ ] Fix mismatched Shop/Gym/Barbershop button prompt icons
-- [ ] Native **HD Rumble** support via `libnx` (Joy-Con & Pro Controller)
-- [ ] Built-in **Debug Menu** & **Safe Teleport** utility for faster hardware testing
 - [ ] Fix long freezes in interiors / free roam & radio audio skipping on stock clocks using `carlnx.log` telemetry
 - [ ] Verify clean exit back to `hbmenu` / Home Menu
 
