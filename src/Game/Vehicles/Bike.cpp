@@ -1,6 +1,9 @@
 // Camera.h first, for MIN_HORIZONTAL_ACCEL's place among the header constants (c1c808)
 #include "../Core/Camera.h"
 #include "Bike.h"
+#ifdef __SWITCH__
+extern "C" void PortSwitchRumbleHint(int profile);
+#endif
 #include "Bmx.h"
 #include "Automobile.h"
 #include "Floater.h"
@@ -1910,12 +1913,18 @@ void CBike::ProcessControl()
             {
                 uint8 nFreq = MIN(250.0f, fTempMoveSpeed / m_fMass * fBumpShakePad * 400000.0f + 100.0f);
                 uint16 nLength = 20000.0f * CTimer::GetTimeStep() / nFreq;
+#ifdef __SWITCH__
+                PortSwitchRumbleHint(5);
+#endif
                 CPad::GetPad(0)->StartShake(nLength, nFreq, 0);
             }
             else
             {
                 uint8 nFreq = MIN(150.0f, fTempMoveSpeed / m_fMass * fSurfaceShakePad * 400000.0f + 40.0f);
                 uint16 nLength = 5000.0f * CTimer::GetTimeStep() / nFreq;
+#ifdef __SWITCH__
+                PortSwitchRumbleHint(5);
+#endif
                 CPad::GetPad(0)->StartShake(nLength, nFreq, 0);
             }
         }

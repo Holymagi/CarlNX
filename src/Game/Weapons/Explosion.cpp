@@ -1,4 +1,7 @@
 #include "explosion.h"
+#ifdef __SWITCH__
+extern "C" void PortSwitchRumbleHint(int profile);
+#endif
 // the original's file works out Camera.h and handlingMgr.h's constants at startup (855920-8559c0, #383)
 #include "../Core/Camera.h"
 #include "../Vehicles/handlingMgr.h"
@@ -819,6 +822,9 @@ bool CExplosion::AddExplosion(CEntity *pExplodingEntity, CEntity *pEntExplosionO
                 if (-1.0f == fCamShake)
                     fCamShake = 0.6f;
                 TheCamera.CamShake(fCamShake, vecExplosionPosition.x, vecExplosionPosition.y, vecExplosionPosition.z);
+#ifdef __SWITCH__
+                PortSwitchRumbleHint(3);
+#endif
                 CPad::GetPad(0)->StartShake_Distance(300, 128, vecExplosionPosition.x, vecExplosionPosition.y,
                                                      vecExplosionPosition.z);
                 if (CGameLogic::IsCoopGameGoingOn())

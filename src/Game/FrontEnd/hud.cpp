@@ -70,6 +70,22 @@ int IsInRange10To15(int n) // real name unknown: named from what it does; nothin
 
 #include "../Control/darkel.h"
 
+#ifdef __SWITCH__
+#include "../Core/controllerconfig.h"
+#include "../Core/TimeCycle.h"
+#include "../Collision/ColStore.h"
+#include "../Renderer/Streaming.h"
+
+LONG ReadRegistryValue(const char *name, void *data, DWORD *type, DWORD size);
+LONG WriteRegistryString(const char *name, const char *value);
+
+extern "C" {
+void PortSwitchLog(const char *format, ...) __attribute__((format(printf, 1, 2)));
+void PortSwitchGetMemMB(double *outFreeMB, double *outUsedMB, double *outTotalMB);
+void PortSwitchRumbleTrigger(int profile, float intensity, int durationMs);
+}
+#endif
+
 // The file's .bss, defined last to first of the original's (baa388-bab213), as the precompiled header lays out the
 // last defined first
 CSprite2d CHud::Sprites[HUD_END];
@@ -2003,6 +2019,588 @@ extern "C" void PortSwitchLog(const char *format, ...);
 extern "C" void PortSwitchGetMemMB(double *outFreeMB, double *outUsedMB, double *outTotalMB);
 #endif
 
+#if defined(__SWITCH__)
+namespace {
+
+enum CarlNXDebugItem
+{
+    DBG_ITEM_FPS = 0,
+    DBG_ITEM_WATERMARK,
+    DBG_ITEM_WAYPOINT,
+    DBG_ITEM_PRESET_GROVE,
+    DBG_ITEM_PRESET_LSAIRPORT,
+    DBG_ITEM_PRESET_BEACH,
+    DBG_ITEM_PRESET_SFGARAGE,
+    DBG_ITEM_PRESET_LVSTRIP,
+    DBG_ITEM_PRESET_CHILIAD,
+    DBG_ITEM_COUNT
+};
+
+struct CarlNXPresetLocation
+{
+    const char *label;
+    float x;
+    float y;
+    float z;
+    float headingDeg;
+};
+
+static const CarlNXPresetLocation kDebugPresets[] = {
+    { "Grove Street",       2495.0f, -1687.0f,  13.5f,   0.0f },
+    { "LS Airport",         1685.8f, -2241.5f,  13.5f, 180.0f },
+    { "Santa Maria Beach",   343.5f, -1798.5f,   4.7f, 180.0f },
+    { "San Fierro Garage", -2026.5f,   156.5f,  28.8f, 270.0f },
+    { "Las Venturas Strip", 2037.2f,  1343.2f,  10.8f, 180.0f },
+    { "Mount Chiliad",     -2317.5f, -1637.5f, 483.7f,  30.0f },
+};
+
+static bool  s_hudPrefsLoaded = false;
+static bool  s_showFps        = true;
+static bool  s_showWatermark  = true;
+
+static bool  s_debugOpen      = false;
+static int   s_debugSelected  = 0;
+static bool  s_comboLatched   = false;
+static DWORD s_lastToggleMs   = 0;
+static bool  s_suppressRelease = false;
+
+static bool  s_prevUp    = false;
+static bool  s_prevDown  = false;
+static bool  s_prevLeft  = false;
+static bool  s_prevRight = false;
+static bool  s_prevA     = false;
+static bool  s_prevB     = false;
+static DWORD s_navRepeatMs = 0;
+
+static char  s_statusMsg[64]  = "";
+static bool  s_statusIsError  = false;
+static DWORD s_statusUntilMs  = 0;
+
+static bool ReadIniBool(const char *key, bool defaultVal)
+{
+    char value[16];
+    DWORD type = 0;
+    memset(value, 0, sizeof(value));
+    if (ReadRegistryValue(key, value, &type, sizeof(value) - 1) != 0)
+        return defaultVal;
+    return type == 4 ? (*(DWORD *)value != 0) : (atoi(value) != 0);
+}
+
+static void EnsureDebugPrefsLoaded()
+{
+    if (s_hudPrefsLoaded)
+        return;
+    s_hudPrefsLoaded = true;
+    s_showFps       = ReadIniBool("ShowFPS", true);
+    s_showWatermark = ReadIniBool("ShowWatermark", true);
+}
+
+static void SaveDebugHudPrefs()
+{
+    WriteRegistryString("ShowFPS",       s_showFps ? "1" : "0");
+    WriteRegistryString("ShowWatermark", s_showWatermark ? "1" : "0");
+}
+
+static void SetDebugStatus(const char *msg, bool isError)
+{
+    strncpy(s_statusMsg, msg, sizeof(s_statusMsg) - 1);
+    s_statusMsg[sizeof(s_statusMsg) - 1] = '\0';
+    s_statusIsError = isError;
+    s_statusUntilMs = GetTickCount() + 2600;
+}
+
+static bool GetActiveMapWaypoint(float *outX, float *outY)
+{
+    if (FrontEndMenuManager.m_field2c != 0)
+    {
+        int32 idx = CRadar::GetActualBlipArrayIndex(FrontEndMenuManager.m_field2c);
+        if (idx >= 0 && idx < NUM_RADAR_TRACES &&
+            CRadar::ms_RadarTrace[idx].BlipType != BLIPTYPE_UNUSED)
+        {
+            if (outX) *outX = CRadar::ms_RadarTrace[idx].position.x;
+            if (outY) *outY = CRadar::ms_RadarTrace[idx].position.y;
+            return true;
+        }
+    }
+    for (int32 i = 0; i < NUM_RADAR_TRACES; i++)
+    {
+        if (CRadar::ms_RadarTrace[i].BlipType != BLIPTYPE_UNUSED &&
+            CRadar::ms_RadarTrace[i].nBlipSprite == RADAR_SPRITE_WAYPOINT)
+        {
+            if (outX) *outX = CRadar::ms_RadarTrace[i].position.x;
+            if (outY) *outY = CRadar::ms_RadarTrace[i].position.y;
+            return true;
+        }
+    }
+    return false;
+}
+
+static void SuppressPadButtons(CControllerState &st)
+{
+    st.LeftShoulder1      = 0;
+    st.LeftShoulder2      = 0;
+    st.RightShoulder1     = 0;
+    st.RightShoulder2     = 0;
+    st.DPadUp             = 0;
+    st.DPadDown           = 0;
+    st.DPadLeft           = 0;
+    st.DPadRight          = 0;
+    st.Select             = 0;
+    st.ButtonSquare       = 0;
+    st.ButtonTriangle     = 0;
+    st.ButtonCross        = 0;
+    st.ButtonCircle       = 0;
+    st.ShockButtonL       = 0;
+    st.ShockButtonR       = 0;
+    st.m_bChatIndicated   = 0;
+    st.m_bPedWalk         = 0;
+    st.m_bVehicleMouseLook = 0;
+    st.m_bRadioTrackSkip  = 0;
+}
+
+static void ExecuteSafeTeleport(const char *label, float targetX, float targetY, float hintZ, bool hasHintZ, float headingDeg)
+{
+    CPlayerPed *pPed = FindPlayerPed();
+    if (!pPed)
+        return;
+
+    if (targetX < -2990.0f) targetX = -2990.0f;
+    if (targetX >  2990.0f) targetX =  2990.0f;
+    if (targetY < -2990.0f) targetY = -2990.0f;
+    if (targetY >  2990.0f) targetY =  2990.0f;
+
+    CVehicle *pVehicle = (pPed->m_nPedFlags.bInVehicle && pPed->m_pMyVehicle) ? pPed->m_pMyVehicle : FindPlayerVehicle();
+
+    CTimer::Stop();
+
+    // If teleporting from inside an interior (e.g., CJ's house), switch back to the main exterior world first
+    if (CGame::currArea != AREA_MAIN_MAP || pPed->GetAreaCode() != AREA_MAIN_MAP)
+    {
+        CGame::currArea = AREA_MAIN_MAP;
+        pPed->SetAreaCode(AREA_MAIN_MAP);
+        if (pVehicle)
+            pVehicle->SetAreaCode(AREA_MAIN_MAP);
+        CTimeCycle::StopExtraColour(false);
+        CStreaming::RemoveBuildingsNotInArea(AREA_MAIN_MAP);
+    }
+
+    // Stream collision, IPLs, and scene models around the destination before querying ground Z
+    CVector probePos(targetX, targetY, hasHintZ ? hintZ : 50.0f);
+    CColStore::RequestCollision(probePos, AREA_MAIN_MAP);
+    CStreaming::LoadSceneCollision(probePos);
+    CStreaming::LoadScene(probePos);
+
+    float groundZ = hasHintZ ? hintZ : 20.0f;
+    bool foundGround = false;
+    CEntity *hitEntity = NULL;
+
+    if (hasHintZ)
+    {
+        float hitZ = CWorld::FindGroundZFor3DCoord(targetX, targetY, hintZ + 18.0f, &foundGround, &hitEntity);
+        if (foundGround && CMaths::Abs(hitZ - hintZ) < 25.0f)
+            groundZ = hitZ;
+        else
+            groundZ = hintZ;
+    }
+    else
+    {
+        float hitZ = CWorld::FindGroundZFor3DCoord(targetX, targetY, WORLD_LINE_TEST_TOP_Z, &foundGround, &hitEntity);
+        if (!foundGround)
+        {
+            // Retry streaming at elevated Z in case destination is high terrain (e.g., Mount Chiliad / Tierra Robada)
+            CVector highProbe(targetX, targetY, 500.0f);
+            CColStore::RequestCollision(highProbe, AREA_MAIN_MAP);
+            CStreaming::LoadSceneCollision(highProbe);
+            hitZ = CWorld::FindGroundZFor3DCoord(targetX, targetY, WORLD_LINE_TEST_TOP_Z, &foundGround, &hitEntity);
+        }
+        if (foundGround)
+        {
+            groundZ = hitZ;
+        }
+        else
+        {
+            groundZ = CWorld::FindGroundZForCoord(targetX, targetY);
+        }
+        // Keep player above water surface if waypoint was placed over open ocean/rivers
+        if (groundZ < 0.5f)
+            groundZ = 0.5f;
+    }
+
+    if (pVehicle)
+    {
+        float finalZ = groundZ + pVehicle->GetDistanceFromCentreOfMassToBaseOfModel() + 0.40f;
+        pVehicle->m_vecMoveSpeed = CVector(0.0f, 0.0f, 0.0f);
+        pVehicle->m_vecTurnSpeed = CVector(0.0f, 0.0f, 0.0f);
+        pVehicle->Teleport(CVector(targetX, targetY, finalZ), false);
+        if (headingDeg >= 0.0f)
+        {
+            pVehicle->SetHeading(DEGTORAD(headingDeg));
+            pVehicle->UpdateRwMatrix();
+        }
+        CTheScripts::ClearSpaceForMissionEntity(CVector(targetX, targetY, finalZ), pVehicle);
+    }
+    else
+    {
+        float finalZ = groundZ + pPed->GetDistanceFromCentreOfMassToBaseOfModel() + 0.25f;
+        pPed->m_vecMoveSpeed = CVector(0.0f, 0.0f, 0.0f);
+        pPed->Teleport(CVector(targetX, targetY, finalZ), false);
+        if (headingDeg >= 0.0f)
+        {
+            float rad = DEGTORAD(headingDeg);
+            pPed->m_fCurrentHeading = rad;
+            pPed->m_fDesiredHeading = rad;
+            pPed->SetHeading(rad);
+            pPed->UpdateRwMatrix();
+        }
+        CTheScripts::ClearSpaceForMissionEntity(CVector(targetX, targetY, finalZ), pPed);
+    }
+
+    TheCamera.SetCameraDirectlyBehindForFollowPed_CamOnAString();
+    TheCamera.RestoreWithJumpCut();
+    CTimer::Update();
+
+    AudioEngine.ReportFrontendAudioEvent(AUDIO_EVENT_FRONTEND_SELECT, 0.0f, 1.0f);
+    if (FrontEndMenuManager.m_PrefsUseVibration)
+        PortSwitchRumbleTrigger(0, 0.45f, 95);
+
+    char msg[64];
+    snprintf(msg, sizeof(msg), "Teleported: %s", label);
+    SetDebugStatus(msg, false);
+    PortSwitchLog("[DebugMenu] Teleported to '%s' (%.1f, %.1f, %.1f) in_vehicle=%d",
+                  label, targetX, targetY, groundZ, pVehicle ? 1 : 0);
+}
+
+static void DrawCarlNXDebugMenu()
+{
+    if (!s_debugOpen)
+        return;
+
+    RwRenderStateSet(rwRENDERSTATEZTESTENABLE, (void *)FALSE);
+    RwRenderStateSet(rwRENDERSTATEZWRITEENABLE, (void *)FALSE);
+    RwRenderStateSet(rwRENDERSTATEVERTEXALPHAENABLE, (void *)TRUE);
+    RwRenderStateSet(rwRENDERSTATESRCBLEND, (void *)rwBLENDSRCALPHA);
+    RwRenderStateSet(rwRENDERSTATEDESTBLEND, (void *)rwBLENDINVSRCALPHA);
+    RwRenderStateSet(rwRENDERSTATETEXTURERASTER, NULL);
+
+    DWORD nowMs = GetTickCount();
+    bool hasStatus = (s_statusMsg[0] != '\0' && (Int32)(s_statusUntilMs - nowMs) > 0);
+
+    const float panelX = 12.0f;
+    const float panelY = 42.0f;
+    const float panelW = 216.0f;
+    const float panelH = hasStatus ? 236.0f : 220.0f;
+
+    // Outer dark translucent panel + subtle border & red top accent bar
+    CSprite2d::DrawRect(CRect(SCALE_HUD_X(panelX - 1.0f), SCALE_HUD_Y(panelY - 1.0f),
+                              SCALE_HUD_X(panelX + panelW + 1.0f), SCALE_HUD_Y(panelY + panelH + 1.0f)),
+                        CRGBA(65, 85, 115, 190));
+    CSprite2d::DrawRect(CRect(SCALE_HUD_X(panelX), SCALE_HUD_Y(panelY),
+                              SCALE_HUD_X(panelX + panelW), SCALE_HUD_Y(panelY + panelH)),
+                        CRGBA(12, 16, 24, 222));
+    CSprite2d::DrawRect(CRect(SCALE_HUD_X(panelX), SCALE_HUD_Y(panelY),
+                              SCALE_HUD_X(panelX + panelW), SCALE_HUD_Y(panelY + 20.0f)),
+                        CRGBA(26, 36, 54, 242));
+    CSprite2d::DrawRect(CRect(SCALE_HUD_X(panelX), SCALE_HUD_Y(panelY),
+                              SCALE_HUD_X(panelX + panelW), SCALE_HUD_Y(panelY + 2.0f)),
+                        CRGBA(220, 48, 48, 255));
+
+    // Row Y layout inside panel
+    static const float kItemY[DBG_ITEM_COUNT] = {
+        79.0f,  // FPS Counter
+        94.0f,  // Beta Watermark
+        126.0f, // Map Waypoint
+        141.0f, // Grove Street
+        156.0f, // LS Airport
+        171.0f, // Santa Maria Beach
+        186.0f, // San Fierro Garage
+        201.0f, // Las Venturas Strip
+        216.0f  // Mount Chiliad
+    };
+
+    // Active selection highlight bar
+    if (s_debugSelected >= 0 && s_debugSelected < DBG_ITEM_COUNT)
+    {
+        float hy = panelY + kItemY[s_debugSelected] - 43.5f;
+        CSprite2d::DrawRect(CRect(SCALE_HUD_X(panelX + 4.0f), SCALE_HUD_Y(hy),
+                                  SCALE_HUD_X(panelX + panelW - 4.0f), SCALE_HUD_Y(hy + 14.0f)),
+                            CRGBA(56, 112, 184, 185));
+    }
+
+    // Footer separator
+    float footerSepY = panelY + panelH - 18.0f;
+    CSprite2d::DrawRect(CRect(SCALE_HUD_X(panelX + 6.0f), SCALE_HUD_Y(footerSepY),
+                              SCALE_HUD_X(panelX + panelW - 6.0f), SCALE_HUD_Y(footerSepY + 1.0f)),
+                        CRGBA(70, 90, 120, 140));
+
+    CFont::SetBackground(false, false);
+    CFont::SetProportional(true);
+    CFont::SetEdge(1);
+    CFont::SetDropColor(CRGBA(0, 0, 0, 235));
+    CFont::SetWrapx(SCALE_HUD_X(panelX + panelW + 40.0f));
+    CFont::SetRightJustifyWrap(SCALE_HUD_X(panelX));
+
+    // Title
+    CFont::SetFontStyle(FO_FONT_STYLE_SPACEAGE);
+    CFont::SetOrientation(FO_LEFT);
+    CFont::SetScale(0.34f * HUD_MULT_X, 0.64f * HUD_MULT_Y);
+    CFont::SetColor(CRGBA(255, 255, 255, 255));
+    CFont::PrintString(SCALE_HUD_X(panelX + 8.0f), SCALE_HUD_Y(panelY + 3.5f), (char *)"CARLNX DEBUG");
+
+    CFont::SetOrientation(FO_RIGHT);
+    CFont::SetScale(0.26f * HUD_MULT_X, 0.52f * HUD_MULT_Y);
+    CFont::SetColor(CRGBA(170, 195, 230, 230));
+    CFont::PrintString(SCALE_HUD_X(panelX + panelW - 8.0f), SCALE_HUD_Y(panelY + 5.0f), (char *)"v0.3.0");
+
+    // Section 1 Header: HUD / OVERLAY
+    CFont::SetOrientation(FO_LEFT);
+    CFont::SetScale(0.28f * HUD_MULT_X, 0.54f * HUD_MULT_Y);
+    CFont::SetColor(CRGBA(130, 180, 245, 255));
+    CFont::PrintString(SCALE_HUD_X(panelX + 8.0f), SCALE_HUD_Y(panelY + 23.0f), (char *)"HUD / OVERLAY");
+
+    // Section 2 Header: TELEPORT
+    CFont::PrintString(SCALE_HUD_X(panelX + 8.0f), SCALE_HUD_Y(panelY + 70.0f), (char *)"TELEPORT");
+
+    // Menu Rows
+    bool hasWaypoint = GetActiveMapWaypoint(NULL, NULL);
+
+    for (int i = 0; i < DBG_ITEM_COUNT; i++)
+    {
+        bool sel = (i == s_debugSelected);
+        float rowY = panelY + (kItemY[i] - 42.0f);
+
+        const char *label = "";
+        const char *rightVal = NULL;
+        CRGBA rightCol(180, 190, 205, 255);
+
+        switch (i)
+        {
+        case DBG_ITEM_FPS:
+            label = "FPS Counter";
+            rightVal = s_showFps ? "ON" : "OFF";
+            rightCol = s_showFps ? CRGBA(95, 235, 115, 255) : CRGBA(155, 160, 170, 230);
+            break;
+        case DBG_ITEM_WATERMARK:
+            label = "Beta Watermark";
+            rightVal = s_showWatermark ? "ON" : "OFF";
+            rightCol = s_showWatermark ? CRGBA(95, 235, 115, 255) : CRGBA(155, 160, 170, 230);
+            break;
+        case DBG_ITEM_WAYPOINT:
+            label = "Map Waypoint";
+            rightVal = hasWaypoint ? "READY" : "NONE";
+            rightCol = hasWaypoint ? CRGBA(255, 215, 85, 255) : CRGBA(140, 145, 155, 210);
+            break;
+        default:
+            label = kDebugPresets[i - DBG_ITEM_PRESET_GROVE].label;
+            rightVal = sel ? "GO >" : NULL;
+            rightCol = CRGBA(200, 225, 255, 255);
+            break;
+        }
+
+        CFont::SetFontStyle(FO_FONT_STYLE_STANDARD);
+        CFont::SetScale(0.34f * HUD_MULT_X, 0.62f * HUD_MULT_Y);
+        CFont::SetOrientation(FO_LEFT);
+        CFont::SetColor(sel ? CRGBA(255, 255, 255, 255) : CRGBA(205, 212, 222, 240));
+        CFont::PrintString(SCALE_HUD_X(panelX + 10.0f), SCALE_HUD_Y(rowY), (char *)label);
+
+        if (rightVal)
+        {
+            CFont::SetFontStyle(FO_FONT_STYLE_SPACEAGE);
+            CFont::SetScale(0.28f * HUD_MULT_X, 0.54f * HUD_MULT_Y);
+            CFont::SetOrientation(FO_RIGHT);
+            CFont::SetColor(rightCol);
+            CFont::PrintString(SCALE_HUD_X(panelX + panelW - 10.0f), SCALE_HUD_Y(rowY + 1.0f), (char *)rightVal);
+        }
+    }
+
+    // Optional feedback toast row
+    if (hasStatus)
+    {
+        CFont::SetFontStyle(FO_FONT_STYLE_STANDARD);
+        CFont::SetScale(0.30f * HUD_MULT_X, 0.56f * HUD_MULT_Y);
+        CFont::SetOrientation(FO_LEFT);
+        CFont::SetColor(s_statusIsError ? CRGBA(255, 110, 100, 255) : CRGBA(110, 240, 130, 255));
+        CFont::PrintString(SCALE_HUD_X(panelX + 8.0f), SCALE_HUD_Y(footerSepY - 14.5f), s_statusMsg);
+    }
+
+    // Footer controls hint using Kenney Switch prompt glyphs
+    CFont::SetFontStyle(FO_FONT_STYLE_SPACEAGE);
+    CFont::SetScale(0.25f * HUD_MULT_X, 0.48f * HUD_MULT_Y);
+    CFont::SetOrientation(FO_LEFT);
+    CFont::SetColor(CRGBA(195, 205, 220, 240));
+    CFont::PrintString(SCALE_HUD_X(panelX + 8.0f), SCALE_HUD_Y(footerSepY + 3.0f),
+                       (char *)"~^~ MOVE  ~x~ SELECT  ~o~ CLOSE");
+
+    CFont::SetEdge(0);
+    CFont::RenderFontBuffer();
+}
+
+} // namespace
+
+extern "C" void CarlNXDebugMenuProcessPad(void)
+{
+    EnsureDebugPrefsLoaded();
+
+    // Auto-close and stay inactive during Frontend/Pause menu, cutscenes, or when no player exists
+    if (FrontEndMenuManager.m_field5c || FrontEndMenuManager.m_MainMenu ||
+        CTimer::m_UserPause || CTimer::m_CodePause ||
+        CCutsceneMgr::IsCutsceneRunning() || FindPlayerPed() == NULL)
+    {
+        s_debugOpen = false;
+        s_comboLatched = false;
+        s_suppressRelease = false;
+        return;
+    }
+
+    const BYTE *rgb = ControlsManager.m_NewJoyState.rgbButtons;
+    bool btnA     = (rgb[0]  & PAD_DI_BUTTON_DOWN) != 0;
+    bool btnB     = (rgb[1]  & PAD_DI_BUTTON_DOWN) != 0;
+    bool btnL3    = (rgb[9]  & PAD_DI_BUTTON_DOWN) != 0;
+    bool btnR3    = (rgb[10] & PAD_DI_BUTTON_DOWN) != 0;
+    bool dpadUp   = (rgb[12] & PAD_DI_BUTTON_DOWN) != 0;
+    bool dpadR    = (rgb[13] & PAD_DI_BUTTON_DOWN) != 0;
+    bool dpadDown = (rgb[14] & PAD_DI_BUTTON_DOWN) != 0;
+    bool dpadL    = (rgb[15] & PAD_DI_BUTTON_DOWN) != 0;
+
+    DWORD nowMs = GetTickCount();
+    bool comboNow = btnL3 && btnR3;
+
+    // Edge-triggered L3 + R3 toggle with 250ms debounce & full-release latch
+    if (comboNow && !s_comboLatched && (nowMs - s_lastToggleMs >= 250))
+    {
+        s_debugOpen       = !s_debugOpen;
+        s_comboLatched    = true;
+        s_lastToggleMs    = nowMs;
+        s_suppressRelease = true;
+
+        s_prevUp    = dpadUp;
+        s_prevDown  = dpadDown;
+        s_prevLeft  = dpadL;
+        s_prevRight = dpadR;
+        s_prevA     = btnA;
+        s_prevB     = btnB;
+
+        AudioEngine.ReportFrontendAudioEvent(
+            s_debugOpen ? AUDIO_EVENT_FRONTEND_SELECT : AUDIO_EVENT_FRONTEND_BACK, 0.0f, 1.0f);
+    }
+    else if (!btnL3 && !btnR3)
+    {
+        s_comboLatched = false;
+    }
+
+    if (!s_debugOpen)
+    {
+        if (s_suppressRelease)
+        {
+            if (btnA || btnB || btnL3 || btnR3 || dpadUp || dpadDown || dpadL || dpadR)
+            {
+                CPad *pPad = CPad::GetPad(0);
+                SuppressPadButtons(pPad->PCTempJoyState);
+                SuppressPadButtons(pPad->NewState);
+                SuppressPadButtons(pPad->OldState);
+            }
+            else
+            {
+                s_suppressRelease = false;
+            }
+        }
+        return;
+    }
+
+    // Debug Menu is OPEN: block menu/action inputs from triggering player actions (jumping/shooting/crouching/etc.)
+    CPad *pPad = CPad::GetPad(0);
+    SuppressPadButtons(pPad->PCTempJoyState);
+    SuppressPadButtons(pPad->PCTempKeyState);
+    SuppressPadButtons(pPad->PCTempMouseState);
+    SuppressPadButtons(pPad->NewState);
+    SuppressPadButtons(pPad->OldState);
+
+    if (!comboNow)
+    {
+        // D-Pad Up / Down navigation with clean hold-repeat
+        bool stepUp = false;
+        bool stepDown = false;
+        if (dpadUp && !s_prevUp)
+        {
+            stepUp = true;
+            s_navRepeatMs = nowMs + 320;
+        }
+        else if (dpadDown && !s_prevDown)
+        {
+            stepDown = true;
+            s_navRepeatMs = nowMs + 320;
+        }
+        else if ((dpadUp || dpadDown) && (Int32)(nowMs - s_navRepeatMs) >= 0)
+        {
+            if (dpadUp) stepUp = true;
+            else        stepDown = true;
+            s_navRepeatMs = nowMs + 115;
+        }
+
+        if (stepUp)
+        {
+            s_debugSelected = (s_debugSelected - 1 + DBG_ITEM_COUNT) % DBG_ITEM_COUNT;
+            AudioEngine.ReportFrontendAudioEvent(AUDIO_EVENT_FRONTEND_HIGHLIGHT, 0.0f, 1.0f);
+        }
+        else if (stepDown)
+        {
+            s_debugSelected = (s_debugSelected + 1) % DBG_ITEM_COUNT;
+            AudioEngine.ReportFrontendAudioEvent(AUDIO_EVENT_FRONTEND_HIGHLIGHT, 0.0f, 1.0f);
+        }
+
+        // B closes the Debug Menu
+        if (btnB && !s_prevB)
+        {
+            s_debugOpen       = false;
+            s_suppressRelease = true;
+            AudioEngine.ReportFrontendAudioEvent(AUDIO_EVENT_FRONTEND_BACK, 0.0f, 1.0f);
+        }
+        else
+        {
+            bool lrPressed = (dpadL && !s_prevLeft) || (dpadR && !s_prevRight);
+            bool aPressed  = (btnA && !s_prevA);
+
+            if ((lrPressed || aPressed) && s_debugSelected == DBG_ITEM_FPS)
+            {
+                s_showFps = !s_showFps;
+                SaveDebugHudPrefs();
+                AudioEngine.ReportFrontendAudioEvent(AUDIO_EVENT_FRONTEND_SELECT, 0.0f, 1.0f);
+            }
+            else if ((lrPressed || aPressed) && s_debugSelected == DBG_ITEM_WATERMARK)
+            {
+                s_showWatermark = !s_showWatermark;
+                SaveDebugHudPrefs();
+                AudioEngine.ReportFrontendAudioEvent(AUDIO_EVENT_FRONTEND_SELECT, 0.0f, 1.0f);
+            }
+            else if (aPressed && s_debugSelected == DBG_ITEM_WAYPOINT)
+            {
+                float wx = 0.0f, wy = 0.0f;
+                if (GetActiveMapWaypoint(&wx, &wy))
+                {
+                    ExecuteSafeTeleport("Map Waypoint", wx, wy, 0.0f, false, -1.0f);
+                }
+                else
+                {
+                    SetDebugStatus("No Map Waypoint set!", true);
+                    AudioEngine.ReportFrontendAudioEvent(AUDIO_EVENT_FRONTEND_ERROR, 0.0f, 1.0f);
+                }
+            }
+            else if (aPressed && s_debugSelected >= DBG_ITEM_PRESET_GROVE && s_debugSelected < DBG_ITEM_COUNT)
+            {
+                const CarlNXPresetLocation &preset = kDebugPresets[s_debugSelected - DBG_ITEM_PRESET_GROVE];
+                ExecuteSafeTeleport(preset.label, preset.x, preset.y, preset.z, true, preset.headingDeg);
+            }
+        }
+    }
+
+    s_prevUp    = dpadUp;
+    s_prevDown  = dpadDown;
+    s_prevLeft  = dpadL;
+    s_prevRight = dpadR;
+    s_prevA     = btnA;
+    s_prevB     = btnB;
+}
+#endif
+
 void CHud::DrawAfterFade()
 {
     RwRenderStateSet(rwRENDERSTATETEXTUREFILTER, (void *)rwFILTERNEAREST);
@@ -2013,6 +2611,14 @@ void CHud::DrawAfterFade()
 #ifdef CARLNX_BETA_BUILD
     if (!FrontEndMenuManager.m_field5c && !CTimer::m_UserPause)
     {
+#ifdef __SWITCH__
+        EnsureDebugPrefsLoaded();
+        const bool drawWatermark = s_showWatermark;
+        const bool drawFps       = s_showFps;
+#else
+        const bool drawWatermark = true;
+        const bool drawFps       = true;
+#endif
         static DWORD lastTick = 0;
         static unsigned int frames = 0;
         static unsigned int fps = 0;
@@ -2025,22 +2631,31 @@ void CHud::DrawAfterFade()
             frames = 0;
             lastTick = now;
         }
-        char fpsText[32];
-        sprintf(fpsText, "FPS %u", fps);
-        CFont::SetBackground(false, false);
-        CFont::SetScale(0.38f * HUD_MULT_X, 0.72f * HUD_MULT_Y);
-        CFont::SetOrientation(FO_LEFT);
-        CFont::SetWrapx(DEFAULT_HUD_WIDTH * HUD_MULT_X);
-        CFont::SetProportional(true);
-        CFont::SetEdge(2);
-        CFont::SetDropColor(CRGBA(0, 0, 0, 255));
-        CFont::SetFontStyle(FO_FONT_STYLE_SPACEAGE);
-        CFont::SetColor(CRGBA(255, 255, 255, 255));
-        CFont::PrintString(SCALE_HUD_X(14.0f), SCALE_HUD_Y(10.0f), (char *)"CARLNX v0.2.0 ~r~BETA");
-        CFont::SetColor(HudColour.GetRGB(HUD_COLOUR_GREEN, 255));
-        CFont::PrintString(SCALE_HUD_X(14.0f), SCALE_HUD_Y(24.0f), fpsText);
-        CFont::SetEdge(0);
-        CFont::RenderFontBuffer();
+        if (drawWatermark || drawFps)
+        {
+            char fpsText[32];
+            sprintf(fpsText, "FPS %u", fps);
+            CFont::SetBackground(false, false);
+            CFont::SetScale(0.38f * HUD_MULT_X, 0.72f * HUD_MULT_Y);
+            CFont::SetOrientation(FO_LEFT);
+            CFont::SetWrapx(DEFAULT_HUD_WIDTH * HUD_MULT_X);
+            CFont::SetProportional(true);
+            CFont::SetEdge(2);
+            CFont::SetDropColor(CRGBA(0, 0, 0, 255));
+            CFont::SetFontStyle(FO_FONT_STYLE_SPACEAGE);
+            if (drawWatermark)
+            {
+                CFont::SetColor(CRGBA(255, 255, 255, 255));
+                CFont::PrintString(SCALE_HUD_X(14.0f), SCALE_HUD_Y(10.0f), (char *)"CARLNX v0.3.0 ~r~BETA");
+            }
+            if (drawFps)
+            {
+                CFont::SetColor(HudColour.GetRGB(HUD_COLOUR_GREEN, 255));
+                CFont::PrintString(SCALE_HUD_X(14.0f), SCALE_HUD_Y(drawWatermark ? 24.0f : 10.0f), fpsText);
+            }
+            CFont::SetEdge(0);
+            CFont::RenderFontBuffer();
+        }
     }
 #endif
 
@@ -2131,6 +2746,14 @@ void CHud::DrawAfterFade()
     DrawMissionTitle();
 
     DrawOddJobMessage(false);
+
+#ifdef __SWITCH__
+    if (s_debugOpen && !FrontEndMenuManager.m_field5c && !CCutsceneMgr::IsCutsceneRunning())
+    {
+        CFont::RenderFontBuffer();
+        DrawCarlNXDebugMenu();
+    }
+#endif
 }
 
 void CHud::DrawWeaponIcon(CPed *pPed, Int32 x, Int32 y, float fAlpha)

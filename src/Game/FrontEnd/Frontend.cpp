@@ -1140,6 +1140,19 @@ void CMenuManager::DrawStandardMenus(bool8 DrawingCurrentScreen)
                 else
                     pExtraString = TheText.Get("FEM_OFF");
                 break;
+#ifdef __SWITCH__
+            case MENUOPT_ONOFF_VIBRATION:
+                if (!pMainString || !pMainString[0])
+                {
+                    AsciiToGxtChar("VIBRATION", gGxtString);
+                    pMainString = gGxtString;
+                }
+                if (m_PrefsUseVibration)
+                    pExtraString = TheText.Get("FEM_ON");
+                else
+                    pExtraString = TheText.Get("FEM_OFF");
+                break;
+#endif
             case MENUOPT_MOUSE_STEERING:
                 if (CVehicle::m_bEnableMouseSteering)
                     pExtraString = TheText.Get("FEM_ON");
@@ -3307,6 +3320,7 @@ void CMenuManager::SetDefaultPreferences(int8 ScreenToDefault)
     case SCR_CONTROLLER_CONFIG_PC:
 #ifdef __SWITCH__
         m_ControlMethod = CONTROL_METHOD_JOYPAD;
+        m_PrefsUseVibration = true;
         MousePointerStateHelper.SetUpAndDownInverted(false);
         CVehicle::m_bEnableMouseSteering = false;
         CCamera::m_fMouseAccelHorzntl = MOUSE_ACCEL_DEFAULT;

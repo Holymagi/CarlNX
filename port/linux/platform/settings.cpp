@@ -160,7 +160,7 @@ void EnsureSwitchLogLocked()
     gSwitchLogFile = fopen(logPath.c_str(), "w");
     if (gSwitchLogFile) {
         setvbuf(gSwitchLogFile, NULL, _IOLBF, 0);
-        fprintf(gSwitchLogFile, "[00:00.000] === CarlNX v0.2.0 BETA Diagnostic Log ===\n");
+        fprintf(gSwitchLogFile, "[00:00.000] === CarlNX v0.3.0 BETA Diagnostic Log ===\n");
         fflush(gSwitchLogFile);
     }
 }

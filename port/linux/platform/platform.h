@@ -290,9 +290,25 @@ struct RwCamera;
 RwCamera *PortMainCamera();
 
 #ifdef __SWITCH__
+enum PortSwitchRumbleProfile
+{
+    SWITCH_RUMBLE_GENERIC      = 0,
+    SWITCH_RUMBLE_WEAPON_LIGHT = 1,
+    SWITCH_RUMBLE_WEAPON_HEAVY = 2,
+    SWITCH_RUMBLE_EXPLOSION    = 3,
+    SWITCH_RUMBLE_COLLISION    = 4,
+    SWITCH_RUMBLE_OFFROAD      = 5,
+};
+
 extern "C" {
 void PortSwitchLogInit();
 void PortSwitchLog(const char *format, ...) __attribute__((format(printf, 1, 2)));
 void PortSwitchGetMemMB(double *outFreeMB, double *outUsedMB, double *outTotalMB);
+void PortSwitchRumbleInit(void);
+void PortSwitchRumbleHint(int profile);
+void PortSwitchRumbleTrigger(int profile, float intensity, int durationMs);
+void PortSwitchRumbleSetContinuous(float lowAmp, float lowFreq, float highAmp, float highFreq);
+void PortSwitchRumbleUpdate(int allowVibration);
+void PortSwitchRumbleStop(void);
 }
 #endif

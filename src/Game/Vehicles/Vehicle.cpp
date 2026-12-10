@@ -6,6 +6,9 @@
 #include <new>
 #include "../Core/Camera.h"
 #include "Vehicle.h"
+#ifdef __SWITCH__
+extern "C" void PortSwitchRumbleHint(int profile);
+#endif
 #include "Automobile.h"
 #include "Heli.h"
 #include "../Control/carctrl.h"
@@ -6630,11 +6633,21 @@ void CVehicle::FirePlaneGuns()
             DoPlaneGunFireFX(&tempWeapon, gunOffset, vecFirePos, m_GunsCycleIndex);
 
         if (GetStatus() == STATUS_PLAYER_REMOTE)
+        {
+#ifdef __SWITCH__
+            PortSwitchRumbleHint(1);
+#endif
             CPad::GetPad(0)->StartShake(240, iShakeFreq, 0);
+        }
         else if (pDriver && pDriver->IsPlayer())
         {
             if (pDriver->GetPedType() == PEDTYPE_PLAYER1)
+            {
+#ifdef __SWITCH__
+                PortSwitchRumbleHint(1);
+#endif
                 CPad::GetPad(0)->StartShake(240, iShakeFreq, 0);
+            }
             else if (pDriver->GetPedType() == PEDTYPE_PLAYER2)
                 CPad::GetPad(1)->StartShake(240, iShakeFreq, 0);
         }
@@ -6700,7 +6713,12 @@ void CVehicle::FireUnguidedMissile(eOrdnanceType iType, bool bUseFiringRate)
         if (pDriver && pDriver->IsPlayer())
         {
             if (pDriver->GetPedType() == PEDTYPE_PLAYER1)
+            {
+#ifdef __SWITCH__
+                PortSwitchRumbleHint(2);
+#endif
                 CPad::GetPad(0)->StartShake(240, iShakeFreq, 0);
+            }
             else if (pDriver->GetPedType() == PEDTYPE_PLAYER2)
                 CPad::GetPad(1)->StartShake(240, iShakeFreq, 0);
         }
@@ -6784,7 +6802,12 @@ void CVehicle::FireHeatSeakingMissile(CEntity *pTarget, eOrdnanceType iType, boo
         if (pDriver && pDriver->IsPlayer())
         {
             if (pDriver->GetPedType() == PEDTYPE_PLAYER1)
+            {
+#ifdef __SWITCH__
+                PortSwitchRumbleHint(2);
+#endif
                 CPad::GetPad(0)->StartShake(240, iShakeFreq, 0);
+            }
             else if (pDriver->GetPedType() == PEDTYPE_PLAYER2)
                 CPad::GetPad(1)->StartShake(240, iShakeFreq, 0);
         }
@@ -6813,7 +6836,12 @@ void CVehicle::PossiblyDropFreeFallBombForPlayer(eOrdnanceType iType, bool bUseF
         if (pDriver && pDriver->IsPlayer())
         {
             if (pDriver->GetPedType() == PEDTYPE_PLAYER1)
+            {
+#ifdef __SWITCH__
+                PortSwitchRumbleHint(2);
+#endif
                 CPad::GetPad(0)->StartShake(240, iShakeFreq, 0);
+            }
             else if (pDriver->GetPedType() == PEDTYPE_PLAYER2)
                 CPad::GetPad(1)->StartShake(240, iShakeFreq, 0);
         }

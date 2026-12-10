@@ -49,6 +49,17 @@ CPad Pads[MAX_PADS];
 // invented extern pMouseDevice)
 #include "../win/osw.h"
 
+#ifdef __SWITCH__
+extern "C" {
+void PortSwitchRumbleHint(int profile);
+void PortSwitchRumbleTrigger(int profile, float intensity, int durationMs);
+void PortSwitchRumbleSetContinuous(float lowAmp, float lowFreq, float highAmp, float highFreq);
+void PortSwitchRumbleUpdate(int allowVibration);
+void PortSwitchRumbleStop(void);
+void CarlNXDebugMenuProcessPad(void);
+}
+#endif
+
 // The numbers left bare in this file (#4452): the `case`s of the switches on Mode are the pad's four control
 // configurations, 0 to 3 (no names known: Android has the literals); the sticks' 50 and 100 are dead zones taken off
 // the stick (by half again for the mouse camera), and the DirectInput mouse's buttons are rgbButtons' subscripts.
@@ -391,14 +402,28 @@ void CPad::SetDrunkInputDelay(Int32 FrameDelay)
 void CPad::StartShake(Int16 Duration, UInt8 Frequency, UInt32 DelayAfterThisOne)
 {
     if (!FrontEndMenuManager.m_PrefsUseVibration)
+    {
+#ifdef __SWITCH__
+        PortSwitchRumbleHint(0);
+#endif
         return;
+    }
     if (CCutsceneMgr::IsCutsceneRunning())
+    {
+#ifdef __SWITCH__
+        PortSwitchRumbleHint(0);
+#endif
         return;
+    }
 
     if (Frequency == 0)
     {
         ShakeDur = 0;
         ShakeFreq = 0;
+#ifdef __SWITCH__
+        if (this == &Pads[0])
+            PortSwitchRumbleStop();
+#endif
         return;
     }
 
@@ -406,13 +431,24 @@ void CPad::StartShake(Int16 Duration, UInt8 Frequency, UInt32 DelayAfterThisOne)
     // carries on) the pad dropped every shake no stronger than the last one before it until the clock came back round
     // (#4427, wrapA): the signed difference
     if ((Int32)(NoShakeBeforeThis - CTimer::GetTimeInMilliseconds()) > 0 && Frequency <= NoShakeFreq)
+    {
+#ifdef __SWITCH__
+        PortSwitchRumbleHint(0);
+#endif
         return;
+    }
 
     if (Duration > ShakeDur)
     {
         ShakeDur = Duration;
         ShakeFreq = Frequency;
     }
+#ifdef __SWITCH__
+    if (this == &Pads[0])
+        PortSwitchRumbleTrigger(-1, (float)Frequency / 250.0f, (int)Duration);
+    else
+        PortSwitchRumbleHint(0);
+#endif
     NoShakeBeforeThis = CTimer::GetTimeInMilliseconds() + DelayAfterThisOne;
     NoShakeFreq = Frequency;
 }
@@ -422,7 +458,12 @@ void CPad::StartShake_Distance(Int16 Duration, UInt8 Frequency, float X, float Y
     float Distance = 0.0f;
 
     if (!FrontEndMenuManager.m_PrefsUseVibration || CCutsceneMgr::IsCutsceneRunning())
+    {
+#ifdef __SWITCH__
+        PortSwitchRumbleHint(0);
+#endif
         return;
+    }
 
     Distance = CMaths::Sqrt((TheCamera.GetPosition().x - X) * (TheCamera.GetPosition().x - X) +
                             (TheCamera.GetPosition().y - Y) * (TheCamera.GetPosition().y - Y) +
@@ -434,13 +475,37 @@ void CPad::StartShake_Distance(Int16 Duration, UInt8 Frequency, float X, float Y
         {
             ShakeDur = 0;
             ShakeFreq = 0;
+#ifdef __SWITCH__
+            if (this == &Pads[0])
+                PortSwitchRumbleStop();
+#endif
         }
-        else if (Duration > ShakeDur)
+        else
         {
-            ShakeDur = Duration;
-            ShakeFreq = Frequency;
+            if (Duration > ShakeDur)
+            {
+                ShakeDur = Duration;
+                ShakeFreq = Frequency;
+            }
+#ifdef __SWITCH__
+            if (this == &Pads[0])
+            {
+                float atten = 1.0f - (Distance / PAD_SHAKE_MAX_DIST);
+                if (atten < 0.12f)
+                    atten = 0.12f;
+                PortSwitchRumbleTrigger(-1, ((float)Frequency / 200.0f) * atten, (int)Duration);
+            }
+            else
+                PortSwitchRumbleHint(0);
+#endif
         }
     }
+#ifdef __SWITCH__
+    else
+    {
+        PortSwitchRumbleHint(0);
+    }
+#endif
 }
 
 // PC only, so there's no Android text or DWARF for it. The shake's range as a named constant (one symbol more, as
@@ -463,6 +528,10 @@ void CPad::StartShake_Train(float X, float Y)
     {
         ShakeDur = PAD_TRAIN_SHAKE_DURATION;
         ShakeFreq = (UInt8)(fShakeRange - CMaths::Sqrt(fDistSqr) + PAD_TRAIN_SHAKE_MIN_FREQ);
+#ifdef __SWITCH__
+        if (this == &Pads[0])
+            PortSwitchRumbleTrigger(5, (float)ShakeFreq / 220.0f, PAD_TRAIN_SHAKE_DURATION);
+#endif
     }
 }
 
@@ -481,6 +550,12 @@ void nullsub_330()
 
 void CPad::StopShaking(Int16 PadNum)
 {
+#ifdef __SWITCH__
+    ShakeDur = 0;
+    ShakeFreq = 0;
+    if (PadNum == 0)
+        PortSwitchRumbleStop();
+#endif
 }
 
 // PC-only accessors with no name or use in any source (was FAKEMATCH #2977; unimprovable, maintainer 2026-11-19)
@@ -1886,6 +1961,10 @@ void CPad::Clear(bool bOkToClearTheDisableFlag, bool bReinit)
 
     ShakeFreq = 0;
     ShakeDur = 0;
+#ifdef __SWITCH__
+    if (this == &Pads[0])
+        PortSwitchRumbleStop();
+#endif
 
     for (Int32 C = 0; C < PAD_DRUNK_BUFFER_SIZE; C++)
         SteeringLeftRightBuffer[C] = 0;
@@ -1965,10 +2044,68 @@ void CPad::Update(Int16 PadNum)
 
     if (JustOutOfFrontEnd)
         JustOutOfFrontEnd--;
+
+#ifdef __SWITCH__
+    if (ShakeDur > 0)
+    {
+        Int32 elapsed = (Int32)CTimer::GetTimeElapsedInMilliseconds();
+        if (elapsed <= 0)
+            elapsed = 16;
+        if (ShakeDur > elapsed)
+            ShakeDur -= (Int16)elapsed;
+        else
+        {
+            ShakeDur = 0;
+            ShakeFreq = 0;
+        }
+    }
+
+    if (PadNum == 0 && FrontEndMenuManager.m_PrefsUseVibration && !FrontEndMenuManager.m_field5c &&
+        !FrontEndMenuManager.m_MainMenu && !CTimer::m_UserPause && !CTimer::m_CodePause &&
+        !CCutsceneMgr::IsCutsceneRunning())
+    {
+        CVehicle *pVeh = FindPlayerVehicle();
+        if (pVeh && pVeh->pDriver == FindPlayerPed() && pVeh->m_nVehicleFlags.bEngineOn &&
+            !pVeh->m_nVehicleFlags.bEngineBroken && pVeh->GetBaseVehicleType() != VEHICLE_TYPE_BMX)
+        {
+            float throttle = (float)GetAccelerate() / 255.0f;
+            float brake    = (float)GetBrake() / 255.0f;
+            float speed    = pVeh->m_vecMoveSpeed.Magnitude();
+            float speedNorm = speed > 1.2f ? 1.0f : (speed / 1.2f);
+
+            // Subtle continuous low-band engine & road purr; stronger during burnout / hard launch
+            float lowAmp  = 0.015f + 0.032f * throttle + 0.020f * speedNorm;
+            float lowFreq = 58.0f + 38.0f * throttle + 18.0f * speedNorm;
+            float highAmp = 0.0f;
+            float highFreq = 210.0f;
+
+            if (throttle > 0.6f && brake > 0.5f && speed < 0.15f)
+            {
+                // Burnout / tire spin
+                lowAmp  = 0.085f;
+                lowFreq = 78.0f;
+                highAmp = 0.030f;
+            }
+            else if (GetHandBrake() && speed > 0.22f)
+            {
+                // Handbrake slide / tire scrub
+                lowAmp  += 0.035f * speedNorm;
+                highAmp  = 0.022f * speedNorm;
+            }
+
+            PortSwitchRumbleSetContinuous(lowAmp, lowFreq, highAmp, highFreq);
+        }
+    }
+#endif
 }
 
 void CPad::StopPadsShaking()
 {
+#ifdef __SWITCH__
+    for (Int32 C = 0; C < MAX_PADS; C++)
+        Pads[C].StopShaking(C);
+    PortSwitchRumbleStop();
+#endif
 }
 
 // not in Android's source: from this binary
@@ -2006,9 +2143,24 @@ void CPad::UpdatePads()
     ControlsManager.AffectPadFromKeyBoard();
     ControlsManager.AffectPadFromMouse();
 
+#ifdef __SWITCH__
+    CarlNXDebugMenuProcessPad();
+#endif
+
     Pads[0].Update(0);
     Pads[1].Update(1);
 
+#ifdef __SWITCH__
+    bool allowVib = FrontEndMenuManager.m_PrefsUseVibration &&
+                    !FrontEndMenuManager.m_field5c &&
+                    !FrontEndMenuManager.m_MainMenu &&
+                    !CTimer::m_UserPause &&
+                    !CTimer::m_CodePause &&
+                    !CCutsceneMgr::IsCutsceneRunning() &&
+                    IsForeground() &&
+                    FindPlayerPed() != NULL;
+    PortSwitchRumbleUpdate(allowVib ? 1 : 0);
+#endif
 }
 
 void CPad::FixPadsAfterSave()

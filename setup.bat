@@ -1,18 +1,19 @@
 @echo off
 setlocal EnableExtensions EnableDelayedExpansion
 cd /d "%~dp0"
-title CarlNX v0.2.0 BETA - GTA San Andreas PC to Switch Setup
+title CarlNX v0.3.0 BETA - GTA San Andreas PC to Switch Setup
 
 set "ROOT_DIR=%~dp0"
 if "!ROOT_DIR:~-1!"=="\" set "ROOT_DIR=!ROOT_DIR:~0,-1!"
 
 echo ==============================================================
-echo   CarlNX v0.2.0 BETA - Nintendo Switch Setup ^& Validator
+echo   CarlNX v0.3.0 BETA - Nintendo Switch Setup ^& Validator
 echo ==============================================================
 echo.
 
-:: Urutan deteksi NRO: release\v0.2.0 -> build\switch -> root
+:: Urutan deteksi NRO: release\v0.3.0 -> release\v0.2.0 -> build\switch -> root
 set "NRO_FILE="
+if not defined NRO_FILE if exist "%~dp0release\v0.3.0\gta_sa.nro" set "NRO_FILE=%~dp0release\v0.3.0\gta_sa.nro"
 if not defined NRO_FILE if exist "%~dp0release\v0.2.0\gta_sa.nro" set "NRO_FILE=%~dp0release\v0.2.0\gta_sa.nro"
 if not defined NRO_FILE if exist "%~dp0build\switch\gta_sa.nro" set "NRO_FILE=%~dp0build\switch\gta_sa.nro"
 if not defined NRO_FILE if exist "%~dp0gta_sa.nro" set "NRO_FILE=%~dp0gta_sa.nro"
@@ -141,6 +142,8 @@ if errorlevel 1 goto :err_copy
 
 if exist "%~dp0port\switch\icon.jpg" (
     copy /Y "%~dp0port\switch\icon.jpg" "!DEST_CARLNX!\icon.jpg" >nul
+) else if exist "%~dp0release\v0.3.0\icon.jpg" (
+    copy /Y "%~dp0release\v0.3.0\icon.jpg" "!DEST_CARLNX!\icon.jpg" >nul
 ) else if exist "%~dp0release\v0.2.0\icon.jpg" (
     copy /Y "%~dp0release\v0.2.0\icon.jpg" "!DEST_CARLNX!\icon.jpg" >nul
 )
@@ -181,7 +184,7 @@ exit /b 0
 :err_no_nro
 echo [ERROR] Binary gta_sa.nro belum ditemukan!
 echo Script sudah mengecek lokasi berikut:
-echo   1. "%~dp0release\v0.2.0\gta_sa.nro"
+echo   1. "%~dp0release\v0.3.0\gta_sa.nro"
 echo   2. "%~dp0build\switch\gta_sa.nro"
 echo   3. "%~dp0gta_sa.nro"
 echo.

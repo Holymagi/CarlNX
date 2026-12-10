@@ -3,6 +3,9 @@
 #include "../Peds/Ped.h"
 #include "Bike.h"
 #include "Automobile.h"
+#ifdef __SWITCH__
+extern "C" void PortSwitchRumbleHint(int profile);
+#endif
 #include "Floater.h"
 #include "Heli.h"
 #include "MonsterTruck.h"
@@ -1808,6 +1811,9 @@ void CAutomobile::VehicleDamage(float fImpulse, uint16 nPieceType, CEntity *pDam
             uint8 nFreq = MIN(250.0f, fImpulse / m_fMass * 800.0f + 100.0f);
             uint16 nLength = 40000 / nFreq;
 
+#ifdef __SWITCH__
+            PortSwitchRumbleHint(4);
+#endif
             CPad::GetPad(0)->StartShake(nLength, nFreq, 2000);
         }
 
@@ -3716,12 +3722,18 @@ void CAutomobile::ProcessControl()
         {
             uint8 nFreq = MIN(250.0f, 100.0f + fBumpShakePad * 200.0f * fTempMoveSpeed * 2000.0f / m_fMass);
             uint16 nLength = 20000.0f * CTimer::GetTimeStep() / nFreq;
+#ifdef __SWITCH__
+            PortSwitchRumbleHint(5);
+#endif
             CPad::GetPad(0)->StartShake(nLength, nFreq, 0);
         }
         else
         {
             uint8 nFreq = MIN(150.0f, 40.0f + fSurfaceShakePad * 200.0f * fTempMoveSpeed * 2000.0f / m_fMass);
             uint16 nLength = 5000.0f * CTimer::GetTimeStep() / nFreq;
+#ifdef __SWITCH__
+            PortSwitchRumbleHint(5);
+#endif
             CPad::GetPad(0)->StartShake(nLength, nFreq, 0);
         }
     }
@@ -7157,7 +7169,12 @@ void CPed::MakeTyresMuddySectorList(CPtrList &list)
                                                                      WheelOffsetXFormed.z - pCar->GetPosition().z);
 
                                                 if (pCar == FindPlayerVehicle())
+                                                {
+#ifdef __SWITCH__
+                                                    PortSwitchRumbleHint(4);
+#endif
                                                     CPad::GetPad(0)->StartShake(300, 70, 0);
+                                                }
                                             }
                                         }
                                     }
@@ -7215,7 +7232,12 @@ void CPed::MakeTyresMuddySectorList(CPtrList &list)
                                                                       WheelOffsetXFormed.z - pBike->GetPosition().z);
 
                                                 if (pBike == FindPlayerVehicle())
+                                                {
+#ifdef __SWITCH__
+                                                    PortSwitchRumbleHint(4);
+#endif
                                                     CPad::GetPad(0)->StartShake(300, 70, 0);
+                                                }
                                             }
                                         }
                                     }
