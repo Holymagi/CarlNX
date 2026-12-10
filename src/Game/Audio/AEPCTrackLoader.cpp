@@ -149,7 +149,7 @@ CAEDataStream *CAETrackLoader::GetDataStream(unsigned int TrackID)
     if (TrackID >= m_numTracks)
         return NULL;
 
-    if (m_pTrackLookupTable[TrackID].PackFile > m_numPacks)
+    if (m_pTrackLookupTable[TrackID].PackFile >= m_numPacks)
         return NULL;
 
     unsigned int size;
@@ -200,10 +200,10 @@ tTrackHeader *CAETrackLoader::ReadTrackHeader(unsigned int TrackID)
 {
     char *fileName;
 
-    if (TrackID > m_numTracks)
+    if (TrackID >= m_numTracks)
         return NULL;
 
-    if (m_pTrackLookupTable[TrackID].PackFile > m_numPacks)
+    if (m_pTrackLookupTable[TrackID].PackFile >= m_numPacks)
         return NULL;
 
     int size;
@@ -212,17 +212,16 @@ tTrackHeader *CAETrackLoader::ReadTrackHeader(unsigned int TrackID)
         size = lstrlenA(m_pStreamPackTable[m_pTrackLookupTable[TrackID].PackFile].BaseFilename) +
                lstrlenA(m_pDvdGamePath) + 21;
     else
-        size = lstrlenA(m_pStreamPackTable[m_pTrackLookupTable[TrackID].PackFile].BaseFilename) + 21;
+        size = lstrlenA(m_pStreamPackTable[m_pTrackLookupTable[TrackID].PackFile].BaseFilename) +
+               lstrlenA(CFileMgr::GetRootDirectory()) + 21;
 
     fileName = new char[size];
 
     if (m_bStreamsOnDvd)
-    {
         lstrcpyA(fileName, m_pDvdGamePath);
-        lstrcatA(fileName, "AUDIO\\STREAMS\\");
-    }
     else
-        lstrcpyA(fileName, "AUDIO\\STREAMS\\");
+        lstrcpyA(fileName, CFileMgr::GetRootDirectory());
+    lstrcatA(fileName, "AUDIO\\STREAMS\\");
 
     lstrcatA(fileName, m_pStreamPackTable[m_pTrackLookupTable[TrackID].PackFile].BaseFilename);
 
@@ -231,11 +230,21 @@ tTrackHeader *CAETrackLoader::ReadTrackHeader(unsigned int TrackID)
     CAEDataStream *stream = new CAEDataStream(TrackID, fileName, m_pTrackLookupTable[TrackID].FileOffset,
                                               m_pTrackLookupTable[TrackID].NumBytes, true);
 
-    stream->Initialise();
+    if (!stream || !stream->Initialise())
+    {
+        delete[] fileName;
+        if (stream)
+            delete stream;
+        delete header;
+        return NULL;
+    }
+
     stream->FillBuffer(header, sizeof(tTrackHeader));
 
     if (stream)
         delete stream;
+
+    delete[] fileName;
 
     return header;
 }

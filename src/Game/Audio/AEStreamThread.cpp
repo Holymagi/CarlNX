@@ -57,6 +57,9 @@ void CAEStreamThread::Start()
 void CAEStreamThread::Stop()
 {
     m_bActive = false;
+#ifdef __SWITCH__
+    ResumeThread(m_thread);
+#endif
 
     // delete tests the pointer itself: an explicit test, as Android has, saves edi after the branch
     if (m_bInitialised)
@@ -117,7 +120,12 @@ DWORD WINAPI CAEStreamThread::MainLoop(void *pData)
         }
 
         wasForeground = Foreground;
+#ifdef __SWITCH__
+        if (!Foreground)
+            Sleep(100);
+#else
         Sleep(100);
+#endif
     }
 
     return 0;

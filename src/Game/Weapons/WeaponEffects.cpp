@@ -244,8 +244,12 @@ void CWeaponEffects::Render()
                 RwRenderStateSet(rwRENDERSTATEZTESTENABLE, (void *)false);
                 RwRenderStateSet(rwRENDERSTATEVERTEXALPHAENABLE, (void *)true);
                 RwRenderStateSet(rwRENDERSTATETEXTURERASTER, NULL);
-                CSprite::CalcScreenCoors(gCrossHair[C].m_vecTargetPos, &ScreenCoords, &ScaleX, &ScaleY, false, false);
-                if (ScreenCoords.x > RsGlobal.screenWidth || ScreenCoords.x < 0.0f ||
+                // CarlNX (v0.3.0, Batch 1): skip draw if target is behind camera
+                if (!CSprite::CalcScreenCoors(gCrossHair[C].m_vecTargetPos, &ScreenCoords, &ScaleX, &ScaleY, false, false))
+                {
+                    // target behind the camera: nothing to draw
+                }
+                else if (ScreenCoords.x > RsGlobal.screenWidth || ScreenCoords.x < 0.0f ||
                     ScreenCoords.y > RsGlobal.screenHeight || ScreenCoords.y < 0.0f)
                 {
                     if (CGameLogic::IsCoopGameGoingOn())

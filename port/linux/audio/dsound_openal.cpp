@@ -335,6 +335,10 @@ struct Efx
     {
         on = false;
         const char *setting = getenv("GTASA_PORT_EAX");
+#ifdef __SWITCH__
+        if (!setting || !setting[0])
+            setting = "0";
+#endif
         if (setting && setting[0] == '0')
             return false;
         if (!alcIsExtensionPresent(device, "ALC_EXT_EFX") || !Get(GenEffects, "alGenEffects") ||
@@ -1336,6 +1340,12 @@ public:
             __atomic_add_fetch(&quit, 1, __ATOMIC_ACQ_REL);
             JoinWatchThread(watcher);
         }
+        pthread_mutex_lock(&buffersLock);
+        for (Buffer *buffer = firstBuffer; buffer; buffer = buffer->Next()) {
+            if (buffer->AlDevice() == device)
+                buffer->Stop();
+        }
+        pthread_mutex_unlock(&buffersLock);
         if (eax)
             efx.Close();
         alcMakeContextCurrent(NULL);

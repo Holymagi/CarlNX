@@ -17,20 +17,14 @@
 #include <string.h>
 #include <sys/stat.h>
 #include <unistd.h>
+#include <sched.h>
 #ifdef __SWITCH__
-static pthread_mutex_t g_switch_pread_lock = PTHREAD_MUTEX_INITIALIZER;
-extern "C" ssize_t pread(int fd, void *buf, size_t count, off_t offset) {
-    pthread_mutex_lock(&g_switch_pread_lock);
-    off_t cur = lseek(fd, 0, SEEK_CUR);
-    ssize_t res = -1;
-    if (lseek(fd, offset, SEEK_SET) != (off_t)-1) {
-        res = read(fd, buf, count);
-    }
-    if (cur != (off_t)-1) {
-        lseek(fd, cur, SEEK_SET);
-    }
-    pthread_mutex_unlock(&g_switch_pread_lock);
-    return res;
+// CarlNX: pread tanpa mutex global + tanpa lseek restore (tiap CD image punya fd sendiri)
+extern "C" ssize_t pread(int fd, void *buf, size_t count, off_t offset)
+{
+    if (lseek(fd, offset, SEEK_SET) == (off_t)-1)
+        return -1;
+    return read(fd, buf, count);
 }
 #endif
 
@@ -87,8 +81,11 @@ void *ReaderMain(void *)
 
         int error = 0;
         size_t total = 0;
+        const size_t CHUNK = 128 * 1024;
         while (total < bytes) {
-            ssize_t got = pread(file, (char *)buffer + total, bytes - total, offset + total);
+            size_t want = bytes - total;
+            size_t thisChunk = want > CHUNK ? CHUNK : want;
+            ssize_t got = pread(file, (char *)buffer + total, thisChunk, offset + total);
             if (got < 0 && errno == EINTR)
                 continue;
             if (got <= 0) {
@@ -178,6 +175,7 @@ int CdStreamRead(int cid, void *pBuffer, unsigned int posn, unsigned int size)
     Channel &channel = channels[cid];
     if (channel.size || channel.loading) {
         pthread_mutex_unlock(&lock);
+        sched_yield();
         return 0;
     }
     channel.file = imageFiles[image];

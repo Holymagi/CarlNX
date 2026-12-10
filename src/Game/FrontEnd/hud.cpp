@@ -1,4 +1,7 @@
 #include "hud.h"
+#ifdef __SWITCH__
+#include "../Control/cheat.h"
+#endif
 #include "../Animation/CutsceneMgr.h"
 #include "../Audio/PC/GameAudioEvents.h"
 #include "../Control/garages.h"
@@ -2026,6 +2029,11 @@ enum CarlNXDebugItem
 {
     DBG_ITEM_FPS = 0,
     DBG_ITEM_WATERMARK,
+    DBG_ITEM_NEVER_WANTED,
+    DBG_ITEM_INF_AMMO,
+    DBG_ITEM_FULL_HEAL,
+    DBG_ITEM_CLEAR_WANTED,
+    DBG_ITEM_PS2_EFFECTS,
     DBG_ITEM_WAYPOINT,
     DBG_ITEM_PRESET_GROVE,
     DBG_ITEM_PRESET_LSAIRPORT,
@@ -2057,6 +2065,8 @@ static const CarlNXPresetLocation kDebugPresets[] = {
 static bool  s_hudPrefsLoaded = false;
 static bool  s_showFps        = true;
 static bool  s_showWatermark  = true;
+static bool  s_neverWanted    = false;
+static bool  s_infAmmo        = false;
 
 static bool  s_debugOpen      = false;
 static int   s_debugSelected  = 0;
@@ -2288,7 +2298,7 @@ static void DrawCarlNXDebugMenu()
     const float panelX = 12.0f;
     const float panelY = 42.0f;
     const float panelW = 216.0f;
-    const float panelH = hasStatus ? 236.0f : 220.0f;
+    const float panelH = hasStatus ? 320.0f : 304.0f;
 
     // Outer dark translucent panel + subtle border & red top accent bar
     CSprite2d::DrawRect(CRect(SCALE_HUD_X(panelX - 1.0f), SCALE_HUD_Y(panelY - 1.0f),
@@ -2308,13 +2318,18 @@ static void DrawCarlNXDebugMenu()
     static const float kItemY[DBG_ITEM_COUNT] = {
         79.0f,  // FPS Counter
         94.0f,  // Beta Watermark
-        126.0f, // Map Waypoint
-        141.0f, // Grove Street
-        156.0f, // LS Airport
-        171.0f, // Santa Maria Beach
-        186.0f, // San Fierro Garage
-        201.0f, // Las Venturas Strip
-        216.0f  // Mount Chiliad
+        126.0f, // Never Wanted
+        141.0f, // Infinite Ammo
+        156.0f, // Full Health + Armor
+        171.0f, // Clear Wanted Level
+        186.0f, // PS2 Effects [COMING SOON]
+        218.0f, // Map Waypoint
+        233.0f, // Grove Street
+        248.0f, // LS Airport
+        263.0f, // Santa Maria Beach
+        278.0f, // San Fierro Garage
+        293.0f, // Las Venturas Strip
+        308.0f  // Mount Chiliad
     };
 
     // Active selection highlight bar
@@ -2357,8 +2372,11 @@ static void DrawCarlNXDebugMenu()
     CFont::SetColor(CRGBA(130, 180, 245, 255));
     CFont::PrintString(SCALE_HUD_X(panelX + 8.0f), SCALE_HUD_Y(panelY + 23.0f), (char *)"HUD / OVERLAY");
 
-    // Section 2 Header: TELEPORT
-    CFont::PrintString(SCALE_HUD_X(panelX + 8.0f), SCALE_HUD_Y(panelY + 70.0f), (char *)"TELEPORT");
+    // Section 2 Header: CHEATS / TOOLS
+    CFont::PrintString(SCALE_HUD_X(panelX + 8.0f), SCALE_HUD_Y(panelY + 70.0f), (char *)"CHEATS / TOOLS");
+
+    // Section 3 Header: TELEPORT
+    CFont::PrintString(SCALE_HUD_X(panelX + 8.0f), SCALE_HUD_Y(panelY + 162.0f), (char *)"TELEPORT");
 
     // Menu Rows
     bool hasWaypoint = GetActiveMapWaypoint(NULL, NULL);
@@ -2384,6 +2402,31 @@ static void DrawCarlNXDebugMenu()
             rightVal = s_showWatermark ? "ON" : "OFF";
             rightCol = s_showWatermark ? CRGBA(95, 235, 115, 255) : CRGBA(155, 160, 170, 230);
             break;
+        case DBG_ITEM_NEVER_WANTED:
+            label = "Never Wanted";
+            rightVal = s_neverWanted ? "ON" : "OFF";
+            rightCol = s_neverWanted ? CRGBA(95, 235, 115, 255) : CRGBA(155, 160, 170, 230);
+            break;
+        case DBG_ITEM_INF_AMMO:
+            label = "Infinite Ammo";
+            rightVal = s_infAmmo ? "ON" : "OFF";
+            rightCol = s_infAmmo ? CRGBA(95, 235, 115, 255) : CRGBA(155, 160, 170, 230);
+            break;
+        case DBG_ITEM_FULL_HEAL:
+            label = "Full Health + Armor";
+            rightVal = sel ? "APPLY" : NULL;
+            rightCol = CRGBA(120, 235, 145, 255);
+            break;
+        case DBG_ITEM_CLEAR_WANTED:
+            label = "Clear Wanted Level";
+            rightVal = sel ? "CLEAR" : NULL;
+            rightCol = CRGBA(120, 210, 255, 255);
+            break;
+        case DBG_ITEM_PS2_EFFECTS:
+            label = "PS2 Effects";
+            rightVal = "COMING SOON";
+            rightCol = CRGBA(125, 130, 140, 195);
+            break;
         case DBG_ITEM_WAYPOINT:
             label = "Map Waypoint";
             rightVal = hasWaypoint ? "READY" : "NONE";
@@ -2399,7 +2442,10 @@ static void DrawCarlNXDebugMenu()
         CFont::SetFontStyle(FO_FONT_STYLE_STANDARD);
         CFont::SetScale(0.34f * HUD_MULT_X, 0.62f * HUD_MULT_Y);
         CFont::SetOrientation(FO_LEFT);
-        CFont::SetColor(sel ? CRGBA(255, 255, 255, 255) : CRGBA(205, 212, 222, 240));
+        if (i == DBG_ITEM_PS2_EFFECTS)
+            CFont::SetColor(sel ? CRGBA(155, 160, 170, 220) : CRGBA(120, 125, 135, 195));
+        else
+            CFont::SetColor(sel ? CRGBA(255, 255, 255, 255) : CRGBA(205, 212, 222, 240));
         CFont::PrintString(SCALE_HUD_X(panelX + 10.0f), SCALE_HUD_Y(rowY), (char *)label);
 
         if (rightVal)
@@ -2449,6 +2495,19 @@ extern "C" void CarlNXDebugMenuProcessPad(void)
         s_comboLatched = false;
         s_suppressRelease = false;
         return;
+    }
+
+    // CarlNX (v0.3.0, Batch 3): keep persistent cheats enforced every frame
+    if (s_neverWanted)
+    {
+        CCheat::SetCheatActive(CCheat::NOTWANTED_CHEAT, true);
+        CPlayerPed *pPed = FindPlayerPed();
+        if (pPed && pPed->GetWantedLevel() != WANTED_CLEAN)
+            pPed->CheatWantedLevel(WANTED_CLEAN);
+    }
+    if (s_infAmmo)
+    {
+        CCheat::SetCheatActive(CCheat::AMMO_CHEAT, true);
     }
 
     const BYTE *rgb = ControlsManager.m_NewJoyState.rgbButtons;
@@ -2570,6 +2629,50 @@ extern "C" void CarlNXDebugMenuProcessPad(void)
                 s_showWatermark = !s_showWatermark;
                 SaveDebugHudPrefs();
                 AudioEngine.ReportFrontendAudioEvent(AUDIO_EVENT_FRONTEND_SELECT, 0.0f, 1.0f);
+            }
+            else if ((lrPressed || aPressed) && s_debugSelected == DBG_ITEM_NEVER_WANTED)
+            {
+                s_neverWanted = !s_neverWanted;
+                CCheat::SetCheatActive(CCheat::NOTWANTED_CHEAT, s_neverWanted);
+                if (s_neverWanted)
+                {
+                    CPlayerPed *pPed = FindPlayerPed();
+                    if (pPed)
+                        pPed->CheatWantedLevel(WANTED_CLEAN);
+                }
+                SetDebugStatus(s_neverWanted ? "Never Wanted: ON" : "Never Wanted: OFF", false);
+                AudioEngine.ReportFrontendAudioEvent(AUDIO_EVENT_FRONTEND_SELECT, 0.0f, 1.0f);
+            }
+            else if ((lrPressed || aPressed) && s_debugSelected == DBG_ITEM_INF_AMMO)
+            {
+                s_infAmmo = !s_infAmmo;
+                CCheat::SetCheatActive(CCheat::AMMO_CHEAT, s_infAmmo);
+                SetDebugStatus(s_infAmmo ? "Infinite Ammo: ON" : "Infinite Ammo: OFF", false);
+                AudioEngine.ReportFrontendAudioEvent(AUDIO_EVENT_FRONTEND_SELECT, 0.0f, 1.0f);
+            }
+            else if (aPressed && s_debugSelected == DBG_ITEM_FULL_HEAL)
+            {
+                CPlayerPed *pPed = FindPlayerPed();
+                if (pPed)
+                {
+                    pPed->m_nHealth = CWorld::Players[0].MaxHealth;
+                    pPed->m_nArmour = CWorld::Players[0].MaxArmour;
+                }
+                SetDebugStatus("Health & Armor refilled!", false);
+                AudioEngine.ReportFrontendAudioEvent(AUDIO_EVENT_FRONTEND_SELECT, 0.0f, 1.0f);
+            }
+            else if (aPressed && s_debugSelected == DBG_ITEM_CLEAR_WANTED)
+            {
+                CPlayerPed *pPed = FindPlayerPed();
+                if (pPed)
+                    pPed->CheatWantedLevel(WANTED_CLEAN);
+                SetDebugStatus("Wanted level cleared!", false);
+                AudioEngine.ReportFrontendAudioEvent(AUDIO_EVENT_FRONTEND_SELECT, 0.0f, 1.0f);
+            }
+            else if ((lrPressed || aPressed) && s_debugSelected == DBG_ITEM_PS2_EFFECTS)
+            {
+                SetDebugStatus("PS2 Effects: Coming Soon!", true);
+                AudioEngine.ReportFrontendAudioEvent(AUDIO_EVENT_FRONTEND_ERROR, 0.0f, 1.0f);
             }
             else if (aPressed && s_debugSelected == DBG_ITEM_WAYPOINT)
             {

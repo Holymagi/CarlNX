@@ -230,7 +230,11 @@ void CTaskSimplePlayerOnFoot::ProcessPlayerWeapon(CPlayerPed *pPlayerPed)
     if (!pPlayerPed->m_pFire && pWeaponInfo->IsWeaponFlagSet(WEAPONINFO_FIRSTPERSON))
     {
         if (pPad->TargetJustDown() || TheCamera._pad1f[1] ||
-            (pPad->GetTarget() && m_nLastFrameProcessed < CTimer::m_FrameCounter - 1))
+            (pPad->GetTarget() && m_nLastFrameProcessed < CTimer::m_FrameCounter - 1
+#ifdef __SWITCH__
+                        || pPad->GetTarget()
+#endif
+                    ))
         {
             if (pPlayerPed->GetWeapon()->GetWeaponType() == WEAPONTYPE_ROCKETLAUNCHER)
                 TheCamera.SetNewPlayerWeaponMode(CCam::MODE_ROCKETLAUNCHER, 0, 0);
@@ -279,6 +283,13 @@ void CTaskSimplePlayerOnFoot::ProcessPlayerWeapon(CPlayerPed *pPlayerPed)
         if (pPlayerPed->GetWeaponLockOnTarget() || pPad->GetTarget() ||
             pPlayerPed->GetPedIntelligence()->GetTaskSecondaryAttack())
         {
+            #ifdef __SWITCH__
+            // CarlNX (v0.3.0, Batch 1): melee/fists lock-on acquisition while target button is held
+            if (!CCamera::m_bUseMouse3rdPerson && !pPlayerPed->GetWeaponLockOnTarget() && pPad->GetTarget() &&
+                CMaths::Abs(pPad->AimWeaponLeftRight(pPlayerPed)) < PLAYER_LOCKON_BREAK_AIM_STICK &&
+                CMaths::Abs(pPad->AimWeaponUpDown(pPlayerPed)) < PLAYER_LOCKON_BREAK_AIM_STICK)
+                pPlayerPed->FindWeaponLockOnTarget();
+            #endif
             if (pPlayerPed->GetWeaponLockOnTarget() && pPlayerPed->GetWeaponLockOnTarget()->GetIsTypePed())
                 pTargetPed = (CPed *)pPlayerPed->GetWeaponLockOnTarget();
             if (!pPlayerPed->GetWeaponLockOnTarget() && CCamera::m_bUseMouse3rdPerson &&
@@ -544,7 +555,13 @@ void CTaskSimplePlayerOnFoot::ProcessPlayerWeapon(CPlayerPed *pPlayerPed)
         (pPlayerPed->GetMoveState() != PEDMOVE_SPRINT || pWeaponInfo->GetWeaponFireType() == FIRETYPE_MELEE) &&
         !TheCamera.Using1stPersonWeaponMode())
     {
-        if (pWeaponInfo->IsWeaponFlagSet(WEAPONINFO_CANAIM) && !pPlayerPed->GetPlayerData()->m_bFreeAiming)
+        if (pWeaponInfo->IsWeaponFlagSet(WEAPONINFO_CANAIM) && (!pPlayerPed->GetPlayerData()->m_bFreeAiming
+#ifdef __SWITCH__
+            || (!CCamera::m_bUseMouse3rdPerson && !pPlayerPed->GetWeaponLockOnTarget() &&
+                CMaths::Abs(pPad->AimWeaponLeftRight(pPlayerPed)) < PLAYER_LOCKON_BREAK_AIM_STICK &&
+                CMaths::Abs(pPad->AimWeaponUpDown(pPlayerPed)) < PLAYER_LOCKON_BREAK_AIM_STICK)
+#endif
+        ))
         {
             if (!pPlayerPed->GetWeaponLockOnTarget())
             {

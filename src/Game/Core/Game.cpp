@@ -196,6 +196,9 @@ void CGame::FinalShutdown()
     CTxdStore::Shutdown();
     CPedStats::Shutdown();
     TheText.Unload(false);
+#ifdef __SWITCH__
+    AudioEngine.Shutdown();
+#endif
     CdStreamShutdown();
 }
 
