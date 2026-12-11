@@ -18,6 +18,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <errno.h>
 
 namespace {
 
@@ -110,7 +111,8 @@ struct tPortAudioFile
             fp = fopen(resolved.c_str(), "rb");
             if (!fp) {
 #ifdef __SWITCH__
-                PortSwitchLog("[dr_mp3] fopen failed: %s", resolved.c_str());
+                int err = errno;
+                PortSwitchLog("[dr_mp3] fopen failed (errno=%d: %s): %s", err, strerror(err), resolved.c_str());
 #endif
                 return false;
             }

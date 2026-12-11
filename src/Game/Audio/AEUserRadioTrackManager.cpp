@@ -119,7 +119,11 @@ static char *UserFilePath(const char *pName)
     char *pPath = new char[lstrlenA(UserFilesFolder()) + lstrlenA(pName) + 2];
 
     lstrcpyA(pPath, UserFilesFolder());
+#ifdef __SWITCH__
+    lstrcatA(pPath, "/");
+#else
     lstrcatA(pPath, "\\");
+#endif
     lstrcatA(pPath, pName);
     return pPath;
 }
@@ -437,7 +441,11 @@ Int32 CUserTracksStuff::writeSaUtraxDat(char *pPath, std::vector<tUserTrackInfo 
             char *pFolder = new char[lstrlenA(pPath) + lstrlenA(FindData.cFileName) + 2];
 
             lstrcpyA(pFolder, pPath);
+#ifdef __SWITCH__
+            lstrcatA(pFolder, "/");
+#else
             lstrcatA(pFolder, "\\");
+#endif
             lstrcatA(pFolder, FindData.cFileName);
             numTracks += writeSaUtraxDat(pFolder, pTracks, file, pOffset, depth + 1);
             delete[] pFolder;
@@ -485,7 +493,11 @@ Int32 CUserTracksStuff::writeSaUtraxDat(char *pPath, std::vector<tUserTrackInfo 
             char *pFile = new char[lstrlenA(pPath) + lstrlenA(FindData.cFileName) + 2];
 
             lstrcpyA(pFile, pPath);
+#ifdef __SWITCH__
+            lstrcatA(pFile, "/");
+#else
             lstrcatA(pFile, "\\");
+#endif
             lstrcatA(pFile, FindData.cFileName);
             UInt16 length = lstrlenA(pFile);
             tUserTrackInfo *pInfo = new tUserTrackInfo;
@@ -537,7 +549,11 @@ DWORD WINAPI writeUtraxThread(LPVOID pParam)
         return 0;
     }
 
+#ifdef __SWITCH__
+    char *pPath = UserFilePath("User Tracks");
+#else
     char *pPath = UserFilePath("User Tracks\\");
+#endif
 #ifdef __SWITCH__
     PortSwitchLog("[UserTracks] writeUtraxThread started: target=%s", pPath);
 #endif
