@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="https://files.catbox.moe/x90hh6.jpg(https://files.catbox.moe/51ed1x.jpeg)" alt="CarlNX Logo" width="420">
+  <img src="[https://files.catbox.moe/x90hh6.jpg](https://files.catbox.moe/51ed1x.jpeg)(https://files.catbox.moe/51ed1x.jpeg)" alt="CarlNX Logo" width="420">
 </p>
 
 <h1 align="center">CarlNX</h1>
