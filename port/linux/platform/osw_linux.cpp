@@ -1707,6 +1707,9 @@ static void HandleEvent(const PortEvent &event)
         if (getenv("GTASA_PORT_TRACE"))
             fprintf(stderr, "SDL2: focus %s\n", event.down ? "gained" : "lost");  // #4681
         if (!event.down) {
+#ifdef __SWITCH__
+            PortSwitchRumbleStop();
+#endif
             AudioEngine.PauseAllSounds();
             ForegroundApp = FALSE;
             // the mouse let go while the window is away; the main loop holds it again when play goes on (#5357)
@@ -2248,6 +2251,9 @@ int main(int argc, char **argv)
 
     if (gGameState == GS_PLAYING_GAME)
         CGame::Shutdown();
+#ifdef __SWITCH__
+    PortSwitchRumbleStop();
+#endif
     // osw.cpp shuts the audio engine down whatever the state, but it is only initialised in GS_INIT_ONCE
     // (CGame::InitialiseCoreDataAfterRW). Quitting during the start-up movies would reach Shutdown's
     // ReportFrontendAudioEvent, which reads CAEAudioEntity::m_pAudioEventVolumes while it is still NULL: a crash

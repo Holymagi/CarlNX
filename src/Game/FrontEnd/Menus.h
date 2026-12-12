@@ -155,6 +155,9 @@ enum
     MENUOPT_PLAY_MODE,
     MENUOPT_ONOFF_MP3_MEDIA_SCAN,
     MENUOPT_ONOFF_GALLERY,
+#ifdef __SWITCH__
+    MENUOPT_ONOFF_VIBRATION,
+#endif
 };
 
 // what a menu entry shows (sMenuEntry's m_nTextType): Android's up to the slots. PC has no SLOTAUTO and CP slots,

@@ -4,6 +4,9 @@
 #include <rpworld.h>
 #include <rphanim.h>
 #include "Ped.h"
+#ifdef __SWITCH__
+extern "C" void PortSwitchRumbleHint(int profile);
+#endif
 #include "../Animation/AnimBlendClumpData.h"
 #include "../Animation/RpAnimBlend.h"
 #include "../Collision/ColPoint.h"
@@ -253,6 +256,9 @@ void CPed::KillPedWithCar(CVehicle *pVehicle, float fImpulse, bool bAddAnims)
             uint8 nFreq = MIN(250.0f, pVehicle->m_vecMoveSpeed.Magnitude() * 100.0f * 2000.0f / pVehicle->m_fMass +
                                           80.0f);
             uint16 nLength = 40000 / nFreq;
+#ifdef __SWITCH__
+            PortSwitchRumbleHint(4);
+#endif
             CPad::GetPad(0)->StartShake(nLength, nFreq, 0);
             // Fix from SilentPatch (MIT, by Silent): the player's passengers comment on running a ped over. They only
             // did in CAutomobile::VehicleDamage, when hitting a ped damaged the car (a ped gently pushed against a

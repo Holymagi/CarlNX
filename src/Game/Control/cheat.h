@@ -198,6 +198,9 @@ public:
     static void PredatorCheat();
     static void ParachuteCheat();
     static void JetpackCheat();
+#ifdef __SWITCH__
+    static void SetCheatActive(int32 cheatId, bool active) { m_aCheatsActive[cheatId] = active; }
+#endif
     static void NotWantedCheat();
     static void WantedCheat();
     static void RiotCheat();

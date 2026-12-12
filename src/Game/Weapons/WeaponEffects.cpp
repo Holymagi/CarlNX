@@ -244,8 +244,12 @@ void CWeaponEffects::Render()
                 RwRenderStateSet(rwRENDERSTATEZTESTENABLE, (void *)false);
                 RwRenderStateSet(rwRENDERSTATEVERTEXALPHAENABLE, (void *)true);
                 RwRenderStateSet(rwRENDERSTATETEXTURERASTER, NULL);
-                CSprite::CalcScreenCoors(gCrossHair[C].m_vecTargetPos, &ScreenCoords, &ScaleX, &ScaleY, false, false);
-                if (ScreenCoords.x > RsGlobal.screenWidth || ScreenCoords.x < 0.0f ||
+                // CarlNX (v0.3.0, Batch 1): skip draw if target is behind camera
+                if (!CSprite::CalcScreenCoors(gCrossHair[C].m_vecTargetPos, &ScreenCoords, &ScaleX, &ScaleY, false, false))
+                {
+                    // target behind the camera: nothing to draw
+                }
+                else if (ScreenCoords.x > RsGlobal.screenWidth || ScreenCoords.x < 0.0f ||
                     ScreenCoords.y > RsGlobal.screenHeight || ScreenCoords.y < 0.0f)
                 {
                     if (CGameLogic::IsCoopGameGoingOn())
@@ -312,10 +316,12 @@ void CWeaponEffects::Render()
                     // radii are pixels at every resolution, so at a higher one the crosshair was small
                     fInnerRadius *= HUD_MULT_Y;
                     fOuterRadius *= HUD_MULT_Y;
-                    RwRenderStateSet(rwRENDERSTATESRCBLEND, (void *)rwBLENDZERO);
-                    RwRenderStateSet(rwRENDERSTATEDESTBLEND, (void *)rwBLENDZERO);
+                    RwRenderStateSet(rwRENDERSTATEFOGENABLE, (void *)false);
+                    RwRenderStateSet(rwRENDERSTATECULLMODE, (void *)rwCULLMODECULLNONE);
                     for (Int32 i = 0; i < 3; i++)
                     {
+                        RwRenderStateSet(rwRENDERSTATESRCBLEND, (void *)rwBLENDZERO);
+                        RwRenderStateSet(rwRENDERSTATEDESTBLEND, (void *)rwBLENDZERO);
                         triPts[0].x = -(fInnerRadius + increment[C]) *
                                       CMaths::Sin(DEGTORAD(i * 120.0f) + gCrossHair[C].m_fRotate);
                         triPts[0].y = -(fInnerRadius + increment[C]) *

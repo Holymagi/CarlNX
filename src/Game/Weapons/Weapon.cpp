@@ -1,6 +1,9 @@
 #include "../Peds/PedIntelligence.h"
 #include <string.h>
 #include "Weapon.h"
+#ifdef __SWITCH__
+extern "C" void PortSwitchRumbleHint(int profile);
+#endif
 #include "BulletInfo.h"
 #include "ShotInfo.h"
 #include "ProjectileInfo.h"
@@ -1401,6 +1404,9 @@ void CWeapon::DoBulletImpact(CEntity *pEntity, CEntity *pHitEntity, CVector *pSh
         CPed *pPed = (CPed *)pEntity;
         if (pPed->GetPedType() == PEDTYPE_PLAYER1 || pPed->GetPedType() == PEDTYPE_PLAYER2)
         {
+#ifdef __SWITCH__
+            PortSwitchRumbleHint(2);
+#endif
             CPad::GetPad(pPed->GetPedType())
                 ->StartShake_Distance(240, 128, FindPlayerPed()->GetPosition().x, FindPlayerPed()->GetPosition().y,
                                       FindPlayerPed()->GetPosition().z);
@@ -1765,6 +1771,9 @@ bool CWeapon::FireSniper(CPed *pEntity, CEntity *pTargetEnt, CVector *pTargetPos
 
     if (pEntity->GetPedType() == PEDTYPE_PLAYER1 || pEntity->GetPedType() == PEDTYPE_PLAYER2)
     {
+#ifdef __SWITCH__
+        PortSwitchRumbleHint(2);
+#endif
         CPad::GetPad(pEntity->GetPedType())
             ->StartShake_Distance(240, 128, FindPlayerPed()->GetPosition().x, FindPlayerPed()->GetPosition().y,
                                   FindPlayerPed()->GetPosition().z);
@@ -1984,6 +1993,12 @@ bool CWeapon::FireM16_1stPerson(CPed *pEntity)
 
         uint8 nFreq = 130 + MIN(1.0, MAX(0.0, (20.0 - pWeaponInfo->GetWeaponFiringRate()) / 80.0)) * 80.0;
         uint16 nLength = CTimer::GetTimeStep() * 20000.0f / nFreq;
+#ifdef __SWITCH__
+        bool heavyKick = (m_eWeaponType == WEAPONTYPE_SHOTGUN || m_eWeaponType == WEAPONTYPE_SAWNOFF_SHOTGUN ||
+                          m_eWeaponType == WEAPONTYPE_SPAS12_SHOTGUN || m_eWeaponType == WEAPONTYPE_COUNTRYRIFLE ||
+                          m_eWeaponType == WEAPONTYPE_SNIPERRIFLE || m_eWeaponType == WEAPONTYPE_DESERT_EAGLE);
+        PortSwitchRumbleHint(heavyKick ? 2 : 1);
+#endif
         CPad::GetPad(pEntity->GetPedType())->StartShake(nLength, nFreq, 0);
     }
 

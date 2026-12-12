@@ -620,6 +620,16 @@ void CAEStreamingChannel::Service()
         m_trackStatus != STREAM_STATUS_PAUSED)
         return;
 
+    if (!m_pCurrentStream)
+    {
+        if (m_dwBufferStatus & DSBSTATUS_PLAYING)
+            m_pDirectSoundBuffer->Stop();
+        m_lStoppingFrameCount = 0;
+        if (m_trackStatus != STREAM_STATUS_STOPPED && m_trackStatus != STREAM_STATUS_STOPPING)
+            m_trackStatus = STREAM_STATUS_STOPPED;
+        return;
+    }
+
     if (m_pCurrentStream->GetSampleRate() != m_originalFrequency)
         SetOriginalFrequency(m_pCurrentStream->GetSampleRate());
 

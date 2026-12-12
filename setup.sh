@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # ==============================================================================
-# CarlNX v0.2.0 BETA (Root Source Repo) - GTA: San Andreas PC -> Switch Setup
+# CarlNX v0.3.0 BETA (Root Source Repo) - GTA: San Andreas PC -> Switch Setup
 # Hanya menerima instalasi GTA: San Andreas PC ORIGINAL / CLEAN (Tanpa Mod /
 # Bukan GTA Extreme Indonesia / Tanpa CLEO / Tanpa ModLoader).
 # ==============================================================================
@@ -15,13 +15,15 @@ CYAN='\033[0;36m'
 NC='\033[0m'
 
 echo -e "${CYAN}==============================================================${NC}"
-echo -e "${CYAN}  CarlNX v0.2.0 BETA - Nintendo Switch Setup & Validator      ${NC}"
+echo -e "${CYAN}  CarlNX v0.3.0 BETA - Nintendo Switch Setup & Validator      ${NC}"
 echo -e "${CYAN}==============================================================${NC}"
 echo ""
 
-# Cari hasil build gta_sa.nro (prioritas: release/v0.2.0 -> build/switch -> root)
+# Cari hasil build gta_sa.nro (prioritas: release/v0.3.0 -> release/v0.2.0 -> build/switch -> root)
 NRO_FILE=""
-if [[ -f "${ROOT_DIR}/release/v0.2.0/gta_sa.nro" ]]; then
+if [[ -f "${ROOT_DIR}/release/v0.3.0/gta_sa.nro" ]]; then
+    NRO_FILE="${ROOT_DIR}/release/v0.3.0/gta_sa.nro"
+elif [[ -f "${ROOT_DIR}/release/v0.2.0/gta_sa.nro" ]]; then
     NRO_FILE="${ROOT_DIR}/release/v0.2.0/gta_sa.nro"
 elif [[ -f "${ROOT_DIR}/build/switch/gta_sa.nro" ]]; then
     NRO_FILE="${ROOT_DIR}/build/switch/gta_sa.nro"
@@ -34,7 +36,7 @@ if [[ -z "${NRO_FILE}" ]]; then
     echo "Jika Anda clone dari source repo, silakan build terlebih dahulu:"
     echo "  cmake -S port/linux -B build/switch -DCMAKE_TOOLCHAIN_FILE=port/linux/cmake/aarch64-none-elf-switch.cmake -DGTASA_PORT_AUDIO=openal -DGTASA_PORT_USERTRACKS=drmp3"
     echo "  cmake --build build/switch --target gta_sa_nro -j\$(nproc)"
-    echo "Atau gunakan paket rilis siap pakai di folder release/v0.2.0/."
+    echo "Atau gunakan paket rilis siap pakai di folder release/v0.3.0/."
     exit 1
 fi
 

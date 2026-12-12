@@ -260,6 +260,10 @@ void CMenuManager::SaveSettings()
     }
 
     CFileMgr::SetDir("");
+#ifdef __SWITCH__
+    extern void SetSwitchVibrationSetting(bool8 on);
+    SetSwitchVibrationSetting(m_PrefsUseVibration);
+#endif
 }
 
 void CMenuManager::LoadSettings()
@@ -386,6 +390,10 @@ void CMenuManager::LoadSettings()
     }
 
     CFileMgr::SetDir("");
+#ifdef __SWITCH__
+    extern bool8 GetSwitchVibrationSetting();
+    m_PrefsUseVibration = GetSwitchVibrationSetting();
+#endif
 }
 
 void CMenuManager::SetHelperText(int helper_type)
@@ -476,6 +484,29 @@ static bool8 GetFxaaSetting()
 
 static void SetFxaaSetting(bool8 on) { WriteRegistryString("FXAA", on ? "1" : "0"); }
 
+#ifdef __SWITCH__
+extern "C" {
+void PortSwitchRumbleTrigger(int profile, float intensity, int durationMs);
+void PortSwitchRumbleUpdate(int allowVibration);
+void PortSwitchRumbleStop(void);
+}
+
+bool8 GetSwitchVibrationSetting()
+{
+    char value[16];
+    DWORD type = 0;
+    memset(value, 0, sizeof(value));
+    if (ReadRegistryValue("Vibration", value, &type, sizeof(value) - 1) != 0)
+        return true;  // ON by default
+    return type == 4 ? *(DWORD *)value != 0 : atoi(value) != 0;
+}
+
+void SetSwitchVibrationSetting(bool8 on)
+{
+    WriteRegistryString("Vibration", on ? "1" : "0");
+}
+#endif
+
 // the levels the menu cycles through, into levels: how many
 static int32 GetAntiAliasingLevels(int32 *levels)
 {
@@ -555,6 +586,23 @@ bool8 CMenuManager::ProcessPCMenuOptions(int8 LeftRight, bool8 EnterMenuOption)
         m_PrefsJoyRightAxisInvert = !m_PrefsJoyRightAxisInvert;
         SaveSettings();
         break;
+#ifdef __SWITCH__
+    case MENUOPT_ONOFF_VIBRATION:
+        m_PrefsUseVibration = !m_PrefsUseVibration;
+        SetSwitchVibrationSetting(m_PrefsUseVibration);
+        SaveSettings();
+        if (!m_PrefsUseVibration)
+        {
+            CPad::StopPadsShaking();
+        }
+        else
+        {
+            // Short tactile confirmation pulse when toggled ON in the menu
+            PortSwitchRumbleTrigger(0, 0.45f, 90);
+            PortSwitchRumbleUpdate(1);
+        }
+        break;
+#endif
     case MENUOPT_MOUSE_STEERING:
         if (m_ControlMethod == CONTROL_METHOD_MOUSE_KEYBOARD)
         {
@@ -702,6 +750,9 @@ bool8 CMenuManager::ProcessPCMenuOptions(int8 LeftRight, bool8 EnterMenuOption)
             break;
         case SCR_CONTROLLER_CONFIG_PC:
             ControlsManager.ReinitControls();
+#ifdef __SWITCH__
+            SetSwitchVibrationSetting(true);
+#endif
             break;
         }
 

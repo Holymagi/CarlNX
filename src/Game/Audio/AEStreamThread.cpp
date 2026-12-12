@@ -57,6 +57,9 @@ void CAEStreamThread::Start()
 void CAEStreamThread::Stop()
 {
     m_bActive = false;
+#ifdef __SWITCH__
+    ResumeThread(m_thread);
+#endif
 
     // delete tests the pointer itself: an explicit test, as Android has, saves edi after the branch
     if (m_bInitialised)
@@ -117,7 +120,12 @@ DWORD WINAPI CAEStreamThread::MainLoop(void *pData)
         }
 
         wasForeground = Foreground;
+#ifdef __SWITCH__
+        if (!Foreground)
+            Sleep(100);
+#else
         Sleep(100);
+#endif
     }
 
     return 0;
@@ -186,8 +194,13 @@ void CAEStreamThread::Service()
     TrackFlags = m_trackFlags;
     StartOffsetMs = m_startOffsetMs;
 
+    bool bSamePlayingTrack = (NextTrackID != -1 && m_pStreamingChannel->GetPlayingTrackID() == TrackID);
+
     m_bNeedService = false;
 
+    LeaveCriticalSection(&m_mutex);
+
+    // Buka file SD Card & inisialisasi/seek Ogg Vorbis di luar m_mutex agar main thread tidak freeze
     if (NextTrackID != -1)
     {
         if (bUserNextTrack)
@@ -201,17 +214,9 @@ void CAEStreamThread::Service()
             nextTrack = NULL;
         }
     }
-    else
-        m_pStreamingChannel->SetNextStream(NULL);
 
-    if (NextTrackID != -1 && m_pStreamingChannel->GetPlayingTrackID() == TrackID)
-    {
-        if (nextTrack)
-            m_pStreamingChannel->SetNextStream(nextTrack);
-
-        m_pStreamingChannel->SetReady();
-    }
-    else
+    track = NULL;
+    if (!bSamePlayingTrack)
     {
         if (bUserTrack)
             track = userTracksStuff.CreateDecoder(TrackID);
@@ -219,9 +224,39 @@ void CAEStreamThread::Service()
             track = new CAEVorbisDecoder(m_pTrackLoader->GetDataStream(TrackID), false);
 
         if (track && track->Initialise())
-        {
             track->SetCursor(StartOffsetMs % track->GetStreamLengthMs());
+        else
+        {
+            delete track;
+            track = NULL;
+        }
+    }
 
+    EnterCriticalSection(&m_mutex);
+
+    if (m_bNeedService)
+    {
+        delete track;
+        delete nextTrack;
+        LeaveCriticalSection(&m_mutex);
+        return;
+    }
+
+    if (NextTrackID == -1)
+        m_pStreamingChannel->SetNextStream(NULL);
+
+    if (NextTrackID != -1 && m_pStreamingChannel->GetPlayingTrackID() == TrackID)
+    {
+        delete track;
+        if (nextTrack)
+            m_pStreamingChannel->SetNextStream(nextTrack);
+
+        m_pStreamingChannel->SetReady();
+    }
+    else
+    {
+        if (track)
+        {
             if (nextTrack)
                 m_pStreamingChannel->SetNextStream(nextTrack);
             else
@@ -232,7 +267,6 @@ void CAEStreamThread::Service()
         }
         else
         {
-            delete track;
             m_pStreamingChannel->SetNextStream(NULL);
 
             if (nextTrack)

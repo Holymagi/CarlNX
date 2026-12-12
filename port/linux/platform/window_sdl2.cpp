@@ -454,6 +454,9 @@ bool PortWindowInitialise()
         SDL_SetHint(SDL_HINT_JOYSTICK_ALLOW_BACKGROUND_EVENTS, "1");
     if (SDL_InitSubSystem(SDL_INIT_JOYSTICK | SDL_INIT_GAMECONTROLLER) != 0)
         fprintf(stderr, "SDL_InitSubSystem (pads): %s\n", SDL_GetError());
+#ifdef __SWITCH__
+    PortSwitchRumbleInit();
+#endif
     eventThread = pthread_self();
     pumpTrace = getenv("GTASA_PORT_TRACE") != NULL;
     StartTestPads();
@@ -470,6 +473,9 @@ bool PortWindowInitialise()
 
 void PortWindowShutdown()
 {
+#ifdef __SWITCH__
+    PortSwitchRumbleStop();
+#endif
     if (pumpTrace && longestGapUntil)
         fprintf(stderr, "SDL2: longest gap between event pumps %.0f ms, until %s\n", longestGap / 1e6, longestGapUntil);
     ClosePads();
@@ -968,6 +974,7 @@ void PortWindowShow()
 void PortWindowDestroy()
 {
 #ifdef __SWITCH__
+    PortSwitchRumbleStop();
     if (window && context) {
         SDL_GL_MakeCurrent(window, context);
         PortSwitchShutdownSplashGL(window);
