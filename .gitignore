@@ -62,3 +62,4 @@ SDCARD_READY/
 *.new
 *.swp
 release/
+*.nro
