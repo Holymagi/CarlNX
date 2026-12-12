@@ -316,10 +316,12 @@ void CWeaponEffects::Render()
                     // radii are pixels at every resolution, so at a higher one the crosshair was small
                     fInnerRadius *= HUD_MULT_Y;
                     fOuterRadius *= HUD_MULT_Y;
-                    RwRenderStateSet(rwRENDERSTATESRCBLEND, (void *)rwBLENDZERO);
-                    RwRenderStateSet(rwRENDERSTATEDESTBLEND, (void *)rwBLENDZERO);
+                    RwRenderStateSet(rwRENDERSTATEFOGENABLE, (void *)false);
+                    RwRenderStateSet(rwRENDERSTATECULLMODE, (void *)rwCULLMODECULLNONE);
                     for (Int32 i = 0; i < 3; i++)
                     {
+                        RwRenderStateSet(rwRENDERSTATESRCBLEND, (void *)rwBLENDZERO);
+                        RwRenderStateSet(rwRENDERSTATEDESTBLEND, (void *)rwBLENDZERO);
                         triPts[0].x = -(fInnerRadius + increment[C]) *
                                       CMaths::Sin(DEGTORAD(i * 120.0f) + gCrossHair[C].m_fRotate);
                         triPts[0].y = -(fInnerRadius + increment[C]) *

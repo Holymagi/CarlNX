@@ -2364,7 +2364,7 @@ static void DrawCarlNXDebugMenu()
     CFont::SetOrientation(FO_RIGHT);
     CFont::SetScale(0.26f * HUD_MULT_X, 0.52f * HUD_MULT_Y);
     CFont::SetColor(CRGBA(170, 195, 230, 230));
-    CFont::PrintString(SCALE_HUD_X(panelX + panelW - 8.0f), SCALE_HUD_Y(panelY + 5.0f), (char *)"v0.3.0");
+    CFont::PrintString(SCALE_HUD_X(panelX + panelW - 8.0f), SCALE_HUD_Y(panelY + 5.0f), (char *)"v0.3.1");
 
     // Section 1 Header: HUD / OVERLAY
     CFont::SetOrientation(FO_LEFT);
@@ -2749,7 +2749,7 @@ void CHud::DrawAfterFade()
             if (drawWatermark)
             {
                 CFont::SetColor(CRGBA(255, 255, 255, 255));
-                CFont::PrintString(SCALE_HUD_X(14.0f), SCALE_HUD_Y(10.0f), (char *)"CARLNX v0.3.0 ~r~BETA");
+                CFont::PrintString(SCALE_HUD_X(14.0f), SCALE_HUD_Y(10.0f), (char *)"CARLNX v0.3.1 ~r~BETA");
             }
             if (drawFps)
             {

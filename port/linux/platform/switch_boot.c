@@ -11,6 +11,9 @@
 #include <time.h>
 #include <switch.h>
 
+// Naikkan transfermem nvdrv dari default 8MB ke 16MB untuk cegah crash Mesa/Nouveau saat streaming/teleport
+u32 __nx_nv_transfermem_size = 0x1000000;
+
 extern void PortSwitchLog(const char *format, ...);
 
 // ============================================================================
@@ -277,7 +280,12 @@ void PortSwitchRumbleUpdate(int allowVibration)
     }
 
     uint64_t now = GetMonotonicMs();
-    int target = SelectActiveVibTarget();
+    static uint64_t s_lastTargetCheckMs = 0;
+    int target = g_activeTarget;
+    if (target == VIB_TARGET_NONE || (now - s_lastTargetCheckMs) >= 250) {
+        target = SelectActiveVibTarget();
+        s_lastTargetCheckMs = now;
+    }
     if (target != g_activeTarget) {
         if (g_activeTarget != VIB_TARGET_NONE) {
             HidVibrationValue neutral = { 0.0f, 160.0f, 0.0f, 320.0f };
@@ -383,7 +391,7 @@ void PortSwitchRumbleUpdate(int allowVibration)
     float dLow  = fabsf(out.amp_low  - g_lastSentVal.amp_low);
     float dHigh = fabsf(out.amp_high - g_lastSentVal.amp_high);
     float dFLow = fabsf(out.freq_low - g_lastSentVal.freq_low);
-    if (!g_isVibrating || dLow > 0.012f || dHigh > 0.012f || dFLow > 4.0f || (now - g_lastSendMs) >= 16) {
+    if (!g_isVibrating || ((now - g_lastSendMs) >= 50 && (dLow > 0.012f || dHigh > 0.012f || dFLow > 4.0f || (now - g_lastSendMs) >= 100))) {
         SendToTarget(target, &out);
         g_lastSentVal = out;
         g_isVibrating = true;

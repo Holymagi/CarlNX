@@ -6,6 +6,7 @@
 // FAKEMATCH (#4405): AnimBlendAssociation.h is read here only for its symbols. Ped.h stopped including it, as Android's and
 // libGTASA's DWARF Ped.h don't, which took 299 symbols from ahead of GetControllerSettingTextKeyBoard's (52fe10) keys;
 // read first, its symbols come where the precompiled header's end would put them
+#include "../FrontEnd/MenuSystem.h"
 #include "../Animation/AnimBlendAssociation.h"
 #include "controllerconfig.h"
 #include "Pad.h"
@@ -2655,7 +2656,15 @@ void CControllerConfigManager::GetGxtStringOfCommandKeys(UInt16 KeyIndex, char *
     char *pRetString = NULL;
 
 #ifdef __SWITCH__
-    pRetString = GetControllerSettingTextJoystick((e_ControllerAction)KeyIndex);
+    if (CMenuSystem::NumMenusInUse() > 0)
+    {
+        if ((e_ControllerAction)KeyIndex == PED_SPRINT)
+            pRetString = (char *)"~o~"; // Switch A (Select/Buy)
+        else if ((e_ControllerAction)KeyIndex == VEHICLE_ENTER_EXIT)
+            pRetString = (char *)"~o~"; // Switch B (Back/Exit)
+    }
+    if (pRetString == NULL)
+        pRetString = GetControllerSettingTextJoystick((e_ControllerAction)KeyIndex);
     if (pRetString == NULL)
     {
         switch ((e_ControllerAction)KeyIndex)

@@ -1323,7 +1323,11 @@ Int16 CPad::GetDisplayVitalStats(CPed *pPed)
     Int32 M = Mode;
     if (M >= 0 && M <= 3 && !bHasGun)
     {
+#ifdef __SWITCH__
+        return NewState.DPadDown;
+#else
         return LeftShoulder1Down();
+#endif
     }
 
     return 0;
