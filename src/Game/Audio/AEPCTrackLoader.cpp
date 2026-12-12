@@ -230,21 +230,21 @@ tTrackHeader *CAETrackLoader::ReadTrackHeader(unsigned int TrackID)
     CAEDataStream *stream = new CAEDataStream(TrackID, fileName, m_pTrackLookupTable[TrackID].FileOffset,
                                               m_pTrackLookupTable[TrackID].NumBytes, true);
 
-    if (!stream || !stream->Initialise())
+    if (!stream)
     {
         delete[] fileName;
-        if (stream)
-            delete stream;
+        delete header;
+        return NULL;
+    }
+    if (!stream->Initialise())
+    {
+        delete stream;
         delete header;
         return NULL;
     }
 
     stream->FillBuffer(header, sizeof(tTrackHeader));
-
-    if (stream)
-        delete stream;
-
-    delete[] fileName;
+    delete stream;
 
     return header;
 }
