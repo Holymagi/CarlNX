@@ -38,6 +38,11 @@ extern "C" ssize_t pread(int fd, void *buf, size_t count, off_t offset) {
 #define CDSTREAM_SECTOR_SIZE 2048
 #define CDSTREAM_IMAGE_SHIFT 24
 #define CDSTREAM_SECTOR_MASK 0xffffff
+#ifdef __SWITCH__
+// Cap one pread so a multi-MB model/IPL request can't hold the SD card (and g_switch_pread_lock) for 100+ ms while
+// the radio's Ogg stream is waiting on its own read: other FS requests interleave between slices
+#define CDSTREAM_MAX_READ_BYTES (256 * 1024)
+#endif
 
 char gCdImageNames[MAX_CDIMAGES][64];
 
@@ -88,7 +93,12 @@ void *ReaderMain(void *)
         int error = 0;
         size_t total = 0;
         while (total < bytes) {
-            ssize_t got = pread(file, (char *)buffer + total, bytes - total, offset + total);
+            size_t want = bytes - total;
+#ifdef __SWITCH__
+            if (want > CDSTREAM_MAX_READ_BYTES)
+                want = CDSTREAM_MAX_READ_BYTES;
+#endif
+            ssize_t got = pread(file, (char *)buffer + total, want, offset + total);
             if (got < 0 && errno == EINTR)
                 continue;
             if (got <= 0) {

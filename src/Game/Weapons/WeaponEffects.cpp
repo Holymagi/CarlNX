@@ -151,7 +151,10 @@ void CWeaponEffects::Render()
     {
         // PC: `clearTargetTimer < GetTimeInMilliseconds()`, so a target mark due to clear when the clock wrapped at
         // 2^32 ms (49.7 days) stayed until the next shot (#4427, wrapA): the signed difference; 0 is "none"
-        if (gCrossHair[C].clearTargetTimer &&
+        // CarlNX (v0.4.0, PR 2): (uint32)-1 is MarkTarget's "held" sentinel. PC's unsigned compare never cleared it,
+        // but the signed difference reads it as -1, so (now - -1) = now + 1 > 0 cleared every freshly marked target
+        // before it was drawn: the lock-on health triangles never showed. Skip the sentinel as PC did
+        if (gCrossHair[C].clearTargetTimer && gCrossHair[C].clearTargetTimer != (uint32)-1 &&
             (Int32)(CTimer::GetTimeInMilliseconds() - gCrossHair[C].clearTargetTimer) > 0)
         {
             gCrossHair[C].m_bRender = false;

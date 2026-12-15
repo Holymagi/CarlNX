@@ -50,13 +50,19 @@ CPad Pads[MAX_PADS];
 #include "../win/osw.h"
 
 #ifdef __SWITCH__
+#include "../FrontEnd/MenuSystem.h"
 extern "C" {
 void PortSwitchRumbleHint(int profile);
 void PortSwitchRumbleTrigger(int profile, float intensity, int durationMs);
 void PortSwitchRumbleSetContinuous(float lowAmp, float lowFreq, float highAmp, float highFreq);
 void PortSwitchRumbleUpdate(int allowVibration);
 void PortSwitchRumbleStop(void);
-void CarlNXDebugMenuProcessPad(void);
+
+extern int g_carlNXDebugMenuOpen;
+extern int g_carlNXActiveCheatMask;
+void CarlNXDebugMenuOnToggle(int open);
+int  CarlNXDebugMenuOnInput(int colDelta, int rowDelta, int confirm);
+void CarlNXDebugMenuTickCheats(void);
 }
 #endif
 
@@ -408,7 +414,11 @@ void CPad::StartShake(Int16 Duration, UInt8 Frequency, UInt32 DelayAfterThisOne)
 #endif
         return;
     }
-    if (CCutsceneMgr::IsCutsceneRunning())
+    if (CCutsceneMgr::IsCutsceneRunning()
+#ifdef __SWITCH__
+        || g_carlNXDebugMenuOpen
+#endif
+    )
     {
 #ifdef __SWITCH__
         PortSwitchRumbleHint(0);
@@ -457,7 +467,11 @@ void CPad::StartShake_Distance(Int16 Duration, UInt8 Frequency, float X, float Y
 {
     float Distance = 0.0f;
 
-    if (!FrontEndMenuManager.m_PrefsUseVibration || CCutsceneMgr::IsCutsceneRunning())
+    if (!FrontEndMenuManager.m_PrefsUseVibration || CCutsceneMgr::IsCutsceneRunning()
+#ifdef __SWITCH__
+        || g_carlNXDebugMenuOpen
+#endif
+    )
     {
 #ifdef __SWITCH__
         PortSwitchRumbleHint(0);
@@ -515,7 +529,11 @@ void CPad::StartShake_Train(float X, float Y)
 {
     if (!FrontEndMenuManager.m_PrefsUseVibration)
         return;
-    if (CCutsceneMgr::IsCutsceneRunning())
+    if (CCutsceneMgr::IsCutsceneRunning()
+#ifdef __SWITCH__
+        || g_carlNXDebugMenuOpen
+#endif
+    )
         return;
     if (FindPlayerVehicle() && FindPlayerVehicle()->GetBaseVehicleType() == VEHICLE_TYPE_TRAIN)
         return;
@@ -919,6 +937,10 @@ Bool8 CPad::GetExitVehicle()
 {
     if (DisablePlayerControls || bDisablePlayerEnterCar)
         return false;
+#ifdef __SWITCH__
+    if (CMenuSystem::NumMenusInUse() > 0)
+        return false;
+#endif
 
     switch (Mode)
     {
@@ -938,6 +960,10 @@ bool CPad::ExitVehicleJustDown()
 {
     if (DisablePlayerControls || bDisablePlayerEnterCar)
         return false;
+#ifdef __SWITCH__
+    if (CMenuSystem::NumMenusInUse() > 0)
+        return false;
+#endif
 
     switch (Mode)
     {
@@ -1324,6 +1350,8 @@ Int16 CPad::GetDisplayVitalStats(CPed *pPed)
     if (M >= 0 && M <= 3 && !bHasGun)
     {
 #ifdef __SWITCH__
+        if (CMenuSystem::NumMenusInUse() > 0)
+            return 0;
         return NewState.DPadDown;
 #else
         return LeftShoulder1Down();
@@ -2066,7 +2094,7 @@ void CPad::Update(Int16 PadNum)
 
     if (PadNum == 0 && FrontEndMenuManager.m_PrefsUseVibration && !FrontEndMenuManager.m_field5c &&
         !FrontEndMenuManager.m_MainMenu && !CTimer::m_UserPause && !CTimer::m_CodePause &&
-        !CCutsceneMgr::IsCutsceneRunning())
+        !CCutsceneMgr::IsCutsceneRunning() && !g_carlNXDebugMenuOpen)
     {
         CVehicle *pVeh = FindPlayerVehicle();
         if (pVeh && pVeh->pDriver == FindPlayerPed() && pVeh->m_nVehicleFlags.bEngineOn &&
@@ -2106,9 +2134,10 @@ void CPad::Update(Int16 PadNum)
 void CPad::StopPadsShaking()
 {
 #ifdef __SWITCH__
+    // Pads[0].StopShaking(0) already calls PortSwitchRumbleStop(): a second call re-sent neutral to all five
+    // vibration targets (synchronous HID IPCs), e.g. on every CStreaming::RetryLoadFile
     for (Int32 C = 0; C < MAX_PADS; C++)
         Pads[C].StopShaking(C);
-    PortSwitchRumbleStop();
 #endif
 }
 
@@ -2130,6 +2159,216 @@ void CPad::Initialise()
     SetDebugCamPC(false);
 }
 
+#ifdef __SWITCH__
+namespace {
+
+static bool  s_dbgComboLatched    = false;
+static bool  s_dbgSuppressRelease = false;
+static DWORD s_dbgLastToggleMs    = 0;
+static DWORD s_dbgNavRepeatMs     = 0;
+
+static bool  s_dbgPrevUp    = false;
+static bool  s_dbgPrevDown  = false;
+static bool  s_dbgPrevLeft  = false;
+static bool  s_dbgPrevRight = false;
+static bool  s_dbgPrevA     = false;
+static bool  s_dbgPrevB     = false;
+static bool  s_dbgPrevL     = false;
+static bool  s_dbgPrevR     = false;
+
+static void SuppressDebugMenuPadButtons(CControllerState &st)
+{
+    st.LeftShoulder1       = 0;
+    st.LeftShoulder2       = 0;
+    st.RightShoulder1      = 0;
+    st.RightShoulder2      = 0;
+    st.DPadUp              = 0;
+    st.DPadDown            = 0;
+    st.DPadLeft            = 0;
+    st.DPadRight           = 0;
+    st.Select              = 0;
+    st.ButtonSquare        = 0;
+    st.ButtonTriangle      = 0;
+    st.ButtonCross         = 0;
+    st.ButtonCircle        = 0;
+    st.ShockButtonL        = 0;
+    st.ShockButtonR        = 0;
+    st.m_bChatIndicated    = 0;
+    st.m_bPedWalk          = 0;
+    st.m_bVehicleMouseLook = 0;
+    st.m_bRadioTrackSkip   = 0;
+}
+
+// Menu input handler: returns immediately on line 1 when the Debug Menu is closed.
+static void ProcessCarlNXDebugMenuInput(bool btnA, bool btnB, bool btnL, bool btnR,
+                                        bool dpadUp, bool dpadDown, bool dpadL, bool dpadR,
+                                        bool comboNow, DWORD nowMs)
+{
+    if (!g_carlNXDebugMenuOpen)
+        return;
+
+    // Suppress all action buttons on Pad 0 while open so menu navigation never triggers in-game actions
+    SuppressDebugMenuPadButtons(Pads[0].PCTempJoyState);
+    SuppressDebugMenuPadButtons(Pads[0].PCTempKeyState);
+    SuppressDebugMenuPadButtons(Pads[0].PCTempMouseState);
+    SuppressDebugMenuPadButtons(Pads[0].NewState);
+    SuppressDebugMenuPadButtons(Pads[0].OldState);
+
+    int injectCutsceneSkip = 0;
+
+    if (!comboNow)
+    {
+        // B closes the Debug Menu
+        if (btnB && !s_dbgPrevB)
+        {
+            g_carlNXDebugMenuOpen = 0;
+            s_dbgSuppressRelease  = true;
+            CarlNXDebugMenuOnToggle(0);
+        }
+        else
+        {
+            // Column switch via L / R shoulders or D-Pad Left / Right
+            int colDelta = 0;
+            const bool stepLeft  = (btnL && !s_dbgPrevL) || (dpadL && !s_dbgPrevLeft);
+            const bool stepRight = (btnR && !s_dbgPrevR) || (dpadR && !s_dbgPrevRight);
+            if (stepLeft && !stepRight)
+                colDelta = -1;
+            else if (stepRight && !stepLeft)
+                colDelta = 1;
+
+            // Row navigation via D-Pad Up / Down with clean hold-repeat
+            int rowDelta = 0;
+            if (dpadUp && !s_dbgPrevUp)
+            {
+                rowDelta = -1;
+                s_dbgNavRepeatMs = nowMs + 320;
+            }
+            else if (dpadDown && !s_dbgPrevDown)
+            {
+                rowDelta = 1;
+                s_dbgNavRepeatMs = nowMs + 320;
+            }
+            else if ((dpadUp || dpadDown) && (Int32)(nowMs - s_dbgNavRepeatMs) >= 0)
+            {
+                rowDelta = dpadUp ? -1 : 1;
+                s_dbgNavRepeatMs = nowMs + 115;
+            }
+
+            const int confirm = (btnA && !s_dbgPrevA) ? 1 : 0;
+            if (colDelta != 0 || rowDelta != 0 || confirm != 0)
+                injectCutsceneSkip = CarlNXDebugMenuOnInput(colDelta, rowDelta, confirm);
+        }
+    }
+
+    // One-shot native skip press for "Skip Active Cutscene": OldState.ButtonCross is 0 above, so CPad::Update
+    // produces a single ButtonCrossJustDown() consumed by CCutsceneMgr::IsCutsceneSkipButtonBeingPressed().
+    if (injectCutsceneSkip)
+    {
+        g_carlNXDebugMenuOpen = 0;
+        s_dbgSuppressRelease  = true;
+        Pads[0].PCTempJoyState.ButtonCross = 255;
+    }
+
+    s_dbgPrevUp    = dpadUp;
+    s_dbgPrevDown  = dpadDown;
+    s_dbgPrevLeft  = dpadL;
+    s_dbgPrevRight = dpadR;
+    s_dbgPrevA     = btnA;
+    s_dbgPrevB     = btnB;
+    s_dbgPrevL     = btnL;
+    s_dbgPrevR     = btnR;
+}
+
+static void PollCarlNXDebugMenuPad()
+{
+    const BYTE *rgb = ControlsManager.m_NewJoyState.rgbButtons;
+
+    // Zero-overhead fast path when menu is closed, no release-suppression latch is active, and L3 + R3 isn't pressed
+    if (!g_carlNXDebugMenuOpen && !s_dbgSuppressRelease && !s_dbgComboLatched)
+    {
+        if (!((rgb[9] & PAD_DI_BUTTON_DOWN) && (rgb[10] & PAD_DI_BUTTON_DOWN)))
+        {
+            if (g_carlNXActiveCheatMask)
+                CarlNXDebugMenuTickCheats();
+            return;
+        }
+    }
+
+    // Auto-close and stay inactive during Frontend/Pause menu or when no player exists
+    if (FrontEndMenuManager.m_field5c || FrontEndMenuManager.m_MainMenu ||
+        CTimer::m_UserPause || CTimer::m_CodePause || FindPlayerPed() == NULL)
+    {
+        g_carlNXDebugMenuOpen = 0;
+        s_dbgComboLatched     = false;
+        s_dbgSuppressRelease  = false;
+        return;
+    }
+
+    if (g_carlNXActiveCheatMask)
+        CarlNXDebugMenuTickCheats();
+
+    const bool btnA     = (rgb[0]  & PAD_DI_BUTTON_DOWN) != 0;
+    const bool btnB     = (rgb[1]  & PAD_DI_BUTTON_DOWN) != 0;
+    const bool btnL     = (rgb[6]  & PAD_DI_BUTTON_DOWN) != 0;
+    const bool btnR     = (rgb[7]  & PAD_DI_BUTTON_DOWN) != 0;
+    const bool btnL3    = (rgb[9]  & PAD_DI_BUTTON_DOWN) != 0;
+    const bool btnR3    = (rgb[10] & PAD_DI_BUTTON_DOWN) != 0;
+    const bool dpadUp   = (rgb[12] & PAD_DI_BUTTON_DOWN) != 0;
+    const bool dpadR    = (rgb[13] & PAD_DI_BUTTON_DOWN) != 0;
+    const bool dpadDown = (rgb[14] & PAD_DI_BUTTON_DOWN) != 0;
+    const bool dpadL    = (rgb[15] & PAD_DI_BUTTON_DOWN) != 0;
+
+    const DWORD nowMs    = GetTickCount();
+    const bool  comboNow = btnL3 && btnR3;
+
+    // Edge-triggered L3 + R3 toggle with 250ms debounce & full-release latch
+    if (comboNow && !s_dbgComboLatched && (nowMs - s_dbgLastToggleMs >= 250))
+    {
+        g_carlNXDebugMenuOpen = g_carlNXDebugMenuOpen ? 0 : 1;
+        s_dbgComboLatched     = true;
+        s_dbgLastToggleMs     = nowMs;
+        s_dbgSuppressRelease  = true;
+
+        s_dbgPrevUp    = dpadUp;
+        s_dbgPrevDown  = dpadDown;
+        s_dbgPrevLeft  = dpadL;
+        s_dbgPrevRight = dpadR;
+        s_dbgPrevA     = btnA;
+        s_dbgPrevB     = btnB;
+        s_dbgPrevL     = btnL;
+        s_dbgPrevR     = btnR;
+
+        CarlNXDebugMenuOnToggle(g_carlNXDebugMenuOpen);
+    }
+    else if (!btnL3 && !btnR3)
+    {
+        s_dbgComboLatched = false;
+    }
+
+    if (!g_carlNXDebugMenuOpen)
+    {
+        if (s_dbgSuppressRelease)
+        {
+            if (btnA || btnB || btnL || btnR || btnL3 || btnR3 || dpadUp || dpadDown || dpadL || dpadR)
+            {
+                SuppressDebugMenuPadButtons(Pads[0].PCTempJoyState);
+                SuppressDebugMenuPadButtons(Pads[0].NewState);
+                SuppressDebugMenuPadButtons(Pads[0].OldState);
+            }
+            else
+            {
+                s_dbgSuppressRelease = false;
+            }
+        }
+        return;
+    }
+
+    ProcessCarlNXDebugMenuInput(btnA, btnB, btnL, btnR, dpadUp, dpadDown, dpadL, dpadR, comboNow, nowMs);
+}
+
+} // namespace
+#endif
+
 void CPad::UpdatePads()
 {
     // ME (#3296): libGTASA's bLoriderGame, bSteeringSelection and static bLastLock belong to mobile's touch-widget and
@@ -2148,7 +2387,7 @@ void CPad::UpdatePads()
     ControlsManager.AffectPadFromMouse();
 
 #ifdef __SWITCH__
-    CarlNXDebugMenuProcessPad();
+    PollCarlNXDebugMenuPad();
 #endif
 
     Pads[0].Update(0);
@@ -2161,6 +2400,7 @@ void CPad::UpdatePads()
                     !CTimer::m_UserPause &&
                     !CTimer::m_CodePause &&
                     !CCutsceneMgr::IsCutsceneRunning() &&
+                    !g_carlNXDebugMenuOpen &&
                     IsForeground() &&
                     FindPlayerPed() != NULL;
     PortSwitchRumbleUpdate(allowVib ? 1 : 0);

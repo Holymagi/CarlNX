@@ -85,6 +85,8 @@ LONG WriteRegistryString(const char *name, const char *value);
 extern "C" {
 void PortSwitchLog(const char *format, ...) __attribute__((format(printf, 1, 2)));
 void PortSwitchGetMemMB(double *outFreeMB, double *outUsedMB, double *outTotalMB);
+void PortSwitchQuerySysInfo(int *outAppletType, int *outDocked,
+                            double *outFreeMB, double *outUsedMB, double *outTotalMB);
 void PortSwitchRumbleTrigger(int profile, float intensity, int durationMs);
 }
 #endif
@@ -2017,31 +2019,59 @@ void CHud::DrawMissionTitle()
         BigMessageInUse[BIG_MESSAGE_TITLE] = 0.0f;
 }
 
-#ifdef __SWITCH__
-extern "C" void PortSwitchLog(const char *format, ...);
-extern "C" void PortSwitchGetMemMB(double *outFreeMB, double *outUsedMB, double *outTotalMB);
-#endif
-
 #if defined(__SWITCH__)
+extern "C" {
+int g_carlNXDebugMenuOpen    = 0;
+int g_carlNXActiveCheatMask  = 0;
+}
+
 namespace {
 
-enum CarlNXDebugItem
+enum CarlNXDebugColumn
 {
-    DBG_ITEM_FPS = 0,
-    DBG_ITEM_WATERMARK,
-    DBG_ITEM_NEVER_WANTED,
-    DBG_ITEM_INF_AMMO,
-    DBG_ITEM_FULL_HEAL,
-    DBG_ITEM_CLEAR_WANTED,
-    DBG_ITEM_PS2_EFFECTS,
-    DBG_ITEM_WAYPOINT,
-    DBG_ITEM_PRESET_GROVE,
-    DBG_ITEM_PRESET_LSAIRPORT,
-    DBG_ITEM_PRESET_BEACH,
-    DBG_ITEM_PRESET_SFGARAGE,
-    DBG_ITEM_PRESET_LVSTRIP,
-    DBG_ITEM_PRESET_CHILIAD,
-    DBG_ITEM_COUNT
+    DBG_COL_DEBUG  = 0,
+    DBG_COL_CHEATS = 1,
+    DBG_COL_COUNT  = 2
+};
+
+enum CarlNXDebugCheatMask
+{
+    DBG_CHEAT_MASK_NEVER_WANTED = 1 << 0,
+    DBG_CHEAT_MASK_INF_AMMO     = 1 << 1,
+    DBG_CHEAT_MASK_GOD_MODE     = 1 << 2
+};
+
+enum CarlNXDebugAction
+{
+    // Column 1 — Debug, HUD & Teleport
+    DBG_ACT_FPS = 0,
+    DBG_ACT_WATERMARK,
+    DBG_ACT_WAYPOINT,
+    DBG_ACT_PRESET_GROVE,
+    DBG_ACT_PRESET_LSAIRPORT,
+    DBG_ACT_PRESET_BEACH,
+    DBG_ACT_PRESET_SFGARAGE,
+    DBG_ACT_PRESET_LVSTRIP,
+    DBG_ACT_PRESET_CHILIAD,
+
+    // Column 2 — Cheats & Mission/Cutscene Skip
+    DBG_ACT_HEAL_MONEY,
+    DBG_ACT_WEAPONS_1,
+    DBG_ACT_WEAPONS_2,
+    DBG_ACT_WEAPONS_3,
+    DBG_ACT_CLEAR_WANTED,
+    DBG_ACT_NEVER_WANTED,
+    DBG_ACT_GOD_MODE,
+    DBG_ACT_INF_AMMO,
+    DBG_ACT_REPAIR_VEHICLE,
+    DBG_ACT_SPAWN_NRG500,
+    DBG_ACT_SPAWN_INFERNUS,
+    DBG_ACT_SPAWN_RHINO,
+    DBG_ACT_SKIP_CUTSCENE,
+    DBG_ACT_SKIP_MISSION,
+
+    DBG_ACT_PRESET_FIRST = DBG_ACT_PRESET_GROVE,
+    DBG_ACT_PRESET_LAST  = DBG_ACT_PRESET_CHILIAD
 };
 
 struct CarlNXPresetLocation
@@ -2062,27 +2092,130 @@ static const CarlNXPresetLocation kDebugPresets[] = {
     { "Mount Chiliad",     -2317.5f, -1637.5f, 483.7f,  30.0f },
 };
 
+struct CarlNXDebugRow
+{
+    int   action;
+    float y;
+};
+
+struct CarlNXDebugHeader
+{
+    const char *label;
+    float       y;
+};
+
+static const float kDbgPanelX = 12.0f;
+static const float kDbgPanelY = 38.0f;
+static const float kDbgPanelW = 432.0f;
+static const float kDbgColW   = 207.0f;
+
+static const CarlNXDebugHeader kCol1Headers[] = {
+    { "HUD / OVERLAY", 54.0f },
+    { "TELEPORT",     101.0f },
+};
+
+static const CarlNXDebugRow kCol1Rows[] = {
+    { DBG_ACT_FPS,              67.0f },
+    { DBG_ACT_WATERMARK,        81.0f },
+    { DBG_ACT_WAYPOINT,        114.0f },
+    { DBG_ACT_PRESET_GROVE,    128.0f },
+    { DBG_ACT_PRESET_LSAIRPORT,142.0f },
+    { DBG_ACT_PRESET_BEACH,    156.0f },
+    { DBG_ACT_PRESET_SFGARAGE, 170.0f },
+    { DBG_ACT_PRESET_LVSTRIP,  184.0f },
+    { DBG_ACT_PRESET_CHILIAD,  198.0f },
+};
+
+static const CarlNXDebugHeader kCol2Headers[] = {
+    { "PLAYER CHEATS",      54.0f },
+    { "MISSION / CUTSCENE",234.0f },
+};
+
+static const CarlNXDebugRow kCol2Rows[] = {
+    { DBG_ACT_HEAL_MONEY,     67.0f },
+    { DBG_ACT_WEAPONS_1,      80.5f },
+    { DBG_ACT_WEAPONS_2,      94.0f },
+    { DBG_ACT_WEAPONS_3,     107.5f },
+    { DBG_ACT_CLEAR_WANTED,  121.0f },
+    { DBG_ACT_NEVER_WANTED,  134.5f },
+    { DBG_ACT_GOD_MODE,      148.0f },
+    { DBG_ACT_INF_AMMO,      161.5f },
+    { DBG_ACT_REPAIR_VEHICLE,175.0f },
+    { DBG_ACT_SPAWN_NRG500,  188.5f },
+    { DBG_ACT_SPAWN_INFERNUS,202.0f },
+    { DBG_ACT_SPAWN_RHINO,   215.5f },
+    { DBG_ACT_SKIP_CUTSCENE, 247.0f },
+    { DBG_ACT_SKIP_MISSION,  260.5f },
+};
+
+static float DebugColumnX(int col)
+{
+    return (col == DBG_COL_DEBUG) ? (kDbgPanelX + 6.0f) : (kDbgPanelX + kDbgPanelW - kDbgColW - 6.0f);
+}
+
+static const CarlNXDebugRow *GetDebugColumnRows(int col, int *outCount)
+{
+    if (col == DBG_COL_DEBUG)
+    {
+        if (outCount) *outCount = (int)(sizeof(kCol1Rows) / sizeof(kCol1Rows[0]));
+        return kCol1Rows;
+    }
+    if (outCount) *outCount = (int)(sizeof(kCol2Rows) / sizeof(kCol2Rows[0]));
+    return kCol2Rows;
+}
+
+static const CarlNXDebugHeader *GetDebugColumnHeaders(int col, int *outCount)
+{
+    if (col == DBG_COL_DEBUG)
+    {
+        if (outCount) *outCount = (int)(sizeof(kCol1Headers) / sizeof(kCol1Headers[0]));
+        return kCol1Headers;
+    }
+    if (outCount) *outCount = (int)(sizeof(kCol2Headers) / sizeof(kCol2Headers[0]));
+    return kCol2Headers;
+}
+
 static bool  s_hudPrefsLoaded = false;
 static bool  s_showFps        = true;
 static bool  s_showWatermark  = true;
 static bool  s_neverWanted    = false;
 static bool  s_infAmmo        = false;
+static bool  s_godMode        = false;
 
-static bool  s_debugOpen      = false;
-static int   s_debugSelected  = 0;
-static bool  s_comboLatched   = false;
-static DWORD s_lastToggleMs   = 0;
-static bool  s_suppressRelease = false;
+static CPlayerPed *s_godSavedPed        = NULL;
+static bool        s_godSavedBullets    = false;
+static bool        s_godSavedFlames     = false;
+static bool        s_godSavedCollisions = false;
+static bool        s_godSavedMelee      = false;
+static bool        s_godSavedExplosions = false;
 
-static bool  s_prevUp    = false;
-static bool  s_prevDown  = false;
-static bool  s_prevLeft  = false;
-static bool  s_prevRight = false;
-static bool  s_prevA     = false;
-static bool  s_prevB     = false;
-static DWORD s_navRepeatMs = 0;
+static int   s_debugColumn               = DBG_COL_DEBUG;
+static int   s_debugSelected[DBG_COL_COUNT] = { 0, 0 };
+
+// Throttled telemetry cache (0.75s interval; NEVER polled when both Debug Menu and ShowFPS are off)
+static const DWORD  kTelemetryIntervalMs = 750;
+static DWORD        s_telemLastPollMs    = 0;
+static unsigned int s_telemFrameAccum    = 0;
+static unsigned int s_telemCachedFps     = 0;
+static int          s_telemCachedDocked  = 0;
+static double       s_telemFreeMB        = 0.0;
+static double       s_telemUsedMB        = 0.0;
+static double       s_telemTotalMB       = 0.0;
+static bool         s_telemHasMemSample  = false;
+static char         s_fpsOverlayText[24] = "FPS --";
+static char         s_telemHeaderText[96] = "FPS --   RAM -- / -- MB   FREE -- MB";
 
 static char  s_statusMsg[64]  = "";
+
+// PR3 (2168-0002): rapid teleports stack LoadScene's mass RwObject delete + recreate faster than the render thread
+// and Mesa/nouveau can retire the freed GPU buffers (deferred until their fences signal), exhausting
+// nouveau_heap_alloc. Require wall time AND rendered frames between teleports so the queue drains in between.
+static const DWORD  kTeleportCooldownMs     = 1500;
+static const UInt32 kTeleportMinFrames      = 30;
+static const int    kTeleportMaxModelEvicts = 256;
+static DWORD  s_lastTeleportMs    = 0;
+static UInt32 s_lastTeleportFrame = 0;
+static bool   s_hasTeleported     = false;
 static bool  s_statusIsError  = false;
 static DWORD s_statusUntilMs  = 0;
 
@@ -2145,34 +2278,22 @@ static bool GetActiveMapWaypoint(float *outX, float *outY)
     return false;
 }
 
-static void SuppressPadButtons(CControllerState &st)
-{
-    st.LeftShoulder1      = 0;
-    st.LeftShoulder2      = 0;
-    st.RightShoulder1     = 0;
-    st.RightShoulder2     = 0;
-    st.DPadUp             = 0;
-    st.DPadDown           = 0;
-    st.DPadLeft           = 0;
-    st.DPadRight          = 0;
-    st.Select             = 0;
-    st.ButtonSquare       = 0;
-    st.ButtonTriangle     = 0;
-    st.ButtonCross        = 0;
-    st.ButtonCircle       = 0;
-    st.ShockButtonL       = 0;
-    st.ShockButtonR       = 0;
-    st.m_bChatIndicated   = 0;
-    st.m_bPedWalk         = 0;
-    st.m_bVehicleMouseLook = 0;
-    st.m_bRadioTrackSkip  = 0;
-}
-
 static void ExecuteSafeTeleport(const char *label, float targetX, float targetY, float hintZ, bool hasHintZ, float headingDeg)
 {
     CPlayerPed *pPed = FindPlayerPed();
     if (!pPed)
         return;
+
+    // Cooldown gate: only reached on a Debug Menu A-press, so normal gameplay never pays for it
+    DWORD nowMs = GetTickCount();
+    if (s_hasTeleported &&
+        ((DWORD)(nowMs - s_lastTeleportMs) < kTeleportCooldownMs ||
+         (UInt32)(CTimer::m_FrameCounter - s_lastTeleportFrame) < kTeleportMinFrames))
+    {
+        SetDebugStatus("Teleport cooling down...", true);
+        AudioEngine.ReportFrontendAudioEvent(AUDIO_EVENT_FRONTEND_ERROR, 0.0f, 1.0f);
+        return;
+    }
 
     if (targetX < -2990.0f) targetX = -2990.0f;
     if (targetX >  2990.0f) targetX =  2990.0f;
@@ -2192,6 +2313,19 @@ static void ExecuteSafeTeleport(const char *label, float targetX, float targetY,
             pVehicle->SetAreaCode(AREA_MAIN_MAP);
         CTimeCycle::StopExtraColour(false);
         CStreaming::RemoveBuildingsNotInArea(AREA_MAIN_MAP);
+    }
+
+    // Flush pending async streaming requests from the old area, release distant world RwObjects so their model/TXD
+    // refcounts drop to 0, and evict unreferenced models/TXDs before LoadScene allocates the destination scene.
+    // Their rqVertexBufferDelete/rqIndexBufferDelete/rqDeleteTexture queue ahead of new creates to bound peak BOs.
+    const uint32 kKeepFlags = STRFLAG_DONTDELETE | STRFLAG_MISSION_REQUIRED | STRFLAG_FORCE_LOAD |
+                              STRFLAG_PRIORITY_LOAD | STRFLAG_LOADSCENE;
+    CStreaming::FlushRequestList();
+    CStreaming::DeleteAllRwObjects();
+    for (int i = 0; i < kTeleportMaxModelEvicts; i++)
+    {
+        if (!CStreaming::RemoveLeastUsedModel(kKeepFlags))
+            break;
     }
 
     // Stream collision, IPLs, and scene models around the destination before querying ground Z
@@ -2269,8 +2403,13 @@ static void ExecuteSafeTeleport(const char *label, float targetX, float targetY,
     TheCamera.RestoreWithJumpCut();
     CTimer::Update();
 
+    // Stamp after the (synchronous) load so the cooldown measures settle time, not load time
+    s_hasTeleported     = true;
+    s_lastTeleportMs    = GetTickCount();
+    s_lastTeleportFrame = CTimer::m_FrameCounter;
+
     AudioEngine.ReportFrontendAudioEvent(AUDIO_EVENT_FRONTEND_SELECT, 0.0f, 1.0f);
-    if (FrontEndMenuManager.m_PrefsUseVibration)
+    if (FrontEndMenuManager.m_PrefsUseVibration && !g_carlNXDebugMenuOpen)
         PortSwitchRumbleTrigger(0, 0.45f, 95);
 
     char msg[64];
@@ -2280,10 +2419,484 @@ static void ExecuteSafeTeleport(const char *label, float targetX, float targetY,
                   label, targetX, targetY, groundZ, pVehicle ? 1 : 0);
 }
 
+static void SyncActiveCheatMask()
+{
+    int mask = 0;
+    if (s_neverWanted) mask |= DBG_CHEAT_MASK_NEVER_WANTED;
+    if (s_infAmmo)     mask |= DBG_CHEAT_MASK_INF_AMMO;
+    if (s_godMode)     mask |= DBG_CHEAT_MASK_GOD_MODE;
+    g_carlNXActiveCheatMask = mask;
+}
+
+static void DebugMenuOk(const char *msg)
+{
+    SetDebugStatus(msg, false);
+    AudioEngine.ReportFrontendAudioEvent(AUDIO_EVENT_FRONTEND_SELECT, 0.0f, 1.0f);
+}
+
+static void DebugMenuError(const char *msg)
+{
+    SetDebugStatus(msg, true);
+    AudioEngine.ReportFrontendAudioEvent(AUDIO_EVENT_FRONTEND_ERROR, 0.0f, 1.0f);
+}
+
+static void ApplyGodModeFlags(CPlayerPed *pPed)
+{
+    pPed->m_nPhysicalFlags.bNotDamagedByBullets    = 1;
+    pPed->m_nPhysicalFlags.bNotDamagedByFlames     = 1;
+    pPed->m_nPhysicalFlags.bNotDamagedByCollisions = 1;
+    pPed->m_nPhysicalFlags.bNotDamagedByMelee      = 1;
+    pPed->m_nPhysicalFlags.bIgnoresExplosions      = 1;
+    const float maxHealth = (float)CWorld::Players[0].MaxHealth;
+    if (pPed->m_nHealth < maxHealth)
+        pPed->m_nHealth = maxHealth;
+}
+
+static void SetGodMode(bool enable)
+{
+    CPlayerPed *pPed = FindPlayerPed();
+    if (enable)
+    {
+        if (pPed)
+        {
+            s_godSavedPed        = pPed;
+            s_godSavedBullets    = pPed->m_nPhysicalFlags.bNotDamagedByBullets != 0;
+            s_godSavedFlames     = pPed->m_nPhysicalFlags.bNotDamagedByFlames != 0;
+            s_godSavedCollisions = pPed->m_nPhysicalFlags.bNotDamagedByCollisions != 0;
+            s_godSavedMelee      = pPed->m_nPhysicalFlags.bNotDamagedByMelee != 0;
+            s_godSavedExplosions = pPed->m_nPhysicalFlags.bIgnoresExplosions != 0;
+            ApplyGodModeFlags(pPed);
+        }
+    }
+    else if (pPed)
+    {
+        const bool samePed = (pPed == s_godSavedPed);
+        pPed->m_nPhysicalFlags.bNotDamagedByBullets    = (samePed && s_godSavedBullets) ? 1 : 0;
+        pPed->m_nPhysicalFlags.bNotDamagedByFlames     = (samePed && s_godSavedFlames) ? 1 : 0;
+        pPed->m_nPhysicalFlags.bNotDamagedByCollisions = (samePed && s_godSavedCollisions) ? 1 : 0;
+        pPed->m_nPhysicalFlags.bNotDamagedByMelee      = (samePed && s_godSavedMelee) ? 1 : 0;
+        pPed->m_nPhysicalFlags.bIgnoresExplosions      = (samePed && s_godSavedExplosions) ? 1 : 0;
+    }
+    if (!enable)
+        s_godSavedPed = NULL;
+    s_godMode = enable;
+    SyncActiveCheatMask();
+}
+
+static CRunningScript *FindSkippableMissionScript()
+{
+    for (CRunningScript *pScript = CTheScripts::pActiveScripts; pScript; pScript = pScript->pNext)
+    {
+        if (pScript->IsThisAMissionScript && pScript->ThisMustBeTheOnlyMissionRunning && pScript->StackDepth >= 1)
+            return pScript;
+    }
+    return NULL;
+}
+
+static void SpawnPresetVehicle(int32 modelId, const char *name)
+{
+    CPlayerPed *pPed = FindPlayerPed();
+    if (!pPed)
+        return;
+    if (CGame::currArea != AREA_MAIN_MAP || pPed->GetAreaCode() != AREA_MAIN_MAP)
+    {
+        DebugMenuError("Can't spawn vehicles indoors!");
+        return;
+    }
+    if (!CModelInfo::GetModelInfo(modelId))
+    {
+        DebugMenuError("Vehicle model unavailable!");
+        return;
+    }
+    if (CCheat::VehicleCheat(modelId))
+    {
+        char msg[64];
+        snprintf(msg, sizeof(msg), "Spawned: %s", name);
+        DebugMenuOk(msg);
+        PortSwitchLog("[DebugMenu] Spawned vehicle model=%d (%s)", (int)modelId, name);
+    }
+    else
+    {
+        DebugMenuError("Spawn failed (pool full)!");
+    }
+}
+
+static int TrySkipActiveCutscene()
+{
+    if (!CCutsceneMgr::IsCutsceneRunning())
+    {
+        DebugMenuError("No active cutscene!");
+        return 0;
+    }
+    if (!CCutsceneMgr::IsCutsceneLoaded() ||
+        TheCamera.Cams[TheCamera.ActiveCam].Mode != CCam::MODE_FLYBY)
+    {
+        DebugMenuError("Cutscene still loading...");
+        return 0;
+    }
+    if (CCutsceneMgr::WasCutsceneSkipped())
+    {
+        DebugMenuError("Cutscene already ending...");
+        return 0;
+    }
+    // Request a single native skip press so CCutsceneMgr::Update_overlay()'s own IsCutsceneSkipButtonBeingPressed()
+    // path calls SkipCutscene() with all camera/finale guards intact and never soft-locks waiting scripts.
+    DebugMenuOk("Skipping active cutscene...");
+    PortSwitchLog("[DebugMenu] Active cutscene skip triggered");
+    return 1;
+}
+
+static void TrySkipCurrentMission()
+{
+    if (!CTheScripts::IsPlayerOnAMission())
+    {
+        DebugMenuError("Not on a mission (free roam)");
+        return;
+    }
+    if (CCutsceneMgr::IsCutsceneRunning())
+    {
+        DebugMenuError("Skip active cutscene first!");
+        return;
+    }
+    if (CTheScripts::FailCurrentMission != 0)
+    {
+        DebugMenuError("Mission skip already pending...");
+        return;
+    }
+    CRunningScript *pMission = FindSkippableMissionScript();
+    if (!pMission)
+    {
+        DebugMenuError("Mission cannot be skipped now");
+        return;
+    }
+    pMission->EndOfScriptedCutscenePC = 0;
+    pMission->ActivateTime            = 0;
+    CTheScripts::FailCurrentMission   = 2;
+    DebugMenuOk("Mission skipped (cleaned up)!");
+    PortSwitchLog("[DebugMenu] Mission skip triggered for script=%.8s", pMission->ScriptName);
+}
+
+static bool IsCutsceneBlockedAction(int action)
+{
+    switch (action)
+    {
+    case DBG_ACT_FPS:
+    case DBG_ACT_WATERMARK:
+    case DBG_ACT_CLEAR_WANTED:
+    case DBG_ACT_NEVER_WANTED:
+    case DBG_ACT_GOD_MODE:
+    case DBG_ACT_INF_AMMO:
+    case DBG_ACT_SKIP_CUTSCENE:
+        return false;
+    default:
+        return true;
+    }
+}
+
+static int ExecuteDebugAction(int action)
+{
+    CPlayerPed *pPed = FindPlayerPed();
+    if (!pPed)
+        return 0;
+
+    if (CCutsceneMgr::IsCutsceneRunning() && IsCutsceneBlockedAction(action))
+    {
+        DebugMenuError("Unavailable during cutscene!");
+        return 0;
+    }
+
+    switch (action)
+    {
+    case DBG_ACT_FPS:
+        s_showFps = !s_showFps;
+        SaveDebugHudPrefs();
+        DebugMenuOk(s_showFps ? "FPS Counter: ON" : "FPS Counter: OFF");
+        break;
+    case DBG_ACT_WATERMARK:
+        s_showWatermark = !s_showWatermark;
+        SaveDebugHudPrefs();
+        DebugMenuOk(s_showWatermark ? "Beta Watermark: ON" : "Beta Watermark: OFF");
+        break;
+    case DBG_ACT_WAYPOINT:
+    {
+        float wx = 0.0f, wy = 0.0f;
+        if (GetActiveMapWaypoint(&wx, &wy))
+            ExecuteSafeTeleport("Map Waypoint", wx, wy, 0.0f, false, -1.0f);
+        else
+            DebugMenuError("No Map Waypoint set!");
+        break;
+    }
+    case DBG_ACT_HEAL_MONEY:
+        CCheat::MoneyArmourHealthCheat();
+        DebugMenuOk("Health + Armor + $250k!");
+        break;
+    case DBG_ACT_WEAPONS_1:
+        CCheat::WeaponCheat1();
+        DebugMenuOk("Weapon Set 1 equipped!");
+        break;
+    case DBG_ACT_WEAPONS_2:
+        CCheat::WeaponCheat2();
+        DebugMenuOk("Weapon Set 2 equipped!");
+        break;
+    case DBG_ACT_WEAPONS_3:
+        CCheat::WeaponCheat3();
+        DebugMenuOk("Weapon Set 3 equipped!");
+        break;
+    case DBG_ACT_CLEAR_WANTED:
+        pPed->CheatWantedLevel(WANTED_CLEAN);
+        DebugMenuOk("Wanted level cleared!");
+        break;
+    case DBG_ACT_NEVER_WANTED:
+        s_neverWanted = !s_neverWanted;
+        CCheat::SetCheatActive(CCheat::NOTWANTED_CHEAT, s_neverWanted);
+        if (s_neverWanted)
+            pPed->CheatWantedLevel(WANTED_CLEAN);
+        SyncActiveCheatMask();
+        DebugMenuOk(s_neverWanted ? "Never Wanted: ON" : "Never Wanted: OFF");
+        break;
+    case DBG_ACT_GOD_MODE:
+        SetGodMode(!s_godMode);
+        DebugMenuOk(s_godMode ? "God Mode: ON" : "God Mode: OFF");
+        break;
+    case DBG_ACT_INF_AMMO:
+        s_infAmmo = !s_infAmmo;
+        CCheat::SetCheatActive(CCheat::AMMO_CHEAT, s_infAmmo);
+        SyncActiveCheatMask();
+        DebugMenuOk(s_infAmmo ? "Infinite Ammo: ON" : "Infinite Ammo: OFF");
+        break;
+    case DBG_ACT_REPAIR_VEHICLE:
+        if (!FindPlayerVehicle())
+        {
+            DebugMenuError("Not in a vehicle!");
+        }
+        else
+        {
+            float savedHealth = pPed->m_nHealth;
+            CCheat::HealthCheat();
+            if (!s_godMode)
+                pPed->m_nHealth = savedHealth;
+            DebugMenuOk("Current vehicle repaired!");
+        }
+        break;
+    case DBG_ACT_SPAWN_NRG500:
+        SpawnPresetVehicle(MODEL_NRG500, "NRG-500");
+        break;
+    case DBG_ACT_SPAWN_INFERNUS:
+        SpawnPresetVehicle(MODEL_INFERNUS, "Infernus");
+        break;
+    case DBG_ACT_SPAWN_RHINO:
+        SpawnPresetVehicle(MODEL_RHINO, "Rhino");
+        break;
+    case DBG_ACT_SKIP_CUTSCENE:
+        return TrySkipActiveCutscene();
+    case DBG_ACT_SKIP_MISSION:
+        TrySkipCurrentMission();
+        break;
+    default:
+        if (action >= DBG_ACT_PRESET_FIRST && action <= DBG_ACT_PRESET_LAST)
+        {
+            const CarlNXPresetLocation &preset = kDebugPresets[action - DBG_ACT_PRESET_FIRST];
+            ExecuteSafeTeleport(preset.label, preset.x, preset.y, preset.z, true, preset.headingDeg);
+        }
+        break;
+    }
+    return 0;
+}
+
+// Shared throttled telemetry poller (750ms). NEVER runs when both Debug Menu and ShowFPS are off.
+static void PollCarlNXTelemetry(bool countFrame)
+{
+    if (!g_carlNXDebugMenuOpen && !s_showFps)
+        return;
+
+    if (countFrame)
+        s_telemFrameAccum++;
+
+    DWORD nowMs = GetTickCount();
+    if (s_telemLastPollMs == 0)
+    {
+        s_telemLastPollMs = nowMs;
+        if (g_carlNXDebugMenuOpen)
+        {
+            PortSwitchQuerySysInfo(NULL, &s_telemCachedDocked, &s_telemFreeMB, &s_telemUsedMB, &s_telemTotalMB);
+            s_telemHasMemSample = true;
+            snprintf(s_telemHeaderText, sizeof(s_telemHeaderText),
+                     "FPS --   RAM %.0f / %.0f MB   FREE %.0f MB   %s",
+                     s_telemUsedMB, s_telemTotalMB, s_telemFreeMB,
+                     s_telemCachedDocked ? "DOCKED" : "HANDHELD");
+        }
+        return;
+    }
+
+    DWORD elapsedMs = nowMs - s_telemLastPollMs;
+    if (elapsedMs < kTelemetryIntervalMs)
+        return;
+
+    s_telemCachedFps  = (s_telemFrameAccum * 1000u + elapsedMs / 2u) / elapsedMs;
+    s_telemFrameAccum = 0;
+    s_telemLastPollMs = nowMs;
+
+    snprintf(s_fpsOverlayText, sizeof(s_fpsOverlayText), "FPS %u", s_telemCachedFps);
+
+    // Only query svcGetInfo + mallinfo every 0.75s when Debug Menu is open (or ShowFPS is enabled)
+    PortSwitchQuerySysInfo(NULL, &s_telemCachedDocked, &s_telemFreeMB, &s_telemUsedMB, &s_telemTotalMB);
+    s_telemHasMemSample = true;
+
+    if (s_telemCachedFps > 0)
+    {
+        snprintf(s_telemHeaderText, sizeof(s_telemHeaderText),
+                 "FPS %u (%.1f MS)   RAM %.0f / %.0f MB   FREE %.0f MB   %s",
+                 s_telemCachedFps, 1000.0 / (double)s_telemCachedFps,
+                 s_telemUsedMB, s_telemTotalMB, s_telemFreeMB,
+                 s_telemCachedDocked ? "DOCKED" : "HANDHELD");
+    }
+    else
+    {
+        snprintf(s_telemHeaderText, sizeof(s_telemHeaderText),
+                 "FPS --   RAM %.0f / %.0f MB   FREE %.0f MB   %s",
+                 s_telemUsedMB, s_telemTotalMB, s_telemFreeMB,
+                 s_telemCachedDocked ? "DOCKED" : "HANDHELD");
+    }
+}
+
+struct CarlNXDebugContext
+{
+    bool inCutscene;
+    bool onMission;
+    bool hasWaypoint;
+    bool inVehicle;
+};
+
+static void GetDebugRowDisplay(int action, bool sel, const CarlNXDebugContext &ctx,
+                               const char **outLabel, const char **outRight, CRGBA *outRightCol, bool *outDim)
+{
+    const CRGBA onCol(95, 235, 115, 255);
+    const CRGBA offCol(155, 160, 170, 230);
+    const CRGBA actCol(120, 235, 145, 255);
+    const CRGBA dimCol(130, 135, 145, 200);
+
+    const char *label = "";
+    const char *right = NULL;
+    CRGBA col = actCol;
+    bool dim = false;
+
+    switch (action)
+    {
+    case DBG_ACT_FPS:
+        label = "FPS Counter";
+        right = s_showFps ? "ON" : "OFF";
+        col   = s_showFps ? onCol : offCol;
+        break;
+    case DBG_ACT_WATERMARK:
+        label = "Beta Watermark";
+        right = s_showWatermark ? "ON" : "OFF";
+        col   = s_showWatermark ? onCol : offCol;
+        break;
+    case DBG_ACT_WAYPOINT:
+        label = "Map Waypoint";
+        right = ctx.hasWaypoint ? "READY" : "NONE";
+        col   = ctx.hasWaypoint ? CRGBA(255, 215, 85, 255) : dimCol;
+        break;
+    case DBG_ACT_HEAL_MONEY:
+        label = "Health+Armor+$250k";
+        right = sel ? "APPLY" : NULL;
+        break;
+    case DBG_ACT_WEAPONS_1:
+        label = "Weapon Set 1";
+        right = sel ? "GIVE" : NULL;
+        break;
+    case DBG_ACT_WEAPONS_2:
+        label = "Weapon Set 2";
+        right = sel ? "GIVE" : NULL;
+        break;
+    case DBG_ACT_WEAPONS_3:
+        label = "Weapon Set 3";
+        right = sel ? "GIVE" : NULL;
+        break;
+    case DBG_ACT_CLEAR_WANTED:
+        label = "Clear Wanted Level";
+        right = sel ? "CLEAR" : NULL;
+        col   = CRGBA(120, 210, 255, 255);
+        break;
+    case DBG_ACT_NEVER_WANTED:
+        label = "Never Wanted";
+        right = s_neverWanted ? "ON" : "OFF";
+        col   = s_neverWanted ? onCol : offCol;
+        break;
+    case DBG_ACT_GOD_MODE:
+        label = "God Mode";
+        right = s_godMode ? "ON" : "OFF";
+        col   = s_godMode ? onCol : offCol;
+        break;
+    case DBG_ACT_INF_AMMO:
+        label = "Infinite Ammo";
+        right = s_infAmmo ? "ON" : "OFF";
+        col   = s_infAmmo ? onCol : offCol;
+        break;
+    case DBG_ACT_REPAIR_VEHICLE:
+        label = "Repair Vehicle";
+        if (ctx.inVehicle)
+        {
+            right = sel ? "FIX" : NULL;
+        }
+        else
+        {
+            right = "ON FOOT";
+            col   = dimCol;
+            dim   = true;
+        }
+        break;
+    case DBG_ACT_SPAWN_NRG500:
+        label = "Spawn NRG-500";
+        right = sel ? "SPAWN" : NULL;
+        break;
+    case DBG_ACT_SPAWN_INFERNUS:
+        label = "Spawn Infernus";
+        right = sel ? "SPAWN" : NULL;
+        break;
+    case DBG_ACT_SPAWN_RHINO:
+        label = "Spawn Rhino";
+        right = sel ? "SPAWN" : NULL;
+        break;
+    case DBG_ACT_SKIP_CUTSCENE:
+        label = "Skip Cutscene";
+        right = ctx.inCutscene ? (sel ? "SKIP >" : "ACTIVE") : "NONE";
+        col   = ctx.inCutscene ? CRGBA(255, 215, 85, 255) : dimCol;
+        dim   = !ctx.inCutscene;
+        break;
+    case DBG_ACT_SKIP_MISSION:
+        label = "Skip Mission";
+        right = ctx.onMission ? (sel ? "SKIP >" : "ACTIVE") : "FREE ROAM";
+        col   = ctx.onMission ? CRGBA(255, 150, 90, 255) : dimCol;
+        dim   = !ctx.onMission;
+        break;
+    default:
+        if (action >= DBG_ACT_PRESET_FIRST && action <= DBG_ACT_PRESET_LAST)
+            label = kDebugPresets[action - DBG_ACT_PRESET_FIRST].label;
+        right = sel ? "GO >" : NULL;
+        col   = CRGBA(200, 225, 255, 255);
+        break;
+    }
+
+    if (ctx.inCutscene && IsCutsceneBlockedAction(action))
+    {
+        right = "N/A";
+        col   = dimCol;
+        dim   = true;
+    }
+
+    *outLabel    = label;
+    *outRight    = right;
+    *outRightCol = col;
+    *outDim      = dim;
+}
+
 static void DrawCarlNXDebugMenu()
 {
-    if (!s_debugOpen)
+    if (!g_carlNXDebugMenuOpen)
         return;
+
+    PollCarlNXTelemetry(false);
 
     RwRenderStateSet(rwRENDERSTATEZTESTENABLE, (void *)FALSE);
     RwRenderStateSet(rwRENDERSTATEZWRITEENABLE, (void *)FALSE);
@@ -2293,168 +2906,151 @@ static void DrawCarlNXDebugMenu()
     RwRenderStateSet(rwRENDERSTATETEXTURERASTER, NULL);
 
     DWORD nowMs = GetTickCount();
-    bool hasStatus = (s_statusMsg[0] != '\0' && (Int32)(s_statusUntilMs - nowMs) > 0);
+    const bool hasStatus = (s_statusMsg[0] != '\0' && (Int32)(s_statusUntilMs - nowMs) > 0);
 
-    const float panelX = 12.0f;
-    const float panelY = 42.0f;
-    const float panelW = 216.0f;
-    const float panelH = hasStatus ? 320.0f : 304.0f;
+    const float px = kDbgPanelX;
+    const float py = kDbgPanelY;
+    const float pw = kDbgPanelW;
+    const float ph = hasStatus ? 314.0f : 299.0f;
+
+    CarlNXDebugContext ctx;
+    ctx.inCutscene  = CCutsceneMgr::IsCutsceneRunning();
+    ctx.onMission   = CTheScripts::IsPlayerOnAMission() != 0;
+    ctx.hasWaypoint = GetActiveMapWaypoint(NULL, NULL);
+    ctx.inVehicle   = FindPlayerVehicle() != NULL;
 
     // Outer dark translucent panel + subtle border & red top accent bar
-    CSprite2d::DrawRect(CRect(SCALE_HUD_X(panelX - 1.0f), SCALE_HUD_Y(panelY - 1.0f),
-                              SCALE_HUD_X(panelX + panelW + 1.0f), SCALE_HUD_Y(panelY + panelH + 1.0f)),
+    CSprite2d::DrawRect(CRect(SCALE_HUD_X(px - 1.0f), SCALE_HUD_Y(py - 1.0f),
+                              SCALE_HUD_X(px + pw + 1.0f), SCALE_HUD_Y(py + ph + 1.0f)),
                         CRGBA(65, 85, 115, 190));
-    CSprite2d::DrawRect(CRect(SCALE_HUD_X(panelX), SCALE_HUD_Y(panelY),
-                              SCALE_HUD_X(panelX + panelW), SCALE_HUD_Y(panelY + panelH)),
-                        CRGBA(12, 16, 24, 222));
-    CSprite2d::DrawRect(CRect(SCALE_HUD_X(panelX), SCALE_HUD_Y(panelY),
-                              SCALE_HUD_X(panelX + panelW), SCALE_HUD_Y(panelY + 20.0f)),
+    CSprite2d::DrawRect(CRect(SCALE_HUD_X(px), SCALE_HUD_Y(py),
+                              SCALE_HUD_X(px + pw), SCALE_HUD_Y(py + ph)),
+                        CRGBA(12, 16, 24, 226));
+    CSprite2d::DrawRect(CRect(SCALE_HUD_X(px), SCALE_HUD_Y(py),
+                              SCALE_HUD_X(px + pw), SCALE_HUD_Y(py + 19.0f)),
                         CRGBA(26, 36, 54, 242));
-    CSprite2d::DrawRect(CRect(SCALE_HUD_X(panelX), SCALE_HUD_Y(panelY),
-                              SCALE_HUD_X(panelX + panelW), SCALE_HUD_Y(panelY + 2.0f)),
+    CSprite2d::DrawRect(CRect(SCALE_HUD_X(px), SCALE_HUD_Y(py),
+                              SCALE_HUD_X(px + pw), SCALE_HUD_Y(py + 2.0f)),
                         CRGBA(220, 48, 48, 255));
 
-    // Row Y layout inside panel
-    static const float kItemY[DBG_ITEM_COUNT] = {
-        79.0f,  // FPS Counter
-        94.0f,  // Beta Watermark
-        126.0f, // Never Wanted
-        141.0f, // Infinite Ammo
-        156.0f, // Full Health + Armor
-        171.0f, // Clear Wanted Level
-        186.0f, // PS2 Effects [COMING SOON]
-        218.0f, // Map Waypoint
-        233.0f, // Grove Street
-        248.0f, // LS Airport
-        263.0f, // Santa Maria Beach
-        278.0f, // San Fierro Garage
-        293.0f, // Las Venturas Strip
-        308.0f  // Mount Chiliad
-    };
+    // Compact live telemetry strip
+    CSprite2d::DrawRect(CRect(SCALE_HUD_X(px + 4.0f), SCALE_HUD_Y(py + 21.0f),
+                              SCALE_HUD_X(px + pw - 4.0f), SCALE_HUD_Y(py + 34.0f)),
+                        CRGBA(18, 24, 36, 235));
 
-    // Active selection highlight bar
-    if (s_debugSelected >= 0 && s_debugSelected < DBG_ITEM_COUNT)
+    // Column tabs & row highlight cursors
+    for (int c = 0; c < DBG_COL_COUNT; c++)
     {
-        float hy = panelY + kItemY[s_debugSelected] - 43.5f;
-        CSprite2d::DrawRect(CRect(SCALE_HUD_X(panelX + 4.0f), SCALE_HUD_Y(hy),
-                                  SCALE_HUD_X(panelX + panelW - 4.0f), SCALE_HUD_Y(hy + 14.0f)),
-                            CRGBA(56, 112, 184, 185));
+        const float cx = DebugColumnX(c);
+        const bool active = (c == s_debugColumn);
+        CSprite2d::DrawRect(CRect(SCALE_HUD_X(cx), SCALE_HUD_Y(py + 37.0f),
+                                  SCALE_HUD_X(cx + kDbgColW), SCALE_HUD_Y(py + 50.0f)),
+                            active ? CRGBA(56, 112, 184, 225) : CRGBA(28, 38, 56, 215));
+
+        int rowCount = 0;
+        const CarlNXDebugRow *rows = GetDebugColumnRows(c, &rowCount);
+        int sel = s_debugSelected[c];
+        if (sel >= 0 && sel < rowCount)
+        {
+            const float hy = py + rows[sel].y - 1.5f;
+            CSprite2d::DrawRect(CRect(SCALE_HUD_X(cx + 2.0f), SCALE_HUD_Y(hy),
+                                      SCALE_HUD_X(cx + kDbgColW - 2.0f), SCALE_HUD_Y(hy + 13.0f)),
+                                active ? CRGBA(56, 112, 184, 185) : CRGBA(38, 54, 80, 115));
+        }
     }
 
+    // Center vertical divider between columns
+    const float divX = px + pw * 0.5f;
+    CSprite2d::DrawRect(CRect(SCALE_HUD_X(divX - 0.5f), SCALE_HUD_Y(py + 52.0f),
+                              SCALE_HUD_X(divX + 0.5f), SCALE_HUD_Y(py + 276.0f)),
+                        CRGBA(70, 90, 120, 135));
+
     // Footer separator
-    float footerSepY = panelY + panelH - 18.0f;
-    CSprite2d::DrawRect(CRect(SCALE_HUD_X(panelX + 6.0f), SCALE_HUD_Y(footerSepY),
-                              SCALE_HUD_X(panelX + panelW - 6.0f), SCALE_HUD_Y(footerSepY + 1.0f)),
+    const float footerSepY = py + ph - 17.5f;
+    CSprite2d::DrawRect(CRect(SCALE_HUD_X(px + 6.0f), SCALE_HUD_Y(footerSepY),
+                              SCALE_HUD_X(px + pw - 6.0f), SCALE_HUD_Y(footerSepY + 1.0f)),
                         CRGBA(70, 90, 120, 140));
 
     CFont::SetBackground(false, false);
     CFont::SetProportional(true);
     CFont::SetEdge(1);
     CFont::SetDropColor(CRGBA(0, 0, 0, 235));
-    CFont::SetWrapx(SCALE_HUD_X(panelX + panelW + 40.0f));
-    CFont::SetRightJustifyWrap(SCALE_HUD_X(panelX));
+    CFont::SetWrapx(SCALE_HUD_X(px + pw + 60.0f));
+    CFont::SetRightJustifyWrap(0.0f);
 
-    // Title
+    // Title + Version
     CFont::SetFontStyle(FO_FONT_STYLE_SPACEAGE);
     CFont::SetOrientation(FO_LEFT);
-    CFont::SetScale(0.34f * HUD_MULT_X, 0.64f * HUD_MULT_Y);
+    CFont::SetScale(0.34f * HUD_MULT_X, 0.62f * HUD_MULT_Y);
     CFont::SetColor(CRGBA(255, 255, 255, 255));
-    CFont::PrintString(SCALE_HUD_X(panelX + 8.0f), SCALE_HUD_Y(panelY + 3.5f), (char *)"CARLNX DEBUG");
+    CFont::PrintString(SCALE_HUD_X(px + 8.0f), SCALE_HUD_Y(py + 3.0f), (char *)"CARLNX DEBUG & CHEATS");
 
     CFont::SetOrientation(FO_RIGHT);
-    CFont::SetScale(0.26f * HUD_MULT_X, 0.52f * HUD_MULT_Y);
+    CFont::SetScale(0.26f * HUD_MULT_X, 0.50f * HUD_MULT_Y);
     CFont::SetColor(CRGBA(170, 195, 230, 230));
-    CFont::PrintString(SCALE_HUD_X(panelX + panelW - 8.0f), SCALE_HUD_Y(panelY + 5.0f), (char *)"v0.3.1");
+    CFont::PrintString(SCALE_HUD_X(px + pw - 8.0f), SCALE_HUD_Y(py + 4.5f), (char *)"v0.4.0");
 
-    // Section 1 Header: HUD / OVERLAY
+    // Live Telemetry Header (static buffer updated every 0.75s)
+    CFont::SetFontStyle(FO_FONT_STYLE_STANDARD);
     CFont::SetOrientation(FO_LEFT);
-    CFont::SetScale(0.28f * HUD_MULT_X, 0.54f * HUD_MULT_Y);
-    CFont::SetColor(CRGBA(130, 180, 245, 255));
-    CFont::PrintString(SCALE_HUD_X(panelX + 8.0f), SCALE_HUD_Y(panelY + 23.0f), (char *)"HUD / OVERLAY");
+    CFont::SetScale(0.26f * HUD_MULT_X, 0.48f * HUD_MULT_Y);
+    CFont::SetColor(CRGBA(175, 210, 245, 245));
+    CFont::PrintString(SCALE_HUD_X(px + 8.0f), SCALE_HUD_Y(py + 22.5f), s_telemHeaderText);
 
-    // Section 2 Header: CHEATS / TOOLS
-    CFont::PrintString(SCALE_HUD_X(panelX + 8.0f), SCALE_HUD_Y(panelY + 70.0f), (char *)"CHEATS / TOOLS");
+    // Column Tabs
+    CFont::SetFontStyle(FO_FONT_STYLE_SPACEAGE);
+    CFont::SetScale(0.26f * HUD_MULT_X, 0.49f * HUD_MULT_Y);
+    CFont::SetColor(s_debugColumn == DBG_COL_DEBUG ? CRGBA(255, 255, 255, 255) : CRGBA(150, 165, 190, 220));
+    CFont::PrintString(SCALE_HUD_X(DebugColumnX(DBG_COL_DEBUG) + 6.0f), SCALE_HUD_Y(py + 38.5f),
+                       (char *)"1. DEBUG / HUD / TELEPORT");
+    CFont::SetColor(s_debugColumn == DBG_COL_CHEATS ? CRGBA(255, 255, 255, 255) : CRGBA(150, 165, 190, 220));
+    CFont::PrintString(SCALE_HUD_X(DebugColumnX(DBG_COL_CHEATS) + 6.0f), SCALE_HUD_Y(py + 38.5f),
+                       (char *)"2. CHEATS / SKIP");
 
-    // Section 3 Header: TELEPORT
-    CFont::PrintString(SCALE_HUD_X(panelX + 8.0f), SCALE_HUD_Y(panelY + 162.0f), (char *)"TELEPORT");
-
-    // Menu Rows
-    bool hasWaypoint = GetActiveMapWaypoint(NULL, NULL);
-
-    for (int i = 0; i < DBG_ITEM_COUNT; i++)
+    // Columns: section headers + rows
+    for (int c = 0; c < DBG_COL_COUNT; c++)
     {
-        bool sel = (i == s_debugSelected);
-        float rowY = panelY + (kItemY[i] - 42.0f);
+        const float cx = DebugColumnX(c);
 
-        const char *label = "";
-        const char *rightVal = NULL;
-        CRGBA rightCol(180, 190, 205, 255);
-
-        switch (i)
-        {
-        case DBG_ITEM_FPS:
-            label = "FPS Counter";
-            rightVal = s_showFps ? "ON" : "OFF";
-            rightCol = s_showFps ? CRGBA(95, 235, 115, 255) : CRGBA(155, 160, 170, 230);
-            break;
-        case DBG_ITEM_WATERMARK:
-            label = "Beta Watermark";
-            rightVal = s_showWatermark ? "ON" : "OFF";
-            rightCol = s_showWatermark ? CRGBA(95, 235, 115, 255) : CRGBA(155, 160, 170, 230);
-            break;
-        case DBG_ITEM_NEVER_WANTED:
-            label = "Never Wanted";
-            rightVal = s_neverWanted ? "ON" : "OFF";
-            rightCol = s_neverWanted ? CRGBA(95, 235, 115, 255) : CRGBA(155, 160, 170, 230);
-            break;
-        case DBG_ITEM_INF_AMMO:
-            label = "Infinite Ammo";
-            rightVal = s_infAmmo ? "ON" : "OFF";
-            rightCol = s_infAmmo ? CRGBA(95, 235, 115, 255) : CRGBA(155, 160, 170, 230);
-            break;
-        case DBG_ITEM_FULL_HEAL:
-            label = "Full Health + Armor";
-            rightVal = sel ? "APPLY" : NULL;
-            rightCol = CRGBA(120, 235, 145, 255);
-            break;
-        case DBG_ITEM_CLEAR_WANTED:
-            label = "Clear Wanted Level";
-            rightVal = sel ? "CLEAR" : NULL;
-            rightCol = CRGBA(120, 210, 255, 255);
-            break;
-        case DBG_ITEM_PS2_EFFECTS:
-            label = "PS2 Effects";
-            rightVal = "COMING SOON";
-            rightCol = CRGBA(125, 130, 140, 195);
-            break;
-        case DBG_ITEM_WAYPOINT:
-            label = "Map Waypoint";
-            rightVal = hasWaypoint ? "READY" : "NONE";
-            rightCol = hasWaypoint ? CRGBA(255, 215, 85, 255) : CRGBA(140, 145, 155, 210);
-            break;
-        default:
-            label = kDebugPresets[i - DBG_ITEM_PRESET_GROVE].label;
-            rightVal = sel ? "GO >" : NULL;
-            rightCol = CRGBA(200, 225, 255, 255);
-            break;
-        }
-
-        CFont::SetFontStyle(FO_FONT_STYLE_STANDARD);
-        CFont::SetScale(0.34f * HUD_MULT_X, 0.62f * HUD_MULT_Y);
+        int headerCount = 0;
+        const CarlNXDebugHeader *headers = GetDebugColumnHeaders(c, &headerCount);
+        CFont::SetFontStyle(FO_FONT_STYLE_SPACEAGE);
         CFont::SetOrientation(FO_LEFT);
-        if (i == DBG_ITEM_PS2_EFFECTS)
-            CFont::SetColor(sel ? CRGBA(155, 160, 170, 220) : CRGBA(120, 125, 135, 195));
-        else
-            CFont::SetColor(sel ? CRGBA(255, 255, 255, 255) : CRGBA(205, 212, 222, 240));
-        CFont::PrintString(SCALE_HUD_X(panelX + 10.0f), SCALE_HUD_Y(rowY), (char *)label);
+        CFont::SetScale(0.25f * HUD_MULT_X, 0.47f * HUD_MULT_Y);
+        CFont::SetColor(CRGBA(130, 180, 245, 255));
+        for (int h = 0; h < headerCount; h++)
+            CFont::PrintString(SCALE_HUD_X(cx + 4.0f), SCALE_HUD_Y(py + headers[h].y), (char *)headers[h].label);
 
-        if (rightVal)
+        int rowCount = 0;
+        const CarlNXDebugRow *rows = GetDebugColumnRows(c, &rowCount);
+        for (int i = 0; i < rowCount; i++)
         {
-            CFont::SetFontStyle(FO_FONT_STYLE_SPACEAGE);
-            CFont::SetScale(0.28f * HUD_MULT_X, 0.54f * HUD_MULT_Y);
-            CFont::SetOrientation(FO_RIGHT);
-            CFont::SetColor(rightCol);
-            CFont::PrintString(SCALE_HUD_X(panelX + panelW - 10.0f), SCALE_HUD_Y(rowY + 1.0f), (char *)rightVal);
+            const bool sel = (c == s_debugColumn && i == s_debugSelected[c]);
+            const float rowY = py + rows[i].y;
+
+            const char *label = "";
+            const char *rightVal = NULL;
+            CRGBA rightCol(180, 190, 205, 255);
+            bool dim = false;
+            GetDebugRowDisplay(rows[i].action, sel, ctx, &label, &rightVal, &rightCol, &dim);
+
+            CFont::SetFontStyle(FO_FONT_STYLE_STANDARD);
+            CFont::SetScale(0.30f * HUD_MULT_X, 0.55f * HUD_MULT_Y);
+            CFont::SetOrientation(FO_LEFT);
+            if (dim)
+                CFont::SetColor(sel ? CRGBA(160, 165, 175, 225) : CRGBA(120, 125, 135, 195));
+            else
+                CFont::SetColor(sel ? CRGBA(255, 255, 255, 255) : CRGBA(205, 212, 222, 240));
+            CFont::PrintString(SCALE_HUD_X(cx + 6.0f), SCALE_HUD_Y(rowY), (char *)label);
+
+            if (rightVal)
+            {
+                CFont::SetFontStyle(FO_FONT_STYLE_SPACEAGE);
+                CFont::SetScale(0.24f * HUD_MULT_X, 0.46f * HUD_MULT_Y);
+                CFont::SetOrientation(FO_RIGHT);
+                CFont::SetColor(rightCol);
+                CFont::PrintString(SCALE_HUD_X(cx + kDbgColW - 5.0f), SCALE_HUD_Y(rowY + 1.0f), (char *)rightVal);
+            }
         }
     }
 
@@ -2462,19 +3058,19 @@ static void DrawCarlNXDebugMenu()
     if (hasStatus)
     {
         CFont::SetFontStyle(FO_FONT_STYLE_STANDARD);
-        CFont::SetScale(0.30f * HUD_MULT_X, 0.56f * HUD_MULT_Y);
+        CFont::SetScale(0.29f * HUD_MULT_X, 0.54f * HUD_MULT_Y);
         CFont::SetOrientation(FO_LEFT);
         CFont::SetColor(s_statusIsError ? CRGBA(255, 110, 100, 255) : CRGBA(110, 240, 130, 255));
-        CFont::PrintString(SCALE_HUD_X(panelX + 8.0f), SCALE_HUD_Y(footerSepY - 14.5f), s_statusMsg);
+        CFont::PrintString(SCALE_HUD_X(px + 8.0f), SCALE_HUD_Y(footerSepY - 14.0f), s_statusMsg);
     }
 
     // Footer controls hint using Kenney Switch prompt glyphs
     CFont::SetFontStyle(FO_FONT_STYLE_SPACEAGE);
-    CFont::SetScale(0.25f * HUD_MULT_X, 0.48f * HUD_MULT_Y);
+    CFont::SetScale(0.24f * HUD_MULT_X, 0.46f * HUD_MULT_Y);
     CFont::SetOrientation(FO_LEFT);
     CFont::SetColor(CRGBA(195, 205, 220, 240));
-    CFont::PrintString(SCALE_HUD_X(panelX + 8.0f), SCALE_HUD_Y(footerSepY + 3.0f),
-                       (char *)"~^~ MOVE  ~x~ SELECT  ~o~ CLOSE");
+    CFont::PrintString(SCALE_HUD_X(px + 8.0f), SCALE_HUD_Y(footerSepY + 3.0f),
+                       (char *)"~^~ MOVE   ~k~/~j~ COLUMN   ~x~ SELECT   ~o~ / ~a~+~c~ CLOSE");
 
     CFont::SetEdge(0);
     CFont::RenderFontBuffer();
@@ -2482,225 +3078,82 @@ static void DrawCarlNXDebugMenu()
 
 } // namespace
 
-extern "C" void CarlNXDebugMenuProcessPad(void)
+extern "C" void CarlNXDebugMenuOnToggle(int open)
 {
     EnsureDebugPrefsLoaded();
-
-    // Auto-close and stay inactive during Frontend/Pause menu, cutscenes, or when no player exists
-    if (FrontEndMenuManager.m_field5c || FrontEndMenuManager.m_MainMenu ||
-        CTimer::m_UserPause || CTimer::m_CodePause ||
-        CCutsceneMgr::IsCutsceneRunning() || FindPlayerPed() == NULL)
+    if (open)
     {
-        s_debugOpen = false;
-        s_comboLatched = false;
-        s_suppressRelease = false;
-        return;
+        // Trigger an immediate fresh telemetry sample on the next rendered frame if ShowFPS wasn't already polling
+        if (!s_showFps)
+        {
+            s_telemLastPollMs = 0;
+            s_telemFrameAccum = 0;
+        }
+        AudioEngine.ReportFrontendAudioEvent(AUDIO_EVENT_FRONTEND_SELECT, 0.0f, 1.0f);
+    }
+    else
+    {
+        AudioEngine.ReportFrontendAudioEvent(AUDIO_EVENT_FRONTEND_BACK, 0.0f, 1.0f);
+    }
+}
+
+extern "C" int CarlNXDebugMenuOnInput(int colDelta, int rowDelta, int confirm)
+{
+    if (!g_carlNXDebugMenuOpen)
+        return 0;
+
+    EnsureDebugPrefsLoaded();
+
+    if (colDelta != 0)
+    {
+        s_debugColumn = (s_debugColumn + (colDelta > 0 ? 1 : (DBG_COL_COUNT - 1))) % DBG_COL_COUNT;
+        AudioEngine.ReportFrontendAudioEvent(AUDIO_EVENT_FRONTEND_HIGHLIGHT, 0.0f, 1.0f);
     }
 
-    // CarlNX (v0.3.0, Batch 3): keep persistent cheats enforced every frame
+    int rowCount = 0;
+    const CarlNXDebugRow *rows = GetDebugColumnRows(s_debugColumn, &rowCount);
+    int &sel = s_debugSelected[s_debugColumn];
+    if (sel < 0 || sel >= rowCount)
+        sel = 0;
+
+    if (rowDelta != 0)
+    {
+        sel = (sel + (rowDelta > 0 ? 1 : (rowCount - 1))) % rowCount;
+        AudioEngine.ReportFrontendAudioEvent(AUDIO_EVENT_FRONTEND_HIGHLIGHT, 0.0f, 1.0f);
+    }
+
+    if (confirm)
+        return ExecuteDebugAction(rows[sel].action);
+
+    return 0;
+}
+
+extern "C" void CarlNXDebugMenuTickCheats(void)
+{
+    if (!g_carlNXActiveCheatMask)
+        return;
+
+    if (CTimer::m_UserPause || CTimer::m_CodePause)
+        return;
+
+    CPlayerPed *pPed = FindPlayerPed();
+    if (!pPed)
+        return;
+
     if (s_neverWanted)
     {
         CCheat::SetCheatActive(CCheat::NOTWANTED_CHEAT, true);
-        CPlayerPed *pPed = FindPlayerPed();
-        if (pPed && pPed->GetWantedLevel() != WANTED_CLEAN)
+        if (pPed->GetWantedLevel() != WANTED_CLEAN)
             pPed->CheatWantedLevel(WANTED_CLEAN);
     }
     if (s_infAmmo)
     {
         CCheat::SetCheatActive(CCheat::AMMO_CHEAT, true);
     }
-
-    const BYTE *rgb = ControlsManager.m_NewJoyState.rgbButtons;
-    bool btnA     = (rgb[0]  & PAD_DI_BUTTON_DOWN) != 0;
-    bool btnB     = (rgb[1]  & PAD_DI_BUTTON_DOWN) != 0;
-    bool btnL3    = (rgb[9]  & PAD_DI_BUTTON_DOWN) != 0;
-    bool btnR3    = (rgb[10] & PAD_DI_BUTTON_DOWN) != 0;
-    bool dpadUp   = (rgb[12] & PAD_DI_BUTTON_DOWN) != 0;
-    bool dpadR    = (rgb[13] & PAD_DI_BUTTON_DOWN) != 0;
-    bool dpadDown = (rgb[14] & PAD_DI_BUTTON_DOWN) != 0;
-    bool dpadL    = (rgb[15] & PAD_DI_BUTTON_DOWN) != 0;
-
-    DWORD nowMs = GetTickCount();
-    bool comboNow = btnL3 && btnR3;
-
-    // Edge-triggered L3 + R3 toggle with 250ms debounce & full-release latch
-    if (comboNow && !s_comboLatched && (nowMs - s_lastToggleMs >= 250))
+    if (s_godMode)
     {
-        s_debugOpen       = !s_debugOpen;
-        s_comboLatched    = true;
-        s_lastToggleMs    = nowMs;
-        s_suppressRelease = true;
-
-        s_prevUp    = dpadUp;
-        s_prevDown  = dpadDown;
-        s_prevLeft  = dpadL;
-        s_prevRight = dpadR;
-        s_prevA     = btnA;
-        s_prevB     = btnB;
-
-        AudioEngine.ReportFrontendAudioEvent(
-            s_debugOpen ? AUDIO_EVENT_FRONTEND_SELECT : AUDIO_EVENT_FRONTEND_BACK, 0.0f, 1.0f);
+        ApplyGodModeFlags(pPed);
     }
-    else if (!btnL3 && !btnR3)
-    {
-        s_comboLatched = false;
-    }
-
-    if (!s_debugOpen)
-    {
-        if (s_suppressRelease)
-        {
-            if (btnA || btnB || btnL3 || btnR3 || dpadUp || dpadDown || dpadL || dpadR)
-            {
-                CPad *pPad = CPad::GetPad(0);
-                SuppressPadButtons(pPad->PCTempJoyState);
-                SuppressPadButtons(pPad->NewState);
-                SuppressPadButtons(pPad->OldState);
-            }
-            else
-            {
-                s_suppressRelease = false;
-            }
-        }
-        return;
-    }
-
-    // Debug Menu is OPEN: block menu/action inputs from triggering player actions (jumping/shooting/crouching/etc.)
-    CPad *pPad = CPad::GetPad(0);
-    SuppressPadButtons(pPad->PCTempJoyState);
-    SuppressPadButtons(pPad->PCTempKeyState);
-    SuppressPadButtons(pPad->PCTempMouseState);
-    SuppressPadButtons(pPad->NewState);
-    SuppressPadButtons(pPad->OldState);
-
-    if (!comboNow)
-    {
-        // D-Pad Up / Down navigation with clean hold-repeat
-        bool stepUp = false;
-        bool stepDown = false;
-        if (dpadUp && !s_prevUp)
-        {
-            stepUp = true;
-            s_navRepeatMs = nowMs + 320;
-        }
-        else if (dpadDown && !s_prevDown)
-        {
-            stepDown = true;
-            s_navRepeatMs = nowMs + 320;
-        }
-        else if ((dpadUp || dpadDown) && (Int32)(nowMs - s_navRepeatMs) >= 0)
-        {
-            if (dpadUp) stepUp = true;
-            else        stepDown = true;
-            s_navRepeatMs = nowMs + 115;
-        }
-
-        if (stepUp)
-        {
-            s_debugSelected = (s_debugSelected - 1 + DBG_ITEM_COUNT) % DBG_ITEM_COUNT;
-            AudioEngine.ReportFrontendAudioEvent(AUDIO_EVENT_FRONTEND_HIGHLIGHT, 0.0f, 1.0f);
-        }
-        else if (stepDown)
-        {
-            s_debugSelected = (s_debugSelected + 1) % DBG_ITEM_COUNT;
-            AudioEngine.ReportFrontendAudioEvent(AUDIO_EVENT_FRONTEND_HIGHLIGHT, 0.0f, 1.0f);
-        }
-
-        // B closes the Debug Menu
-        if (btnB && !s_prevB)
-        {
-            s_debugOpen       = false;
-            s_suppressRelease = true;
-            AudioEngine.ReportFrontendAudioEvent(AUDIO_EVENT_FRONTEND_BACK, 0.0f, 1.0f);
-        }
-        else
-        {
-            bool lrPressed = (dpadL && !s_prevLeft) || (dpadR && !s_prevRight);
-            bool aPressed  = (btnA && !s_prevA);
-
-            if ((lrPressed || aPressed) && s_debugSelected == DBG_ITEM_FPS)
-            {
-                s_showFps = !s_showFps;
-                SaveDebugHudPrefs();
-                AudioEngine.ReportFrontendAudioEvent(AUDIO_EVENT_FRONTEND_SELECT, 0.0f, 1.0f);
-            }
-            else if ((lrPressed || aPressed) && s_debugSelected == DBG_ITEM_WATERMARK)
-            {
-                s_showWatermark = !s_showWatermark;
-                SaveDebugHudPrefs();
-                AudioEngine.ReportFrontendAudioEvent(AUDIO_EVENT_FRONTEND_SELECT, 0.0f, 1.0f);
-            }
-            else if ((lrPressed || aPressed) && s_debugSelected == DBG_ITEM_NEVER_WANTED)
-            {
-                s_neverWanted = !s_neverWanted;
-                CCheat::SetCheatActive(CCheat::NOTWANTED_CHEAT, s_neverWanted);
-                if (s_neverWanted)
-                {
-                    CPlayerPed *pPed = FindPlayerPed();
-                    if (pPed)
-                        pPed->CheatWantedLevel(WANTED_CLEAN);
-                }
-                SetDebugStatus(s_neverWanted ? "Never Wanted: ON" : "Never Wanted: OFF", false);
-                AudioEngine.ReportFrontendAudioEvent(AUDIO_EVENT_FRONTEND_SELECT, 0.0f, 1.0f);
-            }
-            else if ((lrPressed || aPressed) && s_debugSelected == DBG_ITEM_INF_AMMO)
-            {
-                s_infAmmo = !s_infAmmo;
-                CCheat::SetCheatActive(CCheat::AMMO_CHEAT, s_infAmmo);
-                SetDebugStatus(s_infAmmo ? "Infinite Ammo: ON" : "Infinite Ammo: OFF", false);
-                AudioEngine.ReportFrontendAudioEvent(AUDIO_EVENT_FRONTEND_SELECT, 0.0f, 1.0f);
-            }
-            else if (aPressed && s_debugSelected == DBG_ITEM_FULL_HEAL)
-            {
-                CPlayerPed *pPed = FindPlayerPed();
-                if (pPed)
-                {
-                    pPed->m_nHealth = CWorld::Players[0].MaxHealth;
-                    pPed->m_nArmour = CWorld::Players[0].MaxArmour;
-                }
-                SetDebugStatus("Health & Armor refilled!", false);
-                AudioEngine.ReportFrontendAudioEvent(AUDIO_EVENT_FRONTEND_SELECT, 0.0f, 1.0f);
-            }
-            else if (aPressed && s_debugSelected == DBG_ITEM_CLEAR_WANTED)
-            {
-                CPlayerPed *pPed = FindPlayerPed();
-                if (pPed)
-                    pPed->CheatWantedLevel(WANTED_CLEAN);
-                SetDebugStatus("Wanted level cleared!", false);
-                AudioEngine.ReportFrontendAudioEvent(AUDIO_EVENT_FRONTEND_SELECT, 0.0f, 1.0f);
-            }
-            else if ((lrPressed || aPressed) && s_debugSelected == DBG_ITEM_PS2_EFFECTS)
-            {
-                SetDebugStatus("PS2 Effects: Coming Soon!", true);
-                AudioEngine.ReportFrontendAudioEvent(AUDIO_EVENT_FRONTEND_ERROR, 0.0f, 1.0f);
-            }
-            else if (aPressed && s_debugSelected == DBG_ITEM_WAYPOINT)
-            {
-                float wx = 0.0f, wy = 0.0f;
-                if (GetActiveMapWaypoint(&wx, &wy))
-                {
-                    ExecuteSafeTeleport("Map Waypoint", wx, wy, 0.0f, false, -1.0f);
-                }
-                else
-                {
-                    SetDebugStatus("No Map Waypoint set!", true);
-                    AudioEngine.ReportFrontendAudioEvent(AUDIO_EVENT_FRONTEND_ERROR, 0.0f, 1.0f);
-                }
-            }
-            else if (aPressed && s_debugSelected >= DBG_ITEM_PRESET_GROVE && s_debugSelected < DBG_ITEM_COUNT)
-            {
-                const CarlNXPresetLocation &preset = kDebugPresets[s_debugSelected - DBG_ITEM_PRESET_GROVE];
-                ExecuteSafeTeleport(preset.label, preset.x, preset.y, preset.z, true, preset.headingDeg);
-            }
-        }
-    }
-
-    s_prevUp    = dpadUp;
-    s_prevDown  = dpadDown;
-    s_prevLeft  = dpadL;
-    s_prevRight = dpadR;
-    s_prevA     = btnA;
-    s_prevB     = btnB;
 }
 #endif
 
@@ -2718,13 +3171,16 @@ void CHud::DrawAfterFade()
         EnsureDebugPrefsLoaded();
         const bool drawWatermark = s_showWatermark;
         const bool drawFps       = s_showFps;
+        if (drawFps || g_carlNXDebugMenuOpen)
+            PollCarlNXTelemetry(true);
+        const char *fpsText = s_fpsOverlayText;
 #else
         const bool drawWatermark = true;
         const bool drawFps       = true;
-#endif
         static DWORD lastTick = 0;
         static unsigned int frames = 0;
         static unsigned int fps = 0;
+        static char s_nonSwitchFpsText[24] = "FPS 0";
         DWORD now = GetTickCount();
         frames++;
         if (lastTick == 0)
@@ -2733,11 +3189,12 @@ void CHud::DrawAfterFade()
             fps = (frames * 1000u + (now - lastTick) / 2u) / (now - lastTick);
             frames = 0;
             lastTick = now;
+            snprintf(s_nonSwitchFpsText, sizeof(s_nonSwitchFpsText), "FPS %u", fps);
         }
+        const char *fpsText = s_nonSwitchFpsText;
+#endif
         if (drawWatermark || drawFps)
         {
-            char fpsText[32];
-            sprintf(fpsText, "FPS %u", fps);
             CFont::SetBackground(false, false);
             CFont::SetScale(0.38f * HUD_MULT_X, 0.72f * HUD_MULT_Y);
             CFont::SetOrientation(FO_LEFT);
@@ -2749,12 +3206,12 @@ void CHud::DrawAfterFade()
             if (drawWatermark)
             {
                 CFont::SetColor(CRGBA(255, 255, 255, 255));
-                CFont::PrintString(SCALE_HUD_X(14.0f), SCALE_HUD_Y(10.0f), (char *)"CARLNX v0.3.1 ~r~BETA");
+                CFont::PrintString(SCALE_HUD_X(14.0f), SCALE_HUD_Y(10.0f), (char *)"CARLNX v0.4.0 ~r~BETA");
             }
             if (drawFps)
             {
                 CFont::SetColor(HudColour.GetRGB(HUD_COLOUR_GREEN, 255));
-                CFont::PrintString(SCALE_HUD_X(14.0f), SCALE_HUD_Y(drawWatermark ? 24.0f : 10.0f), fpsText);
+                CFont::PrintString(SCALE_HUD_X(14.0f), SCALE_HUD_Y(drawWatermark ? 24.0f : 10.0f), (char *)fpsText);
             }
             CFont::SetEdge(0);
             CFont::RenderFontBuffer();
@@ -2763,7 +3220,12 @@ void CHud::DrawAfterFade()
 #endif
 
 #ifdef __SWITCH__
+    // Zero telemetry overhead when both Debug Menu and ShowFPS are off: never poll svcGetInfo / mallinfo
+    if (g_carlNXDebugMenuOpen || s_showFps)
     {
+#ifndef CARLNX_BETA_BUILD
+        PollCarlNXTelemetry(true);
+#endif
         static DWORD s_telWindowStart = 0;
         static DWORD s_prevFrameTick = 0;
         static unsigned int s_telFrames = 0;
@@ -2792,8 +3254,9 @@ void CHud::DrawAfterFade()
             if (elapsedMs >= 10000)
             {
                 double avgFps = (double)s_telFrames * 1000.0 / (double)elapsedMs;
-                double freeMB = 0.0, usedMB = 0.0, totalMB = 0.0;
-                PortSwitchGetMemMB(&freeMB, &usedMB, &totalMB);
+                double freeMB = s_telemFreeMB, usedMB = s_telemUsedMB, totalMB = s_telemTotalMB;
+                if (!s_telemHasMemSample)
+                    PortSwitchGetMemMB(&freeMB, &usedMB, &totalMB);
 
                 char radioBuf[64];
                 if (AudioEngine.IsRadioOn())
@@ -2851,7 +3314,7 @@ void CHud::DrawAfterFade()
     DrawOddJobMessage(false);
 
 #ifdef __SWITCH__
-    if (s_debugOpen && !FrontEndMenuManager.m_field5c && !CCutsceneMgr::IsCutsceneRunning())
+    if (g_carlNXDebugMenuOpen && !FrontEndMenuManager.m_field5c)
     {
         CFont::RenderFontBuffer();
         DrawCarlNXDebugMenu();

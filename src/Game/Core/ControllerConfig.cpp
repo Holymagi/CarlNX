@@ -31,6 +31,142 @@
 // AllValidWinJoys (win.h) and gtaTranslateShiftKey
 #include "../win/osw.h"
 
+#ifdef __SWITCH__
+// Nintendo Switch menu/shop Confirm/Cancel layout toggle:
+//   0 (default): Switch native layout (A/East ~x~ = Confirm/Buy, B/South ~o~ = Cancel/Quit)
+//   1:           Swapped A/B layout   (B/South ~o~ = Confirm/Buy, A/East ~x~ = Cancel/Quit)
+// View/Preview stays Y/West (~q~ -> ButtonSquare) and Secondary stays X/North (~t~ -> ButtonCircle).
+// Gameplay bindings outside active menus (A=Jump, B=Sprint, Y=Enter/Exit, X=Crouch, D-Pad Down=Vital Stats)
+// remain untouched.
+#ifndef CARLNX_SWITCH_SWAP_AB_CONFIRM_CANCEL
+#define CARLNX_SWITCH_SWAP_AB_CONFIRM_CANCEL 0
+#endif
+
+static bool s_bSwitchSwapConfirmCancel = (CARLNX_SWITCH_SWAP_AB_CONFIRM_CANCEL != 0);
+
+extern "C" int CarlNXGetSwitchSwapConfirmCancel(void)
+{
+    return s_bSwitchSwapConfirmCancel ? 1 : 0;
+}
+
+extern "C" void CarlNXSetSwitchSwapConfirmCancel(int enable)
+{
+    s_bSwitchSwapConfirmCancel = (enable != 0);
+}
+
+static void ApplySwitchMenuFaceButton(RwInt32 ButtonPress, CControllerState &State, Int16 Value)
+{
+    switch (ButtonPress)
+    {
+    case JOYBUTTON_FOUR:  // Switch X (North) -> Circle / Secondary
+        State.ButtonCircle = Value;
+        break;
+    case JOYBUTTON_THREE: // Switch Y (West) -> Square / View
+        State.ButtonSquare = Value;
+        break;
+    case JOYBUTTON_TWO:   // Switch B (South) -> Cancel (native) or Confirm (swapped)
+        if (s_bSwitchSwapConfirmCancel)
+            State.ButtonCross = Value;
+        else
+            State.ButtonTriangle = Value;
+        break;
+    case JOYBUTTON_ONE:   // Switch A (East) -> Confirm (native) or Cancel (swapped)
+        if (s_bSwitchSwapConfirmCancel)
+            State.ButtonTriangle = Value;
+        else
+            State.ButtonCross = Value;
+        break;
+    }
+}
+
+static void ApplySwitchInGameMenuButtonDown(RwInt32 ButtonPress, CControllerState &State)
+{
+    switch (ButtonPress)
+    {
+    case JOYBUTTON_ONE:
+    case JOYBUTTON_TWO:
+    case JOYBUTTON_THREE:
+    case JOYBUTTON_FOUR:
+        ApplySwitchMenuFaceButton(ButtonPress, State, PAD_BUTTON_DOWN);
+        break;
+    case JOYBUTTON_FIVE: // ZL: Target / Secondary shoulder (suppress VEHICLE_BRAKE -> ButtonSquare)
+        State.RightShoulder1 = PAD_BUTTON_DOWN;
+        break;
+    case JOYBUTTON_SIX:  // ZR: Suppress VEHICLE_ACCELERATE -> ButtonCross / PED_FIREWEAPON -> ButtonCircle
+        break;
+    case JOYBUTTON_SEVEN: // L: Rotate Left / Prev (PED_CYCLE_WEAPON_LEFT / VEHICLE_LOOKLEFT)
+        State.LeftShoulder2 = PAD_BUTTON_DOWN;
+        break;
+    case JOYBUTTON_EIGHT: // R: Rotate Right / Next (PED_CYCLE_WEAPON_RIGHT / VEHICLE_LOOKRIGHT)
+        State.RightShoulder2 = PAD_BUTTON_DOWN;
+        break;
+    case JOYBUTTON_NINE:  // Minus (-): Camera Change View
+        State.Select = PAD_BUTTON_DOWN;
+        break;
+    case JOYBUTTON_TEN:   // L3
+        State.ShockButtonL = PAD_BUTTON_DOWN;
+        break;
+    case JOYBUTTON_ELEVEN: // R3
+        State.ShockButtonR = PAD_BUTTON_DOWN;
+        break;
+    case JOYBUTTON_THIRTEEN: // D-Pad Up: Menu Up
+        if (State.DPadDown)
+        {
+            State.DPadDown = 0;
+            State.DPadUp = 0;
+        }
+        else
+        {
+            State.DPadUp = PAD_BUTTON_DOWN;
+        }
+        break;
+    case JOYBUTTON_FOURTEEN: // D-Pad Right: Menu Right
+        if (State.DPadLeft)
+        {
+            State.DPadLeft = 0;
+            State.DPadRight = 0;
+        }
+        else
+        {
+            State.DPadRight = PAD_BUTTON_DOWN;
+        }
+        break;
+    case JOYBUTTON_FIFTHTEEN: // D-Pad Down: Menu Down
+        if (State.DPadUp)
+        {
+            State.DPadDown = 0;
+            State.DPadUp = 0;
+        }
+        else
+        {
+            State.DPadDown = PAD_BUTTON_DOWN;
+        }
+        break;
+    case JOYBUTTON_SIXTEEN: // D-Pad Left: Menu Left
+        if (State.DPadRight)
+        {
+            State.DPadLeft = 0;
+            State.DPadRight = 0;
+        }
+        else
+        {
+            State.DPadLeft = PAD_BUTTON_DOWN;
+        }
+        break;
+    }
+}
+
+static char *GetSwitchMenuConfirmIcon()
+{
+    return s_bSwitchSwapConfirmCancel ? (char *)"~o~" : (char *)"~x~"; // B (swapped) or A (native)
+}
+
+static char *GetSwitchMenuCancelIcon()
+{
+    return s_bSwitchSwapConfirmCancel ? (char *)"~x~" : (char *)"~o~"; // A (swapped) or B (native)
+}
+#endif
+
 // nothing in the original refers to b70178-b7017b, ahead of the header constants: a placeholder for what's there
 // real name unknown: nothing refers to it: a placeholder for what the original has there (was unk_b70178)
 int32 nUnusedB70178;
@@ -781,21 +917,7 @@ void CControllerConfigManager::UpdateJoyInConfigMenus_ButtonDown(RwInt32 ButtonP
             else
             {
 #ifdef __SWITCH__
-                switch (ButtonPress)
-                {
-                case JOYBUTTON_FOUR:  // Switch X
-                    pPad->PCTempJoyState.ButtonCircle = PAD_BUTTON_DOWN;
-                    break;
-                case JOYBUTTON_THREE: // Switch Y
-                    pPad->PCTempJoyState.ButtonSquare = PAD_BUTTON_DOWN;
-                    break;
-                case JOYBUTTON_TWO:   // Switch B -> Back / Cancel
-                    pPad->PCTempJoyState.ButtonTriangle = PAD_BUTTON_DOWN;
-                    break;
-                case JOYBUTTON_ONE:   // Switch A -> Confirm / Accept
-                    pPad->PCTempJoyState.ButtonCross = PAD_BUTTON_DOWN;
-                    break;
-                }
+                ApplySwitchMenuFaceButton(ButtonPress, pPad->PCTempJoyState, PAD_BUTTON_DOWN);
 #else
                 switch (ButtonPress)
                 {
@@ -886,6 +1008,13 @@ void CControllerConfigManager::AffectControllerStateOn_ButtonDown(RwInt32 Button
 
         if (pPad0)
         {
+#ifdef __SWITCH__
+            if (ControllerType == JOY_STICK && CMenuSystem::NumMenusInUse() > 0)
+            {
+                ApplySwitchInGameMenuButtonDown(ButtonPress, *ControllerToUpdate);
+                return;
+            }
+#endif
             eWhatThePedIsDoing CurrentPedState = NO_STATE_YET;  // unused: libGTASA's DWARF (1087, const 0)
             if (PlayerDriving)
             {
@@ -1341,21 +1470,7 @@ void CControllerConfigManager::UpdateJoyInConfigMenus_ButtonUp(RwInt32 ButtonPre
             else
             {
 #ifdef __SWITCH__
-                switch (ButtonPress)
-                {
-                case JOYBUTTON_FOUR:
-                    pPad->PCTempJoyState.ButtonCircle = 0;
-                    break;
-                case JOYBUTTON_THREE:
-                    pPad->PCTempJoyState.ButtonSquare = 0;
-                    break;
-                case JOYBUTTON_TWO:
-                    pPad->PCTempJoyState.ButtonTriangle = 0;
-                    break;
-                case JOYBUTTON_ONE:
-                    pPad->PCTempJoyState.ButtonCross = 0;
-                    break;
-                }
+                ApplySwitchMenuFaceButton(ButtonPress, pPad->PCTempJoyState, 0);
 #else
                 switch (ButtonPress)
                 {
@@ -2658,10 +2773,26 @@ void CControllerConfigManager::GetGxtStringOfCommandKeys(UInt16 KeyIndex, char *
 #ifdef __SWITCH__
     if (CMenuSystem::NumMenusInUse() > 0)
     {
-        if ((e_ControllerAction)KeyIndex == PED_SPRINT)
-            pRetString = (char *)"~o~"; // Switch A (Select/Buy)
-        else if ((e_ControllerAction)KeyIndex == VEHICLE_ENTER_EXIT)
-            pRetString = (char *)"~o~"; // Switch B (Back/Exit)
+        switch ((e_ControllerAction)KeyIndex)
+        {
+        case PED_SPRINT:
+        case VEHICLE_ACCELERATE:
+            pRetString = GetSwitchMenuConfirmIcon(); // ButtonCross: Select / Buy
+            break;
+        case VEHICLE_ENTER_EXIT:
+            pRetString = GetSwitchMenuCancelIcon();  // ButtonTriangle: Back / Quit
+            break;
+        case PED_JUMPING:
+        case VEHICLE_BRAKE:
+            pRetString = (char *)"~q~";              // Switch Y -> ButtonSquare: View / Preview
+            break;
+        case PED_FIREWEAPON:
+        case VEHICLE_FIREWEAPON:
+            pRetString = (char *)"~t~";              // Switch X -> ButtonCircle: Secondary
+            break;
+        default:
+            break;
+        }
     }
     if (pRetString == NULL)
         pRetString = GetControllerSettingTextJoystick((e_ControllerAction)KeyIndex);
