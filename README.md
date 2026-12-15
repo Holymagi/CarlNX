@@ -2,157 +2,181 @@
   <img src="https://files.catbox.moe/51ed1x.jpeg" alt="CarlNX Logo" width="420">
 </p>
 
-<h1 align="center">CarlNX</h1>
+<h1 align="center">CarlNX (Project Ganton)</h1>
 
 <p align="center">
-  <b>Native Nintendo Switch (HorizonOS / ARM64) port of Grand Theft Auto: San Andreas (PC v1.0)</b><br>
-  Built with C++, <code>libnx</code>, <code>GLES2</code>, and <code>OpenAL Soft</code> — based on <a href="https://github.com/Almamu/sa_modern">Almamu/sa_modern</a>.
+  <b>Unofficial Native Nintendo Switch (HorizonOS / ARM64) port of Grand Theft Auto: San Andreas (PC v1.0)</b><br>
+  Built with C++, <code>libnx</code>, <code>OpenGL ES 3.2 (Mesa)</code>, and <code>OpenAL Soft</code> — based on the <a href="https://github.com/Almamu/sa_modern">Almamu/sa_modern</a> matching decompilation.
 </p>
 
 <p align="center">
-  <b>🚧 Status: v0.3.1 BETA Released | v0.4.0 BETA In Final Polish 🚧</b><br>
-  This repository is open to the public for transparency and development tracking. Core gameplay, audio, User Tracks, native Switch controls, HD Rumble, bilingual PC installer, clean shutdown, and diagnostic logging are up and running as we finalize v0.4.0 and push toward v1.0.0.
+  <b>🚀 Status: v0.4.0 BETA Released | v0.4.1 BETA In Progress 🚀</b><br>
+  Running natively on real Nintendo Switch hardware at 58–60 FPS (light OC) / 46–52 FPS avg (stock clock) with audio, radio, custom MP3 User Tracks, HD Rumble, optional PS2 Visual Effects, Debug & Cheat Menu, and a bilingual Windows GUI Installer.
 </p>
 
 ---
 
 ## ⚠️ Disclaimer & BYOA Policy
-- **CarlNX is 100% FREE and open-source.** Do not pay for it or redistribute it behind paywalls.
-- **Strict BYOA (Bring Your Own Assets):** No copyrighted Rockstar game assets, no `.nsp` packages, and no Nintendo encryption keys (`prod.keys`) are included in this repository or its GitHub Releases. You must supply your own legally obtained **GTA: San Andreas PC v1.0** game files.
-- **Anti-Piracy Support Policy:** Support is only provided for verified legal PC v1.0 installations. Modified or pirated copies are **DWYOR** (Do With Your Own Risk) and void troubleshooting support.
-- *"NX"* refers to **Nintendo Switch** (Nintendo's codename for the console), and is not affiliated with any other group.
+- **CarlNX is 100% FREE, non-commercial, and open-source.** Never pay for it or redistribute it behind paywalls/shortlinks.
+- **Strict BYOA (Bring Your Own Assets):** No copyrighted Rockstar game assets, no `.nsp` packages, and no Nintendo encryption keys (`prod.keys`) are included in this repository or its releases. You must supply your own legally obtained **GTA: San Andreas PC v1.0** game files.
+- **Anti-Piracy Support Policy:** Troubleshooting support is only provided for verified clean PC v1.0 installations. Pirated or heavily modified copies are **DWYOR** (Do With Your Own Risk).
+- *"NX"* refers to **Nintendo Switch** (Nintendo's codename for the console) and is not affiliated with any other group.
 
 ---
 
-## 📊 Current Status
-**Booting, running in-game at 50–60 FPS, playing audio/radio & custom MP3 User Tracks, HD Rumble, clean shutdown, and saving/overwriting on real Nintendo Switch hardware!**
+## 📊 Current Status (`v0.4.0 BETA`)
 
 | Component | Status | Notes |
 | :--- | :--- | :--- |
-| **Boot & Main Menu** | ✅ Working | Boots cleanly on real hardware (Title Takeover) with pre-launch Switch boot menu — auto-scales 720p Handheld / 1080p Docked |
-| **In-Game / Free Roam** | ✅ Working | Stable `cdstream` (`pread` + mutex) baseline — **50–60 FPS** open-world performance verified across long play sessions (90+ min to 3+ hours) |
-| **New Game Crash Fix** | ✅ Fixed | Resolved via `stream.ini` fallback & `FileMgr` NULL guard |
-| **Audio (SFX, Dialogue & Radio)** | ✅ Working | Powered by **OpenAL Soft 1.21.1 + Vorbis** using original PC v1.0 `audio/` files (fixed `CAETrackLoader::ReadTrackHeader` double-free) |
+| **Boot & Display** | ✅ Working | Boots cleanly via Title Takeover — auto-scales 720p Handheld / 1080p Docked |
+| **In-Game / Free Roam** | ✅ Working | Stable `cdstream` (`pread` + mutex) — **58–60 FPS** (Handheld, light OC) / **46–52 FPS** avg (stock clock) on vanilla PC v1.0; passed 8+ hour stability stress test with 338 MP3 User Tracks |
+| **Audio (SFX, Dialogue & Radio)** | ✅ Working | **OpenAL Soft 1.21.1 + Vorbis** using original PC v1.0 `audio/` files (Ogg Vorbis radio stuttering resolved) |
 | **User Track Player (MP3/OGG/WAV)** | ✅ Working | Powered by `dr_mp3` + Vorbis + WAV from `sdmc:/switch/CarlNX/user/User Tracks/` |
-| **Save / Load & Overwrite (`sdmc:/`)** | ✅ Working | Atomic save & overwrite verified on real hardware — supports all **8 PC v1.0 slots** (`GTASAsf1..8.b`) & `settings.ini` |
-| **PC GUI Installer (`v0.4.0`)** | ✅ Ready | Bilingual (**EN / ID**) Windows installer with PC v1.0 validation, 16-stream audio check (`>= 3.0 GB`), chunked SD copy, and install log signing |
-| **Joy-Con / Pro Controller & UI** | 🔧 Polishing | GInput-style Joypad lock, **Kenney CC0** icons & vehicle R-button conflict fixed; full console remap (`L3` Crouch), Shop/Gym prompts & 3-arrow NPC lock-on HUD in progress for v0.4.0 |
-| **HD Rumble & Debug / Cheat Menu** | 🔧 Upgrading | Native `libnx` HD Rumble working; 2-column Debug Menu with Cheats & Mission/Cutscene Skip (zero FPS overhead when closed) in progress for v0.4.0 |
-| **Diagnostic Logger (`carlnx.log`)** | ✅ Working | Crash-safe logger recording 10s telemetry, OpenAL status, User Tracks scans, and save activity (`user/carlnx.log`) |
-| **ModLoader & Native CLEO** | 🧪 Experimental | Native ModLoader & CLEO scripting engine currently being experimented on (by **[FuraHan](https://github.com/FuraHan)**) |
-| **Clean Exit / Shutdown** | ✅ Working | Verified clean return to `hbmenu` / Home Menu (`[Lifecycle] Clean shutdown completed`) |
-| **Intro Movies / Cutscene Video** | ⏸️ Stubbed | Currently skipped via null movie backend |
+| **Save / Load & Overwrite (`sdmc:/`)** | ✅ Working | Atomic save & overwrite verified on real hardware — all **8 PC v1.0 slots** (`GTASAsf1..8.b`) & `settings.ini` |
+| **PC GUI Installer (`v0.4.0`)** | ✅ Working | Bilingual (**EN / ID**) Windows GUI installer with PC v1.0 validation, 16-stream audio check (`>= 3.0 GB`), 4 MB chunked SD copy, and install log verification |
+| **PS2 Visual Effects (Optional)** | ✅ Working | Pure-asset overlay (`timecyc.dat`, `SEABED.IPL`, `effects.fxp`, `effectsPC.txd`) installable via PC Installer with **zero FPS overhead** |
+| **2-Column Debug & Cheat Menu** | ✅ Working | Press **`L3 + R3`** to toggle — Vehicle Spawner, Safe Teleport, Cheats, Mission/Cutscene Skip, and throttled live telemetry (zero FPS overhead when closed) |
+| **Controls, Combat & HD Rumble** | 🔧 Polishing | Native `libnx` HD Rumble, **Kenney CC0** Switch icons, and 3-triangle NPC lock-on health indicator (`ZL`) working; scoped weapon & prompt hotfixes scheduled for `v0.4.1` |
+| **GXT Localization & Manual Mods** | ✅ Working | Direct file-replacement mods (`gta3.img`, textures, data, GXT language mods) work when applied to PC v1.0 data first |
+| **CLEO & ModLoader (`.asi`)** | ❌ Not Yet | Not currently supported on Switch (experimental / awaiting community contributors to help port) |
+| **Diagnostic Logger (`carlnx.log`)** | ✅ Working | Crash-safe logger recording 10s telemetry, OpenAL status, User Tracks, and lifecycle events (`user/carlnx.log`) |
+| **Clean Exit / Shutdown** | ✅ Working | Verified clean exit back to `hbmenu` / HOME Menu (`[Lifecycle] Clean shutdown completed`) |
+| **Intro Movies / Cutscene Video** | ⏸️ Stubbed | Skipped by default (deferred to `v0.5.0` / RC evaluation) |
 
 ---
 
 ## 🎮 Requirements
 - A Nintendo Switch running **Atmosphere CFW**
-- **GTA: San Andreas PC v1.0** original game files (including full `audio/` streams `>= 3.0 GB` for SFX & Radio)
-- **Recommended Storage:** **A2-rated microSD** formatted as **FAT32** for optimal random-read streaming speed and HorizonOS stability *(A1 / exFAT cards may experience brief hitches during interior transitions)*
-- Always launch via **Title Takeover** (hold `R` while launching any installed game) — **Full RAM access is required; Applet Mode is NOT supported**
-- Public GitHub Releases distribute **`.nro` only** (works across Switch firmware versions without keygen lock)
+- Original **GTA: San Andreas PC v1.0** game files (including all 16 `audio/streams` files, `>= 3.0 GB`)
+- **Title Takeover Required:** Hold **`R`** while launching an installed Switch title to open Homebrew Menu with **Full RAM access**. **Applet Mode (Album) is NOT supported.**
+- **Recommended Storage:** **A2-rated microSD** formatted as **FAT32** for best random-read streaming speed and HorizonOS stability
+- Official releases distribute **`.nro` only** (firmware-independent, no keygen lock)
 
 ---
 
 ## 🚀 Setup & Installation
 
-### Option 1: CarlNX Installer (Recommended — Windows)
-1. Download `CarlNX_Installer_v0.4.0.exe` and the latest `CarlNX` `.nro` release from GitHub Releases.
-2. Launch the installer (supports **EN / ID** language toggle in the top bar).
-3. Select your original **GTA: San Andreas PC v1.0** folder and your Switch microSD target folder (`sdmc:/switch/CarlNX/`).
-4. The installer automatically validates your v1.0 `gta_sa.exe`, verifies all 16 audio streams, checks SD free space, skips unused `movies/`, copies optional `User Tracks` / `ps2_effects`, and writes `carlnx_install.log`.
+### Option 1: CarlNX PC GUI Installer (Recommended — Windows)
+1. Download `CarlNX_v0.4.0_BETA.zip` (Closed Beta / Releases) and extract it.
+2. Copy the `switch/` folder to the root of your Nintendo Switch microSD card (`sdmc:/switch/CarlNX/gta_sa.nro`).
+3. Run **`CarlNX_Installer_v0.4.0.exe`** on Windows (supports live **EN / ID** language toggle).
+4. Select your original **GTA: San Andreas PC v1.0** folder and your Switch microSD target folder (`sdmc:/switch/CarlNX/`).
+5. *(Optional)* Toggle **PS2 Visual Effects** and/or select a folder for your **MP3 User Tracks**.
+6. Launch **CarlNX** via **Title Takeover**!
 
 ### Option 2: Manual Folder Structure
-Place the release files and your original PC v1.0 game data inside your SD card like this:
-
 ```text
 sdmc:/switch/CarlNX/
 ├── gta_sa.nro               # CarlNX homebrew binary
-├── icon.jpg                 # Homebrew icon (also embedded in NRO)
-├── README.md
-├── LICENSE-CarlNX.md
-├── anim/                    # [Required] Copy from PC v1.0
+├── anim/                    # [Required] From PC v1.0
 ├── audio/                   # [Required] CONFIG, SFX, streams from PC v1.0
-├── data/                    # [Required] Copy from PC v1.0
-├── models/                  # [Required] Copy from PC v1.0
+├── data/                    # [Required] From PC v1.0
+├── models/                  # [Required] From PC v1.0
 ├── movies/                  # [Optional] Skipped by default
-├── text/                    # [Required] Copy from PC v1.0
+├── text/                    # [Required] From PC v1.0 (GXT language mods go here)
 └── user/
     ├── User Tracks/         # Place custom .mp3 / .ogg / .wav music here
     ├── settings.ini         # Auto-generated on first launch
     ├── carlnx.log           # Runtime diagnostic log (rotates to carlnx.prev.log)
-    ├── carlnx_install.log   # Generated by CarlNX Installer for support checks
+    ├── carlnx_install.log   # Generated by CarlNX Installer
     └── GTASAsf1..8.b        # Savegame slots (PC v1.0 compatible)
 ```
+
+### Quick Controls
+- **`L3 + R3`**: Open / Close 2-column **Debug & Cheat Menu**
+- **`ZL` / `ZR`**: Aim / Lock-On (with 3-triangle NPC health indicator) & Fire
+
+---
+
+## 🧩 Mod Support FAQ
+- **Manual file-replacement mods work!** You can install skin/vehicle replacements in `models/gta3.img`, texture edits, data tweaks, or custom `.gxt` language packs directly on your PC v1.0 files before copying them to your Switch. *(Note: Heavy modded setups are DWYOR and may run around 38–45 FPS.)*
+- **CLEO & ModLoader (`.asi`) are NOT supported yet.** Because `.asi` plugins are compiled for Windows x86, native Switch support will require dedicated porting work from contributors.
+
+---
+
+## 🛡️ Antivirus False-Positive Notice & SHA-256 Checksums
+`CarlNX_Installer_v0.4.0.exe` is packaged with **PyInstaller (`--onefile`)** without a paid Windows code-signing certificate. As a result, overly aggressive heuristic scanners (currently **1/69 on VirusTotal — `SecureAge` only**; Windows Defender and 68 other engines report clean) may flag it as a false positive.
+
+- You can inspect or run the full open-source installer directly from Python: [`tools/installer/carlnx_installer.py`](tools/installer/carlnx_installer.py)
+- We plan to evaluate `--onedir` / Nuitka packaging in `v0.5.0` to eliminate false positives.
+
+**`v0.4.0 BETA` Official SHA-256 Checksums:**
+
+| File | SHA-256 |
+| :--- | :--- |
+| `CarlNX_Installer_v0.4.0.exe` | `b49a783d6439920fbb4932aa86d2681e321693e0487b705c846fb5328c66af68` |
+| `switch/CarlNX/gta_sa.nro` | `8fc1e2eac55c04f910adebbb107ef04a2d8e4b2a7e16bbb20e83fa0d45723f59` |
+
+---
+
+## 🐞 Known Issues (`v0.4.0 BETA`)
+- **Targeted for `v0.4.1`**:
+  - Gameplay movement can still bleed through while the Debug/Cheat Menu (`L3 + R3`) is open.
+  - Rocket Launcher & Sniper Rifle open scope on `ZL`, but pressing `ZR` while scoped does not fire; unscoped shots lack firing audio.
+  - Barbershop on-screen quit prompt shows `Y` instead of `A` (actual input: `B = select`, `A = quit`).
+  - Vehicle `R` button conflict (Look Right + Handbrake).
+- **Targeted for `v0.5.0`**:
+  - Periodic ~2.8s hitches / input lag inside silent interiors such as CJ's house (confirmed port-side audio/streaming stall, not an SD format issue).
+  - Minor header version string / radio station name formatting quirks in `carlnx.log`.
 
 ---
 
 ## 🛠️ Progress & Roadmap
 
-### v0.2.0 BETA (Completed)
-- [x] Fix crash on New Game (`stream.ini` fallback & `FileMgr` NULL guard)
-- [x] Boot into gameplay on real Switch hardware (Grove Street / Free Roam)
-- [x] Atomic Save & Overwrite fix on SD card (`sdmc:/switch/CarlNX/user/`, 8 slots PC v1.0 compatible)
-- [x] Implement Audio Subsystem via OpenAL Soft 1.21.1 + Vorbis (SFX, dialogue & in-game Radio)
-- [x] Fix MP3 User Track scanning & playback (`dr_mp3` + Vorbis + WAV)
-- [x] Lock default controls to Joypad (GInput-style Switch mapping + Right Stick camera out of the box)
-- [x] Replace PC keyboard/mouse UI labels with Nintendo Switch prompts & **Kenney** Switch button icons
-- [x] Add crash-safe diagnostic logger (`carlnx.log`)
-- [x] Closed Beta `.nro` release build
+### Completed (`v0.2.0` – `v0.4.0 BETA`)
+- [x] **v0.2.0**: New Game crash fix, real Switch boot, atomic 8-slot `sdmc:/` saves, OpenAL Soft + Vorbis audio, `dr_mp3` User Tracks, Joypad lock + Kenney Switch icons, `carlnx.log`
+- [x] **v0.3.0 – v0.3.1**: Native `libnx` HD Rumble, stable `cdstream` (`pread` + mutex) baseline, `CAETrackLoader` double-free fix, clean exit to `hbmenu` / HOME Menu
+- [x] **v0.4.0**: Bilingual (**EN / ID**) Windows GUI Installer (`CarlNX_Installer_v0.4.0.exe`), optional pure-asset **PS2 Visual Effects**, 2-column **Debug & Cheat Menu** (`L3 + R3`), 3-triangle NPC lock-on health indicator, verified GXT localization support, 8+ hour stress-test stability
 
-### v0.3.0 / v0.3.1 BETA (Completed)
-- [x] Native **HD Rumble** support via `libnx` (Joy-Con & Pro Controller — weapons, explosions, melee & vehicle collisions)
-- [x] Built-in **Debug Menu**, HUD tools & pre-launch Switch **Boot Menu** for faster hardware testing
-- [x] Updated setup scripts (`setup.bat` / `setup.sh`) & Switch menu options
-- [x] Finalized `dr_mp3` & `AEUserRadioTrackManager` patches and fixed `CAETrackLoader::ReadTrackHeader` double-free
-- [x] Reverted `cdstream` to stable `v0.2.0` (`pread` + mutex) baseline, fixing `v0.3.0` framedrops & random force closes
-- [x] Fixed vehicle **R** button input conflict with handbrake
-- [x] Verified clean exit back to `hbmenu` / Home Menu
-
-### v0.4.0 BETA (In Final Polish)
-- [x] Bilingual (**EN / ID**) Windows GUI Installer (`CarlNX_Installer_v0.4.0.exe`) with PC v1.0 validation, chunked copy & log signature verification
-- [ ] Upgraded 2-column **Debug & Cheat Menu** (Cheats + Mission/Cutscene Skip with zero FPS overhead when closed)
-- [ ] Investigate and fix ~2-second hitch/stutter during interior transitions (e.g., CJ's house)
-- [ ] Fix 3-arrow NPC Lock-On / health indicator behavior tied to gamepad mode handling
-- [ ] Refine default console control layout (full Switch remap + `L3` Crouch) & Shop/Gym/Barbershop button prompt icons
-
-### v0.4.1 BETA (Planned)
-- [ ] Embedded custom boot intro screens (CarlNX watermark on EAX screen + Discord QR code on NVIDIA screen — 100% BYOA, zero in-game performance impact)
-
-### v0.6.0 BETA (Planned)
-- [ ] Optional **NRO-to-NSP Forwarder** workflow (user-built locally with own keys) enabling HOME Menu icon, Switch User Account picker, and native Screenshot / 30s Video Capture
-
-### Future (v1.0.0 & v1.1.0 RC)
-- [ ] Switch-style Controller diagram UI in menu (Joy-Con / Pro Controller layout)
-- [ ] Optional PS2-style visual effects (post-stability)
-- [ ] Experimental native ModLoader & CLEO support (WIP)
-- [ ] **v1.1.0 RC:** Migrate graphics backend from OpenGL (Mesa) to **`deko3d`** for drastically lower CPU overhead and smoother stock-clock performance
+### Upcoming Milestones
+- **v0.4.1 BETA (Active)**
+  - [ ] Fix Debug Menu input bleed, scoped Rocket Launcher/Sniper firing & unscoped audio, Barbershop/shop `Y`/`A` prompts, and vehicle `R` button conflict
+  - [ ] Embedded custom boot intro screens (`JOIN OUR COMMUNITY` QR screen + optional CMake-gated EAX watermark — 100% BYOA)
+- **v0.5.0 BETA (Controls, Audio, Overlays & Stability)**
+  - [ ] Full Joy-Con / Pro Controller analog deadzone calibration & PS2 vs. Modern layout options
+  - [ ] Investigate & fix silent-interior (CJ's house) ~2.8s stall; polish `48000Hz` OpenAL / `dr_mp3` User Track transitions
+  - [ ] **SaltyNX** overlay compatibility (FPS / resolution / frame telemetry for Status Monitor & Ultrahand)
+  - [ ] Installer AV false-positive mitigation (`--onedir` / Nuitka) & `movies/` playback evaluation
+- **v0.6.0 BETA (Debug Overhaul & Forwarder Workflow)**
+  - [ ] Categorized Debug & Cheat Menu + **Ped Spawner / Player Skin Changer** + persistent config saving
+  - [ ] Local user-built **NRO-to-NSP Forwarder** documentation (strictly BYO keys; never distributed here)
+- **v0.7.0 BETA (Graphics & Frame Pacing)**
+  - [ ] Handheld (720p) & Docked (1080p) frame-pacing & stock-clock performance tuning
+- **v0.8.0 – v1.0.0 (Feature Freeze, RC & Stable)**
+  - [ ] Full storyline mission sweep, custom button remapping, optional **Gyro Aiming** (`libnx` six-axis) evaluation
+- **v1.0.1 (Multi-Language / CJK Support)**
+  - [ ] UTF-8/GBK support in `CText` + dynamic TTF font atlas (`stb_truetype` / FreeType) for CJK/Cyrillic GXT mods
+- **v1.2.0 (PS2 Menu Style)**
+  - [ ] Selective upstream backport of **PlayStation 2 Menu Style** + Display Settings layout with safe GXT fallbacks
+- **Long-Term / Research**
+  - [ ] Evaluate **`deko3d`** graphics backend migration & community-assisted CLEO/ModLoader porting
 
 ---
 
 ## 🐛 Bug Reporting
-If you encounter crashes, freezes, or audio issues, please include:
-1. Your Switch firmware / Atmosphere version, microSD type (A1/A2, FAT32/exFAT), and clock speed (stock vs. OC).
-2. Steps to reproduce the issue.
-3. Your `carlnx.log` (and `carlnx.prev.log` if it crashed on the previous run) plus `carlnx_install.log` (if installed via CarlNX Installer) from `sdmc:/switch/CarlNX/user/`.
+When reporting crashes, freezes, or audio bugs, please include:
+1. Switch firmware / Atmosphere version, microSD card details, and clock profile (stock vs. OC).
+2. Clear steps to reproduce the issue.
+3. Your `carlnx.log` (and `carlnx.prev.log` if it crashed) plus `carlnx_install.log` from `sdmc:/switch/CarlNX/user/`.
 
 ---
 
-## 🤝 Contributing & Testing
-We are actively looking for **Beta Testers** (real Switch hardware) and **C++ / Switch Homebrew Developers** to help push CarlNX toward v1.0.0!
-- **Discord** *(currently hosted in the NS3DX+ server)*: https://discord.gg/zmZqHVWUhZ
-- **Beta Testers:** Join the server and **DM me directly** to apply.
-- **Developers:** Feel free to open Issues, submit Pull Requests, or reach out on Discord if you'd like to help with OpenGL/`deko3d`, audio, or input refinements.
+## 🤝 Community & Contributing
+We welcome **real-hardware Beta Testers** and **C++ / Switch Homebrew Developers**! Please read [`CONTRIBUTING.md`](CONTRIBUTING.md) before opening a Pull Request.
+- **Discord** *(hosted in NS3DX+ / CarlNX)*: https://discord.gg/zmZqHVWUhZ
+- **WhatsApp Channel**: https://whatsapp.com/channel/0029VbEK9YIJJhzdSMyR4B3L
+- **WhatsApp Group**: https://chat.whatsapp.com/LQ6Cns1es4vDcpIZIrSj9H
 
 ---
 
 ## 🙏 Credits
-- **[Almamu/sa_modern](https://github.com/Almamu/sa_modern)** — Modernized C++ GTA: San Andreas PC v1.0 codebase
+- **[Almamu/sa_modern](https://github.com/Almamu/sa_modern)** — Matching C++ decompilation of GTA: San Andreas PC v1.0
 - **devkitPro / libnx** — Nintendo Switch homebrew toolchain
 - **OpenAL Soft** — Audio playback backend
 - **[Kenney](https://kenney.nl/assets/input-prompts)** — Nintendo Switch input prompt icons (CC0)
 - **dr_mp3 (mackron)** — Single-header MP3 decoder for User Tracks
-- **Kishishako Magi / Holymagi (MoeDev / Ganton Project)** — Lead dev, Switch port & maintenance
-- **[FuraHan](https://github.com/FuraHan) (NS3DX+)** — Contributor (GInput, experimental native ModLoader & CLEO support)
+- **Kishishako Magi / Holymagi (MoeDev / Project Ganton)** — Lead dev, Switch port & maintenance
+- **[FuraHan](https://github.com/FuraHan) (NS3DX+)** — Contributor & beta testing (GInput, experimental ModLoader/CLEO research)
+- **Beta Testers & Community** — **Poro**, **multifucctional**, **StevensND** (SaltyNX tip), **Maulana Alif Ramadhan** (Indonesian GXT mod tested on CarlNX), and the NS3DX+ / CarlNX community
 - **Claude** — AI Contributor (porting, architecture & code assistance)
-- **Gemini** — AI Contributor (debugging, telemetry log analysis, code & documentation assistance)
+- **Gemini** — AI Contributor (debugging, telemetry log analysis & documentation)
