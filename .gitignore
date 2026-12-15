@@ -63,3 +63,13 @@ SDCARD_READY/
 *.swp
 release/
 *.nro
+
+# installer internal dev tools & PyInstaller build artifacts
+tools/installer/carlnx_dev_converter.py
+tools/installer/carlnx_log_checker.py
+tools/installer/dev_dist/
+tools/installer/dev_build/
+tools/installer/dist/
+tools/installer/build/
+tools/installer/*.spec
+
