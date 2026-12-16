@@ -342,6 +342,10 @@ const char fxaaFragmentShader[] = "#ifdef GL_FRAGMENT_PRECISION_HIGH\n"
                                   "                        texture2D(u_table, vec2(c.b, 0.5)).b, 1.0);\n"
                                   "}\n";
 
+#ifdef __SWITCH__
+extern "C" void PortSwitchLogError(const char *format, ...);
+#endif
+
 GLuint CompileRampShader(GLenum type, const char *source)
 {
     GLuint shader = glCreateShader(type);
@@ -353,6 +357,9 @@ GLuint CompileRampShader(GLenum type, const char *source)
         char log[1024] = "";
         glGetShaderInfoLog(shader, sizeof(log), NULL, log);
         fprintf(stderr, "renderer: gamma ramp shader: %s\n", log);
+#ifdef __SWITCH__
+        PortSwitchLogError("[GLES] Gamma ramp shader compile failed: %s", log);
+#endif
     }
     return shader;
 }
@@ -373,6 +380,11 @@ GLuint MakeRampProgram(const char *fragmentSource, const char *what)
     glGetProgramiv(program, GL_LINK_STATUS, &linked);
     if (!linked) {
         fprintf(stderr, "renderer: the %s program doesn't link: no %s\n", what, what);
+#ifdef __SWITCH__
+        char log[512] = "";
+        glGetProgramInfoLog(program, sizeof(log), NULL, log);
+        PortSwitchLogError("[GLES] Program '%s' link failed: %s", what ? what : "?", log);
+#endif
         glDeleteProgram(program);
         return 0;
     }

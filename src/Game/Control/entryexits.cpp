@@ -1,3 +1,7 @@
+#ifdef __SWITCH__
+extern "C" void PortSwitchLogInfo(const char *format, ...);
+#endif
+
 #include <new>
 #include <string.h>
 #include "entryexits.h"
@@ -788,6 +792,15 @@ bool CEntryExit::TransitionFinished(CPed *pPed)
             CEntryExitManager::ms_exitEnterState = EE_JUST_ENTERED;
             return false;
         default:
+#ifdef __SWITCH__
+            {
+                if ((int)CGame::currArea != (int)ms_spawnPoint->areacode) {
+                    PortSwitchLogInfo("[Interior] Transition %d -> %d (%s)",
+                                      (int)CGame::currArea, (int)ms_spawnPoint->areacode,
+                                      ms_spawnPoint->cTitle[0] ? ms_spawnPoint->cTitle : "unnamed");
+                }
+            }
+#endif
             CGame::currArea = (eVisibleArea)ms_spawnPoint->areacode;
             CEntryExitManager::ms_numVisibleEntities = 0;
             break;
@@ -812,6 +825,15 @@ bool CEntryExit::TransitionFinished(CPed *pPed)
         {
             CEntryExitManager::SetAreaCodeForVisibleObjects();
             CEntryExitManager::ms_exitEnterState = EE_ENTERING;
+#ifdef __SWITCH__
+            {
+                if ((int)CGame::currArea != (int)ms_spawnPoint->areacode) {
+                    PortSwitchLogInfo("[Interior] Transition %d -> %d (%s)",
+                                      (int)CGame::currArea, (int)ms_spawnPoint->areacode,
+                                      ms_spawnPoint->cTitle[0] ? ms_spawnPoint->cTitle : "unnamed");
+                }
+            }
+#endif
             CGame::currArea = (eVisibleArea)ms_spawnPoint->areacode;
 
             CPedGroup *pPedGroup = CPedGroups::GetPedsGroup(pPed);

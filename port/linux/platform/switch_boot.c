@@ -14,7 +14,20 @@
 // Naikkan transfermem nvdrv dari default 8MB ke 16MB untuk cegah crash Mesa/Nouveau saat streaming/teleport
 u32 __nx_nv_transfermem_size = 0x1000000;
 
+#ifndef GTASA_NRO_VERSION_STR
+#ifdef GTASA_NRO_VERSION
+#define GTASA_NRO_VERSION_STR GTASA_NRO_VERSION
+#else
+#define GTASA_NRO_VERSION_STR "0.4.1"
+#endif
+#endif
+
 extern void PortSwitchLog(const char *format, ...);
+extern void PortSwitchLogInfo(const char *format, ...);
+extern unsigned char *PortSwitchDecodeSplashRGBA(int splashId, int *outWidth, int *outHeight);
+extern void PortSwitchFreeSplashRGBA(unsigned char *pixels);
+
+static SDL_Window *g_switchMainWindow = NULL;
 
 // ============================================================================
 // Nintendo Switch HD Rumble Subsystem (libnx HidVibrationDeviceHandle)
@@ -624,6 +637,7 @@ void PortSwitchBootSplashGL(void *sdlWindow)
     SDL_Window *window = (SDL_Window *)sdlWindow;
     if (!window)
         return;
+    g_switchMainWindow = window;
 
     unsigned int *fb = (unsigned int *)calloc(FB_W * FB_H, sizeof(unsigned int));
     if (!fb)
@@ -673,12 +687,12 @@ void PortSwitchBootSplashGL(void *sdlWindow)
     int y = 24;
 
     DrawText(fb, x, y, "================================================", kCyan); y += 12;
-    DrawText(fb, x, y, "  CarlNX v0.3.0 BETA - GTA San Andreas (Nintendo Switch)", kWhite); y += 12;
+    DrawText(fb, x, y, "  CarlNX v" GTASA_NRO_VERSION_STR " BETA - GTA San Andreas (Nintendo Switch)", kWhite); y += 12;
     DrawText(fb, x, y, "  By Holymagi | BETA TEST BUILD", kCyan); y += 12;
     DrawText(fb, x, y, "================================================", kCyan); y += 22;
 
     DrawText(fb, x, y, "[WARNING] DO NOT LEAK OR SELL THIS BUILD!", kRed); y += 14;
-    DrawText(fb, x, y, "CarlNX v0.3.0 Beta - OpenAL Audio, User Tracks MP3 & HD Rumble.", kYellow); y += 20;
+    DrawText(fb, x, y, "CarlNX v" GTASA_NRO_VERSION_STR " Beta - OpenAL Audio, User Tracks MP3 & HD Rumble.", kYellow); y += 20;
     DrawText(fb, x, y, "(Tekan A untuk langsung lanjut)", kGray); y += 22;
 
     SDL_ShowWindow(window);
@@ -816,5 +830,415 @@ void PortSwitchShutdownSplashGL(void *sdlWindow)
     glDeleteTextures(1, &tex);
     glDeleteProgram(prog);
     free(fb);
+}
+
+// ============================================================================
+// Embedded Custom Intro Screens (Community QR + Optional EAX Watermark)
+// ============================================================================
+
+// Exact 29x29 QR Version 3 module matrix extracted from community_qr.svg (bit 28 = col 0 .. bit 0 = col 28)
+enum { kQrModules = 29, kQrQuietModules = 3, kQrTexDim = 29 + 2 * 3 };
+
+static const uint32_t kCommunityQrRows[29] = {
+    0x1FD8377Fu, /* #######.##.....##.###.####### */
+    0x10406441u, /* #.....#.......##..#...#.....# */
+    0x1753E15Du, /* #.###.#.#..#####....#.#.###.# */
+    0x175A105Du, /* #.###.#.##.#....#.....#.###.# */
+    0x175E8E5Du, /* #.###.#.####.#...###..#.###.# */
+    0x10494C41u, /* #.....#..#..#.#..##...#.....# */
+    0x1FD5557Fu, /* #######.#.#.#.#.#.#.#.####### */
+    0x000ACF00u, /* .........#.#.##..####........ */
+    0x1E50DB9Du, /* ####..#.#....##.##.###..###.# */
+    0x0F1836DAu, /* .####...##.....##.##.##.##.#. */
+    0x19C0649Au, /* ##..###.......##..#..#..##.#. */
+    0x0C03E022u, /* .##........#####.......#...#. */
+    0x19FA0D70u, /* ##..######.#.....##.#.###.... */
+    0x009E8F2Cu, /* .....#..####.#...####..#.##.. */
+    0x1D455CD4u, /* ###.#.#...#.#.#.###..##.#.#.. */
+    0x0C01A7F3u, /* .##.........##.#..#######..## */
+    0x077A1DD6u, /* ..###.####.#....###.###.#.##. */
+    0x0C19A502u, /* .##.....##..##.#..#.#......#. */
+    0x10EF0A0Du, /* #....###.####....#.#.....##.# */
+    0x05B522C6u, /* ..#.##.##.#.#..#...#.##...##. */
+    0x0BF797F5u, /* .#.######.####..#.#######.#.# */
+    0x0019E712u, /* ........##..####..###...#..#. */
+    0x1FCB915Au, /* #######..#.###..#...#.#.##.#. */
+    0x10402B1Cu, /* #.....#........#.#.##...###.. */
+    0x174D6BF7u, /* #.###.#..##.#.##.#.######.### */
+    0x17534856u, /* #.###.#.#..##.#..#....#.#.##. */
+    0x175A8C7Du, /* #.###.#.##.#.#...##...#####.# */
+    0x105E540Du, /* #.....#.####..#.#.#......##.# */
+    0x1FD15A6Au, /* #######.#...#.#.##.#..##.#.#. */
+};
+
+static bool IsAnySplashInputHeld(void)
+{
+    int numJoysticks = SDL_NumJoysticks();
+    for (int j = 0; j < numJoysticks; ++j) {
+        if (SDL_IsGameController(j)) {
+            SDL_GameController *gc = SDL_GameControllerFromInstanceID(SDL_JoystickGetDeviceInstanceID(j));
+            if (gc) {
+                for (int b = 0; b < SDL_CONTROLLER_BUTTON_MAX; ++b) {
+                    if (SDL_GameControllerGetButton(gc, (SDL_GameControllerButton)b))
+                        return true;
+                }
+            }
+        }
+        SDL_Joystick *joy = SDL_JoystickFromInstanceID(SDL_JoystickGetDeviceInstanceID(j));
+        if (joy) {
+            int nb = SDL_JoystickNumButtons(joy);
+            for (int b = 0; b < nb; ++b) {
+                if (SDL_JoystickGetButton(joy, b))
+                    return true;
+            }
+        }
+    }
+    return false;
+}
+
+static bool DrainSplashEventsCheckPress(bool *outQuit)
+{
+    bool pressed = false;
+    SDL_Event ev;
+    while (SDL_PollEvent(&ev)) {
+        if (ev.type == SDL_QUIT) {
+            if (outQuit)
+                *outQuit = true;
+            return true;
+        }
+        if (ev.type == SDL_CONTROLLERBUTTONDOWN || ev.type == SDL_JOYBUTTONDOWN ||
+            ev.type == SDL_KEYDOWN || ev.type == SDL_FINGERDOWN || ev.type == SDL_MOUSEBUTTONDOWN) {
+            pressed = true;
+        }
+    }
+    return pressed;
+}
+
+typedef struct SwitchSavedGLState
+{
+    GLint program;
+    GLint activeTex;
+    GLint tex2d;
+    GLint arrayBuf;
+    GLint elemBuf;
+    GLint fbo;
+    GLint viewport[4];
+    GLint unpackAlign;
+    GLboolean depthTest;
+    GLboolean blend;
+    GLboolean scissorTest;
+    GLboolean cullFace;
+    GLboolean stencilTest;
+    GLint blendSrcRgb;
+    GLint blendDstRgb;
+    GLint blendSrcAlpha;
+    GLint blendDstAlpha;
+} SwitchSavedGLState;
+
+static void SaveSwitchGLState(SwitchSavedGLState *st)
+{
+    memset(st, 0, sizeof(*st));
+    glGetIntegerv(GL_CURRENT_PROGRAM, &st->program);
+    glGetIntegerv(GL_ACTIVE_TEXTURE, &st->activeTex);
+    glActiveTexture(GL_TEXTURE0);
+    glGetIntegerv(GL_TEXTURE_BINDING_2D, &st->tex2d);
+    glGetIntegerv(GL_ARRAY_BUFFER_BINDING, &st->arrayBuf);
+    glGetIntegerv(GL_ELEMENT_ARRAY_BUFFER_BINDING, &st->elemBuf);
+    glGetIntegerv(GL_FRAMEBUFFER_BINDING, &st->fbo);
+    glGetIntegerv(GL_VIEWPORT, st->viewport);
+    glGetIntegerv(GL_UNPACK_ALIGNMENT, &st->unpackAlign);
+    st->depthTest   = glIsEnabled(GL_DEPTH_TEST);
+    st->blend       = glIsEnabled(GL_BLEND);
+    st->scissorTest = glIsEnabled(GL_SCISSOR_TEST);
+    st->cullFace    = glIsEnabled(GL_CULL_FACE);
+    st->stencilTest = glIsEnabled(GL_STENCIL_TEST);
+    glGetIntegerv(GL_BLEND_SRC_RGB,   &st->blendSrcRgb);
+    glGetIntegerv(GL_BLEND_DST_RGB,   &st->blendDstRgb);
+    glGetIntegerv(GL_BLEND_SRC_ALPHA, &st->blendSrcAlpha);
+    glGetIntegerv(GL_BLEND_DST_ALPHA, &st->blendDstAlpha);
+}
+
+static void RestoreSwitchGLState(const SwitchSavedGLState *st)
+{
+    glUseProgram((GLuint)st->program);
+    glActiveTexture(GL_TEXTURE0);
+    glBindTexture(GL_TEXTURE_2D, (GLuint)st->tex2d);
+    glActiveTexture((GLenum)st->activeTex);
+    glBindBuffer(GL_ARRAY_BUFFER, (GLuint)st->arrayBuf);
+    glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, (GLuint)st->elemBuf);
+    glBindFramebuffer(GL_FRAMEBUFFER, (GLuint)st->fbo);
+    glViewport(st->viewport[0], st->viewport[1], st->viewport[2], st->viewport[3]);
+    glPixelStorei(GL_UNPACK_ALIGNMENT, st->unpackAlign > 0 ? st->unpackAlign : 4);
+    if (st->depthTest)   glEnable(GL_DEPTH_TEST);   else glDisable(GL_DEPTH_TEST);
+    if (st->blend)       glEnable(GL_BLEND);        else glDisable(GL_BLEND);
+    if (st->scissorTest) glEnable(GL_SCISSOR_TEST); else glDisable(GL_SCISSOR_TEST);
+    if (st->cullFace)    glEnable(GL_CULL_FACE);    else glDisable(GL_CULL_FACE);
+    if (st->stencilTest) glEnable(GL_STENCIL_TEST); else glDisable(GL_STENCIL_TEST);
+    glBlendFuncSeparate((GLenum)st->blendSrcRgb, (GLenum)st->blendDstRgb,
+                        (GLenum)st->blendSrcAlpha, (GLenum)st->blendDstAlpha);
+}
+
+static void DrawIntroFrame(SDL_Window *window, GLuint prog, GLint locPos, GLint locUv, GLint locAlpha,
+                           GLuint bgTex, GLuint qrTex, float alpha)
+{
+    int vw = 1280, vh = 720;
+    if (appletGetOperationMode() != AppletOperationMode_Handheld) {
+        vw = 1920;
+        vh = 1080;
+    }
+
+    glBindFramebuffer(GL_FRAMEBUFFER, 0);
+    glViewport(0, 0, vw, vh);
+    glDisable(GL_DEPTH_TEST);
+    glDisable(GL_SCISSOR_TEST);
+    glDisable(GL_CULL_FACE);
+    glDisable(GL_STENCIL_TEST);
+    glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
+
+    glClearColor(0.0f, 0.0f, 0.0f, 1.0f);
+    glClear(GL_COLOR_BUFFER_BIT);
+
+    glEnable(GL_BLEND);
+    glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+
+    glUseProgram(prog);
+    glBindBuffer(GL_ARRAY_BUFFER, 0);
+    glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, 0);
+    glUniform1f(locAlpha, alpha);
+
+    static const GLfloat kFullQuad[] = {
+        -1.0f, -1.0f, 0.0f, 1.0f,
+         1.0f, -1.0f, 1.0f, 1.0f,
+        -1.0f,  1.0f, 0.0f, 0.0f,
+         1.0f,  1.0f, 1.0f, 0.0f,
+    };
+
+    glActiveTexture(GL_TEXTURE0);
+    glBindTexture(GL_TEXTURE_2D, bgTex);
+    glEnableVertexAttribArray((GLuint)locPos);
+    glEnableVertexAttribArray((GLuint)locUv);
+    glVertexAttribPointer((GLuint)locPos, 2, GL_FLOAT, GL_FALSE, 4 * sizeof(GLfloat), kFullQuad);
+    glVertexAttribPointer((GLuint)locUv,  2, GL_FLOAT, GL_FALSE, 4 * sizeof(GLfloat), kFullQuad + 2);
+    glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
+
+    if (qrTex != 0) {
+        // Snap exact 35x35 QR texture (29x29 modules + 3-module white quiet zone) onto integer viewport pixels
+        // matching splash_nvidia_qr.jpeg's white card (x=907..1812, y=312..1217 in 2720x1530, module ~25.83 px).
+        const float boxCenterX = (907.0f + 1813.0f) * 0.5f / 2720.0f;
+        const float boxCenterY = (312.0f + 1218.0f) * 0.5f / 1530.0f;
+        const float targetBoxPx = (906.0f / 1530.0f) * (float)vh;
+        int modPx = (int)(targetBoxPx / (float)kQrTexDim);
+        if (modPx < 8)
+            modPx = 8;
+        const int qrDrawPx = modPx * kQrTexDim;
+        const int cxPx = (int)(boxCenterX * (float)vw + 0.5f);
+        const int cyPx = (int)(boxCenterY * (float)vh + 0.5f);
+        const int leftPx   = cxPx - qrDrawPx / 2;
+        const int rightPx  = leftPx + qrDrawPx;
+        const int topPx    = cyPx - qrDrawPx / 2;
+        const int bottomPx = topPx + qrDrawPx;
+
+        // Convert top-down screen pixel coordinates to OpenGL NDC (-1..+1, Y up)
+        const float x0 = ((float)leftPx   / (float)vw) * 2.0f - 1.0f;
+        const float x1 = ((float)rightPx  / (float)vw) * 2.0f - 1.0f;
+        const float yTop = 1.0f - ((float)topPx    / (float)vh) * 2.0f;
+        const float yBot = 1.0f - ((float)bottomPx / (float)vh) * 2.0f;
+
+        const GLfloat qrQuad[] = {
+            x0, yBot, 0.0f, 1.0f,
+            x1, yBot, 1.0f, 1.0f,
+            x0, yTop, 0.0f, 0.0f,
+            x1, yTop, 1.0f, 0.0f,
+        };
+
+        // White background card from splash_nvidia_qr.jpeg stays intact around the snapped QR quiet zone
+        glBindTexture(GL_TEXTURE_2D, qrTex);
+        glVertexAttribPointer((GLuint)locPos, 2, GL_FLOAT, GL_FALSE, 4 * sizeof(GLfloat), qrQuad);
+        glVertexAttribPointer((GLuint)locUv,  2, GL_FLOAT, GL_FALSE, 4 * sizeof(GLfloat), qrQuad + 2);
+        glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
+    }
+
+    glDisableVertexAttribArray((GLuint)locPos);
+    glDisableVertexAttribArray((GLuint)locUv);
+    SDL_GL_SwapWindow(window);
+}
+
+int PortSwitchShowCustomSplash(int splashId)
+{
+    SDL_Window *window = g_switchMainWindow ? g_switchMainWindow : SDL_GL_GetCurrentWindow();
+    if (!window)
+        PortSwitchLogInfo("[Splash] Skip id=%d: SDL window is NULL", splashId);
+    if (!window || !appletMainLoop())
+        return 0;
+
+    int imgW = 0, imgH = 0;
+    unsigned char *rgba = PortSwitchDecodeSplashRGBA(splashId, &imgW, &imgH);
+    if (!rgba || imgW <= 0 || imgH <= 0) {
+        if (rgba)
+            PortSwitchFreeSplashRGBA(rgba);
+        return 0;
+    }
+
+    PortSwitchLogInfo("[Splash] Showing custom intro screen id=%d (%dx%d)", splashId, imgW, imgH);
+
+    SwitchSavedGLState savedGL;
+    SaveSwitchGLState(&savedGL);
+
+    for (GLuint i = 0; i < 8; ++i)
+        glDisableVertexAttribArray(i);
+
+    const char *vsrc =
+        "attribute vec2 a_pos;"
+        "attribute vec2 a_uv;"
+        "varying vec2 v_uv;"
+        "void main() { v_uv = a_uv; gl_Position = vec4(a_pos, 0.0, 1.0); }";
+    const char *fsrc =
+        "precision mediump float;"
+        "uniform sampler2D u_tex;"
+        "uniform float u_alpha;"
+        "varying vec2 v_uv;"
+        "void main() {"
+        "  vec4 c = texture2D(u_tex, v_uv);"
+        "  gl_FragColor = vec4(c.rgb, c.a * u_alpha);"
+        "}";
+
+    GLuint vs = CompileShader(GL_VERTEX_SHADER, vsrc);
+    GLuint fs = CompileShader(GL_FRAGMENT_SHADER, fsrc);
+    GLuint prog = glCreateProgram();
+    glAttachShader(prog, vs);
+    glAttachShader(prog, fs);
+    glLinkProgram(prog);
+    glDeleteShader(vs);
+    glDeleteShader(fs);
+
+    GLint locPos   = glGetAttribLocation(prog, "a_pos");
+    GLint locUv    = glGetAttribLocation(prog, "a_uv");
+    GLint locTex   = glGetUniformLocation(prog, "u_tex");
+    GLint locAlpha = glGetUniformLocation(prog, "u_alpha");
+    glUseProgram(prog);
+    if (locTex >= 0)
+        glUniform1i(locTex, 0);
+
+    glPixelStorei(GL_UNPACK_ALIGNMENT, 4);
+
+    GLuint bgTex = 0;
+    glGenTextures(1, &bgTex);
+    glActiveTexture(GL_TEXTURE0);
+    glBindTexture(GL_TEXTURE_2D, bgTex);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, imgW, imgH, 0, GL_RGBA, GL_UNSIGNED_BYTE, rgba);
+
+    // Free the decoded RGBA CPU buffer immediately after uploading to VRAM
+    PortSwitchFreeSplashRGBA(rgba);
+    rgba = NULL;
+
+    GLuint qrTex = 0;
+    if (splashId == 1) {
+        uint32_t qrPixels[kQrTexDim * kQrTexDim];
+        for (int i = 0; i < kQrTexDim * kQrTexDim; ++i)
+            qrPixels[i] = 0xFFFFFFFFu;
+        for (int r = 0; r < kQrModules; ++r) {
+            uint32_t rowBits = kCommunityQrRows[r];
+            for (int c = 0; c < kQrModules; ++c) {
+                bool dark = ((rowBits >> (kQrModules - 1 - c)) & 1u) != 0;
+                qrPixels[(r + kQrQuietModules) * kQrTexDim + (c + kQrQuietModules)] =
+                    dark ? 0xFF000000u : 0xFFFFFFFFu;
+            }
+        }
+        glGenTextures(1, &qrTex);
+        glBindTexture(GL_TEXTURE_2D, qrTex);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+        glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, kQrTexDim, kQrTexDim, 0, GL_RGBA, GL_UNSIGNED_BYTE, qrPixels);
+    }
+
+    bool quitRequested = false;
+
+    // Fade in (~320 ms at 60 Hz)
+    const int kFadeSteps = 20;
+    for (int i = 1; i <= kFadeSteps && appletMainLoop() && !quitRequested; ++i) {
+        DrainSplashEventsCheckPress(&quitRequested);
+        float alpha = (float)i / (float)kFadeSteps;
+        DrawIntroFrame(window, prog, locPos, locUv, locAlpha, bgTex, qrTex, alpha);
+        SDL_Delay(16);
+    }
+
+    // Button-release debounce: wait until any button held from boot/previous splash is released
+    // (capped at 1500 ms so a stuck controller can never softlock boot)
+    uint64_t debounceStart = GetMonotonicMs();
+    while (appletMainLoop() && !quitRequested) {
+        SDL_PumpEvents();
+        DrainSplashEventsCheckPress(&quitRequested);
+        if (!IsAnySplashInputHeld() || (GetMonotonicMs() - debounceStart) >= 1500ull)
+            break;
+        DrawIntroFrame(window, prog, locPos, locUv, locAlpha, bgTex, qrTex, 1.0f);
+        SDL_Delay(16);
+    }
+    // Clear any residual queued press events right after release
+    DrainSplashEventsCheckPress(&quitRequested);
+
+    if (splashId == 1) {
+        // Community QR screen: wait for explicit button press ("PRESS ANY BUTTON TO CONTINUE"),
+        // with a 45-second safety timeout so unattended boots still proceed cleanly.
+        const uint64_t holdStart = GetMonotonicMs();
+        while (appletMainLoop() && !quitRequested) {
+            DrawIntroFrame(window, prog, locPos, locUv, locAlpha, bgTex, qrTex, 1.0f);
+            if (DrainSplashEventsCheckPress(&quitRequested))
+                break;
+            if ((GetMonotonicMs() - holdStart) >= 45000ull)
+                break;
+            SDL_Delay(16);
+        }
+        // Debounce release of the continue button (up to 400 ms) so it does not skip Logo.mpg unintentionally
+        uint64_t relStart = GetMonotonicMs();
+        while (appletMainLoop() && !quitRequested && (GetMonotonicMs() - relStart) < 400ull) {
+            SDL_PumpEvents();
+            DrainSplashEventsCheckPress(&quitRequested);
+            if (!IsAnySplashInputHeld())
+                break;
+            SDL_Delay(16);
+        }
+    } else {
+        // EAX watermark splash: hold for ~2.4 seconds or skip immediately on button press
+        const uint64_t holdStart = GetMonotonicMs();
+        while (appletMainLoop() && !quitRequested && (GetMonotonicMs() - holdStart) < 2400ull) {
+            DrawIntroFrame(window, prog, locPos, locUv, locAlpha, bgTex, qrTex, 1.0f);
+            if (DrainSplashEventsCheckPress(&quitRequested))
+                break;
+            SDL_Delay(16);
+        }
+    }
+
+    // Fade out (~280 ms)
+    for (int i = kFadeSteps - 1; i >= 0 && appletMainLoop() && !quitRequested; --i) {
+        DrainSplashEventsCheckPress(&quitRequested);
+        float alpha = (float)i / (float)kFadeSteps;
+        DrawIntroFrame(window, prog, locPos, locUv, locAlpha, bgTex, qrTex, alpha);
+        SDL_Delay(14);
+    }
+
+    // Clear backbuffer to black before returning to RenderWare
+    glClearColor(0.0f, 0.0f, 0.0f, 1.0f);
+    glClear(GL_COLOR_BUFFER_BIT);
+    SDL_GL_SwapWindow(window);
+
+    // Free all temporary GL resources and restore previous GL state cleanly
+    glUseProgram(0);
+    glActiveTexture(GL_TEXTURE0);
+    glBindTexture(GL_TEXTURE_2D, 0);
+    if (qrTex != 0)
+        glDeleteTextures(1, &qrTex);
+    if (bgTex != 0)
+        glDeleteTextures(1, &bgTex);
+    if (prog != 0)
+        glDeleteProgram(prog);
+
+    RestoreSwitchGLState(&savedGL);
+    return 1;
 }
 #endif

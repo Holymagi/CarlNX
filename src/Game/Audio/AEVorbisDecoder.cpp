@@ -55,12 +55,17 @@ long CAEVorbisDecoder::FillBuffer(void *pBuffer, unsigned long size)
     return total;
 }
 
+#ifdef __SWITCH__
+extern "C" void PortSwitchLogWarn(const char *format, ...);
+#endif
+
 bool CAEVorbisDecoder::Initialise()
 {
     bool bResult = false;
 
     m_pOggFile = new OggVorbis_File;
-    if (ov_open_callbacks(m_pDataStream, m_pOggFile, NULL, 0, m_Callbacks) == 0)
+    int ovRc = ov_open_callbacks(m_pDataStream, m_pOggFile, NULL, 0, m_Callbacks);
+    if (ovRc == 0)
     {
         m_pInfo = ov_info(m_pOggFile, -1);
         m_bInitialised = true;
@@ -74,6 +79,20 @@ bool CAEVorbisDecoder::Initialise()
             bResult = true;
         }
     }
+#ifdef __SWITCH__
+    else
+    {
+        static int sLastOvErr = 0;
+        static unsigned int sOvFailCount = 0;
+        sOvFailCount++;
+        if (ovRc != sLastOvErr || sOvFailCount <= 3)
+        {
+            sLastOvErr = ovRc;
+            PortSwitchLogWarn("[Vorbis] ov_open_callbacks failed (rc=%d, stream=%p, count=%u)",
+                              ovRc, (void *)m_pDataStream, sOvFailCount);
+        }
+    }
+#endif
     return bResult;
 }
 

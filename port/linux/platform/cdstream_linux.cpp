@@ -54,6 +54,9 @@ struct Channel
     unsigned int size;  // sectors still to read: nonzero while queued or reading
     void *buffer;
     int file;
+#ifdef __SWITCH__
+    int image;
+#endif
     bool loading;
     int error;
 };
@@ -85,6 +88,9 @@ void *ReaderMain(void *)
         Channel &channel = channels[queue[queueFirst]];
         channel.loading = true;
         int file = channel.file;
+#ifdef __SWITCH__
+        int image = channel.image;
+#endif
         void *buffer = channel.buffer;
         size_t bytes = (size_t)channel.size * CDSTREAM_SECTOR_SIZE;
         off_t offset = (off_t)channel.posn * CDSTREAM_SECTOR_SIZE;
@@ -103,8 +109,28 @@ void *ReaderMain(void *)
                 continue;
             if (got <= 0) {
                 // PC's ReadFile succeeds at the end of the file with fewer bytes: only a failure is an error
-                if (got < 0)
+                if (got < 0) {
+#ifdef __SWITCH__
+                    int err = errno;
+                    const char *imgName = (image >= 0 && image < MAX_CDIMAGES && gCdImageNames[image][0])
+                                              ? gCdImageNames[image]
+                                              : "(unknown.img)";
+                    static int sLastReadErr = 0;
+                    static int sLastReadImg = -1;
+                    static unsigned int sSuppressedReadErrs = 0;
+                    if (err != sLastReadErr || image != sLastReadImg) {
+                        PortSwitchLogError("[CdStream] pread failed on %s (offset=%lld, want=%lu, errno=%d: %s, suppressed=%u)",
+                                           imgName, (long long)(offset + total), (unsigned long)want, err, strerror(err),
+                                           sSuppressedReadErrs);
+                        sLastReadErr = err;
+                        sLastReadImg = image;
+                        sSuppressedReadErrs = 0;
+                    } else {
+                        sSuppressedReadErrs++;
+                    }
+#endif
                     error = CDSTREAM_STATUS_READ_ERROR;
+                }
                 break;
             }
             total += (size_t)got;
@@ -144,8 +170,12 @@ void CdStreamInit(int count)
     queueFirst = queueLast = 0;
     readerStopping = false;
     readerRunning = pthread_create(&reader, NULL, ReaderMain, NULL) == 0;
-    if (!readerRunning)
+    if (!readerRunning) {
         printf("%s: failed to create streaming thread\n", "cdvd_stream");
+#ifdef __SWITCH__
+        PortSwitchLogFatal("[CdStream] Failed to create cdvd_stream pthread reader");
+#endif
+    }
 }
 
 void CdStreamShutdown()
@@ -172,9 +202,19 @@ int CdStreamOpen(const char *pFilename, bool)
             break;
     if (i == MAX_CDIMAGES)
         return 0;
-    imageFiles[i] = open(ResolvePath(pFilename).c_str(), O_RDONLY);
-    if (imageFiles[i] < 0)
+    std::string resolved = ResolvePath(pFilename);
+    imageFiles[i] = open(resolved.c_str(), O_RDONLY);
+    if (imageFiles[i] < 0) {
+#ifdef __SWITCH__
+        int err = errno;
+        PortSwitchLogError("[CdStream] CdStreamOpen failed: %s -> %s (errno=%d: %s)",
+                           pFilename ? pFilename : "(null)", resolved.c_str(), err, strerror(err));
+#endif
         return 0;
+    }
+#ifdef __SWITCH__
+    PortSwitchLogInfo("[CdStream] Opened archive[%d]: %s", i, pFilename ? pFilename : "");
+#endif
     strncpy(gCdImageNames[i], pFilename, sizeof(gCdImageNames[i]) - 1);
     gCdImageNames[i][sizeof(gCdImageNames[i]) - 1] = '\0';
     return i << CDSTREAM_IMAGE_SHIFT;
@@ -191,6 +231,9 @@ int CdStreamRead(int cid, void *pBuffer, unsigned int posn, unsigned int size)
         return 0;
     }
     channel.file = imageFiles[image];
+#ifdef __SWITCH__
+    channel.image = image;
+#endif
     channel.error = 0;
     channel.posn = posn & CDSTREAM_SECTOR_MASK;
     channel.size = size;
