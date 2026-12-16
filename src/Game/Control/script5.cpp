@@ -41,6 +41,9 @@
 extern "C"
 {
     UInt16 DbgLineColour = 0xFFFF;
+#ifdef __SWITCH__
+    Int16 CarlNXFilterScriptPadState(UInt16 padNumber, UInt16 buttonNumber, Int16 currentVal);
+#endif
 }
 
 // The float literals left bare in this file are tuning (forces, speeds, distances, times, scales) and arithmetic, most
@@ -114,6 +117,37 @@ Int16 CRunningScript::GetPadState(UInt16 PadNumber, UInt16 ButtonNumber)
     CPad *pPad;
 
     pPad = CPad::GetPad(PadNumber);
+
+#ifdef __SWITCH__
+    if (PadNumber == 0)
+    {
+        Int16 state = 0;
+        switch (ButtonNumber)
+        {
+        case 0:  state = pPad->GetLeftStickX();     break;
+        case 1:  state = pPad->GetLeftStickY();     break;
+        case 2:  state = pPad->GetRightStickX();    break;
+        case 3:  state = pPad->GetRightStickY();    break;
+        case 4:  state = pPad->GetLeftShoulder1();  break;
+        case 5:  state = pPad->GetLeftShoulder2();  break;
+        case 6:  state = pPad->GetRightShoulder1(); break;
+        case 7:  state = pPad->GetRightShoulder2(); break;
+        case 8:  state = pPad->GetDPadUp();         break;
+        case 9:  state = pPad->GetDPadDown();       break;
+        case 10: state = pPad->GetDPadLeft();       break;
+        case 11: state = pPad->GetDPadRight();      break;
+        case 12: state = pPad->GetStart();          break;
+        case 13: state = pPad->GetSelect();         break;
+        case 14: state = pPad->GetButtonSquare();   break;
+        case 15: state = pPad->GetButtonTriangle(); break;
+        case 16: state = pPad->GetButtonCross();    break;
+        case 17: state = pPad->GetButtonCircle();   break;
+        case 18: state = pPad->GetShockButtonL();   break;
+        case 19: state = pPad->GetShockButtonR();   break;
+        }
+        return CarlNXFilterScriptPadState(PadNumber, ButtonNumber, state);
+    }
+#endif
 
     // the scripts' button numbers, one per control, as Android writes them
     switch (ButtonNumber)

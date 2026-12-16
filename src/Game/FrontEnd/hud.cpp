@@ -328,6 +328,41 @@ void CHud::SetZoneName(char *pZoneName, bool8 forced)
         m_pZoneName = pZoneName;
 }
 
+#ifdef __SWITCH__
+extern "C" int CarlNXIsInGameMenuActive(void);
+
+static char s_carlNXRawHelpGxt[MAX_MESSAGE_LENGTH + 4];
+static bool s_carlNXHasRawHelpGxt       = false;
+static bool s_carlNXHelpExpandedForMenu = false;
+static bool s_carlNXHelpIsPermanent     = false;
+
+extern "C" void CarlNXRefreshHelpMessageForMenuState(int menuActive)
+{
+    const bool active = (menuActive != 0);
+    if (!s_carlNXHasRawHelpGxt || active == s_carlNXHelpExpandedForMenu)
+        return;
+
+    s_carlNXHelpExpandedForMenu = active;
+    if (!CHud::m_HelpMessage[0])
+    {
+        s_carlNXHasRawHelpGxt = false;
+        return;
+    }
+
+    memset(CHud::m_HelpMessage, 0, sizeof(CHud::m_HelpMessage));
+    CMessages::GxtStringCopy(CHud::m_HelpMessage, s_carlNXRawHelpGxt, MAX_MESSAGE_LENGTH);
+    CMessages::InsertPlayerControlKeysInString(CHud::m_HelpMessage);
+
+    if (s_carlNXHelpIsPermanent || CHud::m_HelpMessageToPrint[0])
+    {
+        memset(CHud::m_HelpMessageToPrint, 0, sizeof(CHud::m_HelpMessageToPrint));
+        memset(CHud::m_LastHelpMessage, 0, sizeof(CHud::m_LastHelpMessage));
+        CMessages::GxtStringCopy(CHud::m_HelpMessageToPrint, CHud::m_HelpMessage, MAX_MESSAGE_LENGTH);
+        CMessages::GxtStringCopy(CHud::m_LastHelpMessage, CHud::m_HelpMessage, MAX_MESSAGE_LENGTH);
+    }
+}
+#endif
+
 void CHud::SetHelpMessage(const char *pString, bool bQuick, bool bPermanent, bool bBrief)
 {
     if (m_BigMessage[BIG_MESSAGE_5][0] || CGarages::MessageIDString[0] || CReplay::Mode == REPLAY_MODE_PLAYBACK ||
@@ -349,6 +384,22 @@ void CHud::SetHelpMessage(const char *pString, bool bQuick, bool bPermanent, boo
         m_HelpMessage[0] = 0;
         m_HelpMessageToPrint[0] = 0;
     }
+
+#ifdef __SWITCH__
+    if (pString == NULL || pString[0] == '\0')
+    {
+        s_carlNXHasRawHelpGxt = false;
+        s_carlNXRawHelpGxt[0] = '\0';
+    }
+    else
+    {
+        memset(s_carlNXRawHelpGxt, 0, sizeof(s_carlNXRawHelpGxt));
+        CMessages::GxtStringCopy(s_carlNXRawHelpGxt, (char *)pString, MAX_MESSAGE_LENGTH);
+        s_carlNXHasRawHelpGxt = true;
+        s_carlNXHelpExpandedForMenu = (CarlNXIsInGameMenuActive() != 0);
+        s_carlNXHelpIsPermanent = bPermanent;
+    }
+#endif
 
     if (bPermanent)
     {
@@ -378,6 +429,10 @@ void CHud::SetHelpMessageStatUpdate(bool8 bIncrement, UInt16 nStatID, float fVal
     memset(m_HelpMessageToPrint, 0, sizeof(m_HelpMessageToPrint));
     memset(m_LastHelpMessage, 0, sizeof(m_LastHelpMessage));
     memset(m_HelpMessage, 0, sizeof(m_HelpMessage));
+#ifdef __SWITCH__
+    s_carlNXHasRawHelpGxt = false;
+    s_carlNXRawHelpGxt[0] = '\0';
+#endif
 
     if (m_HelpMessageState != ZONE_OFF && CMessages::GxtStringCompare(m_HelpMessage, m_HelpMessageToPrint, MAX_MESSAGE_LENGTH))
         return;
@@ -406,6 +461,13 @@ void SetHelpMessageWithNumber(char *pText, Int32 Number, bool bQuick, bool bPerm
         return;
 
     CMessages::InsertNumberInString(pText, Number, -1, -1, -1, -1, -1, String);
+#ifdef __SWITCH__
+    memset(s_carlNXRawHelpGxt, 0, sizeof(s_carlNXRawHelpGxt));
+    CMessages::GxtStringCopy(s_carlNXRawHelpGxt, String, MAX_MESSAGE_LENGTH);
+    s_carlNXHasRawHelpGxt = (s_carlNXRawHelpGxt[0] != '\0');
+    s_carlNXHelpExpandedForMenu = (CarlNXIsInGameMenuActive() != 0);
+    s_carlNXHelpIsPermanent = bPermanent;
+#endif
     CMessages::GetGxtStringLength(String);
     CMessages::GxtStringCopy(CHud::m_HelpMessage, String, MAX_MESSAGE_LENGTH);
     CMessages::InsertPlayerControlKeysInString(CHud::m_HelpMessage);

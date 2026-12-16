@@ -218,10 +218,17 @@ void CMenuSystem::Input(uint8 id)
     }
 }
 
+#ifdef __SWITCH__
+extern "C" void CarlNXRefreshHelpMessageForMenuState(int menuActive);
+#endif
+
 // Each direction steps once and then keeps stepping while the item is inactive or blank: as a do-while, cl rotates the
 // loop and keeps the item's address in edi, where the original reloads the menu each time
 void CMenuSystem::InputStandardMenu(uint8 id)
 {
+#ifdef __SWITCH__
+    CarlNXRefreshHelpMessageForMenuState(1);
+#endif
     if (CurrentMenuInUse < 0)
         CurrentMenuInUse = MAX_NUM_MENUS - 1;
     while (!MenuInUse[CurrentMenuInUse] && CurrentMenuInUse > 0)
@@ -308,6 +315,9 @@ void CMenuSystem::InputStandardMenu(uint8 id)
 
 void CMenuSystem::InputGridMenu(uint8 id)
 {
+#ifdef __SWITCH__
+    CarlNXRefreshHelpMessageForMenuState(1);
+#endif
     if (CPad::GetPad(0)->ButtonCrossJustDown() ||
         (TIMER_PAUSED && CPad::GetPad(0)->NewKeyState.kENTER &&
          !CPad::GetPad(0)->OldKeyState.kENTER))

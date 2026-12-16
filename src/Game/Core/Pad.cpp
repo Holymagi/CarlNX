@@ -63,6 +63,7 @@ extern int g_carlNXActiveCheatMask;
 void CarlNXDebugMenuOnToggle(int open);
 int  CarlNXDebugMenuOnInput(int colDelta, int rowDelta, int confirm);
 void CarlNXDebugMenuTickCheats(void);
+void CarlNXRefreshHelpMessageForMenuState(int menuActive);
 }
 #endif
 
@@ -2166,6 +2167,7 @@ static bool  s_dbgComboLatched    = false;
 static bool  s_dbgSuppressRelease = false;
 static DWORD s_dbgLastToggleMs    = 0;
 static DWORD s_dbgNavRepeatMs     = 0;
+static DWORD s_dbgReleaseSettleMs = 0;
 
 static bool  s_dbgPrevUp    = false;
 static bool  s_dbgPrevDown  = false;
@@ -2178,25 +2180,43 @@ static bool  s_dbgPrevR     = false;
 
 static void SuppressDebugMenuPadButtons(CControllerState &st)
 {
-    st.LeftShoulder1       = 0;
-    st.LeftShoulder2       = 0;
-    st.RightShoulder1      = 0;
-    st.RightShoulder2      = 0;
-    st.DPadUp              = 0;
-    st.DPadDown            = 0;
-    st.DPadLeft            = 0;
-    st.DPadRight           = 0;
-    st.Select              = 0;
-    st.ButtonSquare        = 0;
-    st.ButtonTriangle      = 0;
-    st.ButtonCross         = 0;
-    st.ButtonCircle        = 0;
-    st.ShockButtonL        = 0;
-    st.ShockButtonR        = 0;
-    st.m_bChatIndicated    = 0;
-    st.m_bPedWalk          = 0;
-    st.m_bVehicleMouseLook = 0;
-    st.m_bRadioTrackSkip   = 0;
+    st.Clear();
+}
+
+static void SuppressAllDebugMenuPad0Input()
+{
+    SuppressDebugMenuPadButtons(Pads[0].PCTempJoyState);
+    SuppressDebugMenuPadButtons(Pads[0].PCTempKeyState);
+    SuppressDebugMenuPadButtons(Pads[0].PCTempMouseState);
+    SuppressDebugMenuPadButtons(Pads[0].NewState);
+    SuppressDebugMenuPadButtons(Pads[0].OldState);
+
+    CPad::PCTempMouseControllerState.Clear();
+    CPad::PCTempMouseControllerState.m_fWheelMoved = 0.0f;
+    CPad::PCTempMouseControllerState.m_AmountMoved.x = 0.0f;
+    CPad::PCTempMouseControllerState.m_AmountMoved.y = 0.0f;
+
+    CPad::NewMouseControllerState.Clear();
+    CPad::NewMouseControllerState.m_fWheelMoved = 0.0f;
+    CPad::NewMouseControllerState.m_AmountMoved.x = 0.0f;
+    CPad::NewMouseControllerState.m_AmountMoved.y = 0.0f;
+
+    CPad::OldMouseControllerState.Clear();
+    CPad::OldMouseControllerState.m_fWheelMoved = 0.0f;
+    CPad::OldMouseControllerState.m_AmountMoved.x = 0.0f;
+    CPad::OldMouseControllerState.m_AmountMoved.y = 0.0f;
+}
+
+static bool IsAnySwitchJoyButtonOrTriggerDown(const BYTE *rgb)
+{
+    for (int i = 0; i < 16; i++)
+    {
+        if ((rgb[i] & PAD_DI_BUTTON_DOWN) != 0)
+            return true;
+    }
+    if (Pads[0].PCTempJoyState.ButtonCross != 0 || Pads[0].PCTempJoyState.ButtonSquare != 0)
+        return true;
+    return false;
 }
 
 // Menu input handler: returns immediately on line 1 when the Debug Menu is closed.
@@ -2207,12 +2227,8 @@ static void ProcessCarlNXDebugMenuInput(bool btnA, bool btnB, bool btnL, bool bt
     if (!g_carlNXDebugMenuOpen)
         return;
 
-    // Suppress all action buttons on Pad 0 while open so menu navigation never triggers in-game actions
-    SuppressDebugMenuPadButtons(Pads[0].PCTempJoyState);
-    SuppressDebugMenuPadButtons(Pads[0].PCTempKeyState);
-    SuppressDebugMenuPadButtons(Pads[0].PCTempMouseState);
-    SuppressDebugMenuPadButtons(Pads[0].NewState);
-    SuppressDebugMenuPadButtons(Pads[0].OldState);
+    // Suppress all action buttons and analog stick axes on Pad 0 while open so CJ/camera/vehicle cannot move or act
+    SuppressAllDebugMenuPad0Input();
 
     int injectCutsceneSkip = 0;
 
@@ -2223,6 +2239,7 @@ static void ProcessCarlNXDebugMenuInput(bool btnA, bool btnB, bool btnL, bool bt
         {
             g_carlNXDebugMenuOpen = 0;
             s_dbgSuppressRelease  = true;
+            s_dbgReleaseSettleMs  = nowMs + 80;
             CarlNXDebugMenuOnToggle(0);
         }
         else
@@ -2256,7 +2273,14 @@ static void ProcessCarlNXDebugMenuInput(bool btnA, bool btnB, bool btnL, bool bt
 
             const int confirm = (btnA && !s_dbgPrevA) ? 1 : 0;
             if (colDelta != 0 || rowDelta != 0 || confirm != 0)
+            {
                 injectCutsceneSkip = CarlNXDebugMenuOnInput(colDelta, rowDelta, confirm);
+                if (!g_carlNXDebugMenuOpen)
+                {
+                    s_dbgSuppressRelease = true;
+                    s_dbgReleaseSettleMs = nowMs + 80;
+                }
+            }
         }
     }
 
@@ -2266,6 +2290,7 @@ static void ProcessCarlNXDebugMenuInput(bool btnA, bool btnB, bool btnL, bool bt
     {
         g_carlNXDebugMenuOpen = 0;
         s_dbgSuppressRelease  = true;
+        s_dbgReleaseSettleMs  = nowMs + 80;
         Pads[0].PCTempJoyState.ButtonCross = 255;
     }
 
@@ -2301,6 +2326,7 @@ static void PollCarlNXDebugMenuPad()
         g_carlNXDebugMenuOpen = 0;
         s_dbgComboLatched     = false;
         s_dbgSuppressRelease  = false;
+        s_dbgReleaseSettleMs  = 0;
         return;
     }
 
@@ -2328,6 +2354,7 @@ static void PollCarlNXDebugMenuPad()
         s_dbgComboLatched     = true;
         s_dbgLastToggleMs     = nowMs;
         s_dbgSuppressRelease  = true;
+        s_dbgReleaseSettleMs  = nowMs + 80;
 
         s_dbgPrevUp    = dpadUp;
         s_dbgPrevDown  = dpadDown;
@@ -2349,11 +2376,13 @@ static void PollCarlNXDebugMenuPad()
     {
         if (s_dbgSuppressRelease)
         {
-            if (btnA || btnB || btnL || btnR || btnL3 || btnR3 || dpadUp || dpadDown || dpadL || dpadR)
+            const bool anyHeld = IsAnySwitchJoyButtonOrTriggerDown(rgb);
+            if (anyHeld)
+                s_dbgReleaseSettleMs = nowMs + 80;
+
+            if (anyHeld || (Int32)(s_dbgReleaseSettleMs - nowMs) > 0)
             {
-                SuppressDebugMenuPadButtons(Pads[0].PCTempJoyState);
-                SuppressDebugMenuPadButtons(Pads[0].NewState);
-                SuppressDebugMenuPadButtons(Pads[0].OldState);
+                SuppressAllDebugMenuPad0Input();
             }
             else
             {
@@ -2367,6 +2396,11 @@ static void PollCarlNXDebugMenuPad()
 }
 
 } // namespace
+
+extern "C" int CarlNXIsDebugMenuSuppressingPad0(void)
+{
+    return (g_carlNXDebugMenuOpen || s_dbgSuppressRelease) ? 1 : 0;
+}
 #endif
 
 void CPad::UpdatePads()
@@ -2388,6 +2422,7 @@ void CPad::UpdatePads()
 
 #ifdef __SWITCH__
     PollCarlNXDebugMenuPad();
+    CarlNXRefreshHelpMessageForMenuState(CMenuSystem::NumMenusInUse() > 0 ? 1 : 0);
 #endif
 
     Pads[0].Update(0);
