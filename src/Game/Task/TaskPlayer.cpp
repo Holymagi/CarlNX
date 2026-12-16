@@ -232,7 +232,10 @@ void CTaskSimplePlayerOnFoot::ProcessPlayerWeapon(CPlayerPed *pPlayerPed)
         if (pPad->TargetJustDown() || TheCamera._pad1f[1] ||
             (pPad->GetTarget() && m_nLastFrameProcessed < CTimer::m_FrameCounter - 1
 #ifdef __SWITCH__
-                        || pPad->GetTarget()
+                        // CarlNX (v0.4.1): re-enter the scope while ZL is held only when the 1st-person weapon mode
+                        // isn't already active. Re-entering every frame returned before the fire handling below (ZR
+                        // never fired while scoped) and reset the heat-seeker's lock-on timer each frame
+                        || (pPad->GetTarget() && !TheCamera.Using1stPersonWeaponMode())
 #endif
                     ))
         {
