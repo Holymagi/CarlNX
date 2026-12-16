@@ -67,8 +67,8 @@
 | **Save / Load & Overwrite** | ✅ | Atomic `sdmc:/` saves — all **8 PC v1.0 slots** (`GTASAsf1..8.b`) & `settings.ini` |
 | **PC GUI Installer (`v0.4.0`)** | ✅ | Bilingual **EN / ID** Windows installer with PC v1.0 & 16-stream (`>= 3.0 GB`) checks |
 | **PS2 Visual Effects** | ✅ | Optional pure-asset pack (`timecyc.dat`, `SEABED.IPL`, `effects.fxp`, `effectsPC.txd`) |
-| **Debug & Cheat Menu** | ✅ | Press **`L3 + R3`** — zero FPS overhead when closed |
-| **Controls, Combat & Rumble** | 🔧 | HD Rumble, Switch icons & `ZL` lock-on working; scoped weapon & prompt fixes in `v0.4.1` |
+| **Debug & Cheat Menu** | ✅ | Press **`L3 + R3`** — zero FPS overhead when closed *(input bleed fixed in `v0.4.1` branch)* |
+| **Controls, Combat & Rumble** | 🔧 | HD Rumble, Switch icons & `ZL` lock-on working; menu/vehicle fixes landed, scoped weapon fix pending in `v0.4.1` |
 | **Manual Mods & GXT** | ✅ | Direct file-replacement mods (`gta3.img`, textures, data, `.gxt`) supported |
 | **CLEO & ModLoader (`.asi`)** | ❌ | Not yet supported on Switch (awaiting community porting contributors) |
 | **Diagnostic Logger & Exit** | ✅ | Crash-safe `user/carlnx.log` & verified clean exit to `hbmenu` / HOME Menu |
@@ -116,7 +116,8 @@ sdmc:/switch/CarlNX/
 
 ### Quick Controls
 - **`L3 + R3`**: Open / Close 2-column **Debug & Cheat Menu**
-- **`ZL` / `ZR`**: Aim / Lock-On (with 3-triangle NPC health indicator) & Fire
+- **`ZL` / `ZR`**: Aim / Lock-On (with 3-triangle NPC health indicator) & Fire *(On-Foot)*; Brake/Reverse & Accelerate *(Vehicle)*
+- **`L` / `R` / `A` (Vehicle)**: Look Left (`L`), Look Right (`R`), Look Behind (`L + R`), Handbrake (`A` — *`v0.4.1`+*)
 
 ---
 
@@ -144,11 +145,11 @@ sdmc:/switch/CarlNX/
 ## 🐞 Known Issues
 
 ### Targeted for `v0.4.1`
-- Gameplay movement can still bleed through while the Debug/Cheat Menu (`L3 + R3`) is open.
-- Rocket Launcher & Sniper Rifle open scope on `ZL`, but pressing `ZR` while scoped does not fire; unscoped shots lack firing audio.
-- Barbershop on-screen quit prompt shows `Y` instead of `A` (actual input: `B = select`, `A = quit`).
-- Vehicle `R` button conflict (Look Right + Handbrake trigger together).
-- `carlnx.log` startup banner still displays `v0.3.1` instead of the current version.
+- ~~Gameplay movement can still bleed through while the Debug/Cheat Menu (`L3 + R3`) is open.~~ *(Fixed in `fix/v0.4.1-controller-input`)*
+- ~~Barbershop/Mod Shop/Wager input & prompt mismatches (`Y` vs `A` quit prompt, `ZR` trigger bleed in Vehicle Mod Shops).~~ *(Fixed in `fix/v0.4.1-controller-input`)*
+- ~~Vehicle `R` button conflict (Look Right + Handbrake trigger together).~~ *(Fixed in `fix/v0.4.1-controller-input` — Handbrake moved to `A`, Look Right stays on `R`)*
+- Rocket Launcher & Sniper Rifle open scope on `ZL`, but pressing `ZR` while scoped does not fire; unscoped shots lack firing audio. *(In progress)*
+- `carlnx.log` startup banner still displays `v0.3.1` instead of the current version. *(In progress)*
 
 ### Targeted for `v0.5.0`
 - Periodic ~2.8s hitches / input lag inside silent interiors such as CJ's house (confirmed port-side audio/streaming stall, not an SD card format issue).
@@ -160,8 +161,11 @@ sdmc:/switch/CarlNX/
 
 ### Active & Upcoming
 - **`v0.4.1 BETA` (In Progress)**
-  - [ ] Fix Debug Menu input bleed, scoped Rocket Launcher/Sniper firing & unscoped audio, vehicle `R` conflict, Barbershop/shop prompts, and `carlnx.log` version header
-  - [ ] Embedded custom boot intro screens (`JOIN OUR COMMUNITY` QR screen + optional CMake-gated EAX watermark — 100% BYOA)
+  - [x] Fix Debug Menu (`L3 + R3`) Pad 0 button & analog stick bleed + close debounce latch
+  - [x] Split vehicle `R` conflict (`R` = Look Right, `A` = Handbrake with auto-migration from `v0.4.0` `gta_sa.set`)
+  - [x] Align Barbershop, Wardrobe/Gym, Vehicle Mod Shop & Cesar Vialpando Wager inputs and on-screen Switch prompts
+  - [ ] Fix Rocket Launcher & Sniper Rifle scoped firing (`ZL` + `ZR`) & unscoped firing audio
+  - [ ] Unify version strings (`0.4.1` CLI & `carlnx.log`), crash-safe log rotation (`carlnx.prev.log`), and embedded custom boot intro screens (`JOIN OUR COMMUNITY` QR screen + optional CMake-gated EAX watermark — 100% BYOA)
 - **`v0.5.0 BETA` (Controls, Audio, Interior Stability & Overlays)**
   - [ ] Investigate & fix ~2.8s silent-interior stall (CJ's house); polish `48000Hz` OpenAL / `dr_mp3` User Track sample-rate transitions
   - [ ] Full Joy-Con / Pro Controller analog deadzone calibration & PS2 vs. Modern layout toggle evaluation
