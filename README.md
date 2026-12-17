@@ -1,22 +1,22 @@
 <div align="center">
 
-<img src="[https://files.catbox.moe/51ed1x.jpeg](https://files.catbox.moe/51ed1x.jpeg)" alt="CarlNX Logo" width="420">
+<img src="https://files.catbox.moe/51ed1x.jpeg" alt="CarlNX Logo" width="420">
 
 <h1>CarlNX (Project Ganton)</h1>
 
 <p>
   <b>Unofficial Native Nintendo Switch (HorizonOS / ARM64) Port of Grand Theft Auto: San Andreas (PC v1.0)</b><br>
-  Built with C++, <code>libnx</code>, <code>OpenGL ES 3.2 (Mesa)</code>, and <code>OpenAL Soft</code> — based on the <a href="[https://github.com/Almamu/sa_modern](https://github.com/Almamu/sa_modern)">Almamu/sa_modern</a> matching decompilation.
+  Built with C++, <code>libnx</code>, <code>OpenGL ES 3.2 (Mesa)</code>, and <code>OpenAL Soft</code> — based on the <a href="https://github.com/Almamu/sa_modern">Almamu/sa_modern</a> matching decompilation.
 </p>
 
 <p>
-  <a href="[https://github.com/Holymagi/CarlNX/releases/tag/v0.4.1-beta](https://github.com/Holymagi/CarlNX/releases/tag/v0.4.1-beta)">
-    <img src="[https://img.shields.io/badge/Release-v0.4.1%20BETA-brightgreen?style=for-the-badge&logo=github](https://img.shields.io/badge/Release-v0.4.1%20BETA-brightgreen?style=for-the-badge&logo=github)" alt="v0.4.1 BETA">
+  <a href="https://github.com/Holymagi/CarlNX/releases/tag/v0.4.1-beta">
+    <img src="https://img.shields.io/badge/Release-v0.4.1%20BETA-brightgreen?style=for-the-badge&logo=github" alt="v0.4.1 BETA">
   </a>
-  <img src="[https://img.shields.io/badge/Platform-Nintendo%20Switch-E60012?style=for-the-badge&logo=nintendoswitch&logoColor=white](https://img.shields.io/badge/Platform-Nintendo%20Switch-E60012?style=for-the-badge&logo=nintendoswitch&logoColor=white)" alt="Nintendo Switch">
-  <img src="[https://img.shields.io/badge/Policy-100%25%20Free%20%7C%20BYOA-blue?style=for-the-badge](https://img.shields.io/badge/Policy-100%25%20Free%20%7C%20BYOA-blue?style=for-the-badge)" alt="Free & BYOA">
-  <a href="[https://discord.gg/zmZqHVWUhZ](https://discord.gg/zmZqHVWUhZ)">
-    <img src="[https://img.shields.io/badge/Discord-Join%20Community-5865F2?style=for-the-badge&logo=discord&logoColor=white](https://img.shields.io/badge/Discord-Join%20Community-5865F2?style=for-the-badge&logo=discord&logoColor=white)" alt="Discord">
+  <img src="https://img.shields.io/badge/Platform-Nintendo%20Switch-E60012?style=for-the-badge&logo=nintendoswitch&logoColor=white" alt="Nintendo Switch">
+  <img src="https://img.shields.io/badge/Policy-100%25%20Free%20%7C%20BYOA-blue?style=for-the-badge" alt="Free & BYOA">
+  <a href="https://discord.gg/zmZqHVWUhZ">
+    <img src="https://img.shields.io/badge/Discord-Join%20Community-5865F2?style=for-the-badge&logo=discord&logoColor=white" alt="Discord">
   </a>
 </p>
 
