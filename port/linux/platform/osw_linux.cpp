@@ -1163,6 +1163,7 @@ long DInput_InitMouseDevice(bool exclusive)
 
 #ifdef __SWITCH__
 extern "C" void PortSwitchGetAnalogTriggers(int index, int *outZL, int *outZR);
+extern "C" int CarlNXShouldApplySwitchVehicleTriggers(int padID);
 
 static float RescaleSwitchStick(float v)
 {
@@ -1315,7 +1316,7 @@ int CapturePad(unsigned int padID)
         }
 
         // Smooth 0..255 analog trigger gas/brake for vehicles when bound to ZL (JOYBUTTON_FIVE) / ZR (JOYBUTTON_SIX)
-        if (!FrontEndMenuManager.m_field5c && FindPlayerVehicle()) {
+        if (CarlNXShouldApplySwitchVehicleTriggers((int)padID)) {
             int trigZL = 0, trigZR = 0;
             PortSwitchGetAnalogTriggers((int)padID, &trigZL, &trigZR);
             Int32 accelBtn = ControlsManager.GetControllerKeyAssociatedWithAction(VEHICLE_ACCELERATE, JOY_STICK);

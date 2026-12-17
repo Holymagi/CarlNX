@@ -231,6 +231,15 @@ bool CWeapon::Fire(CEntity *pEntity, CVector *pStartPosn, CVector *pBarrelPosn, 
         bUseTimer = true;
         break;
     case WEAPONTYPE_SNIPERRIFLE:
+#ifdef __SWITCH__
+        // CarlNX (v0.4.1): quick ZL + ZR fire lands while the scope is requested but the camera is still blending in;
+        // FireSniper rejected that shot silently (fire anim, no bullet, no audio). Fire the normal instant-hit shot
+        if (pThisPed && pThisPed->GetPedType() == PEDTYPE_PLAYER1 &&
+            TheCamera.PlayerWeaponMode.Mode == CCam::MODE_SNIPER &&
+            TheCamera.Cams[TheCamera.ActiveCam].Mode != CCam::MODE_SNIPER)
+            bWeaponFired = FireInstantHit(pEntity, pStartPosn, pBarrelPosn, pTargetEnt, pTargetPosn, NULL, false, true);
+        else
+#endif
         if (pThisPed && pThisPed->GetPedType() == PEDTYPE_PLAYER1 &&
             TheCamera.PlayerWeaponMode.Mode == CCam::MODE_SNIPER)
             bWeaponFired = FireSniper((CPed *)pEntity, pTargetEnt, pTargetPosn);
@@ -1446,6 +1455,12 @@ bool CWeapon::FireProjectile(CEntity *pEntity, CVector *pPosn, CEntity *pTargetE
                   TheCamera.Cams[TheCamera.ActiveCam].Mode == CCam::MODE_SNIPER_RUNABOUT ||
                   TheCamera.Cams[TheCamera.ActiveCam].Mode == CCam::MODE_ROCKETLAUNCHER_RUNABOUT ||
                   TheCamera.Cams[TheCamera.ActiveCam].Mode == CCam::MODE_ROCKETLAUNCHER_RUNABOUT_HS))
+#ifdef __SWITCH__
+                // CarlNX (v0.4.1): a quick ZL + ZR shot while the rocket scope is requested but the camera is still
+                // blending in was dropped silently (fire anim, no rocket, no audio); fire it along the camera's front
+                if (TheCamera.PlayerWeaponMode.Mode != CCam::MODE_ROCKETLAUNCHER &&
+                    TheCamera.PlayerWeaponMode.Mode != CCam::MODE_ROCKETLAUNCHER_HS)
+#endif
                 return false;
 
             *pPosn += TheCamera.Cams[TheCamera.ActiveCam].Front;

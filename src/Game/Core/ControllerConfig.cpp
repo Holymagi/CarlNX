@@ -32,6 +32,8 @@
 #include "../win/osw.h"
 
 #ifdef __SWITCH__
+extern "C" int CarlNXIsDebugMenuSuppressingPad0(void);
+
 // Nintendo Switch menu/shop Confirm/Cancel layout toggle:
 //   0 (default): Switch native layout (A/East ~x~ = Confirm/Buy, B/South ~o~ = Cancel/Quit)
 //   1:           Swapped A/B layout   (B/South ~o~ = Confirm/Buy, A/East ~x~ = Cancel/Quit)
@@ -165,12 +167,122 @@ static char *GetSwitchMenuCancelIcon()
 {
     return s_bSwitchSwapConfirmCancel ? (char *)"~x~" : (char *)"~o~"; // A (swapped) or B (native)
 }
+
+static void EnsureSwitchVehicleHandbrakeSeparated(CControllerConfigManager &mgr)
+{
+    if (mgr.GetControllerKeyAssociatedWithAction(VEHICLE_HANDBRAKE, JOY_STICK) == JOYBUTTON_EIGHT &&
+        mgr.GetControllerKeyAssociatedWithAction(VEHICLE_LOOKRIGHT, JOY_STICK) == JOYBUTTON_EIGHT)
+    {
+        mgr.SetControllerKeyAssociatedWithAction(VEHICLE_HANDBRAKE, JOYBUTTON_ONE, JOY_STICK);
+    }
+}
 #endif
 
 // nothing in the original refers to b70178-b7017b, ahead of the header constants: a placeholder for what's there
 // real name unknown: nothing refers to it: a placeholder for what the original has there (was unk_b70178)
 int32 nUnusedB70178;
 CControllerConfigManager ControlsManager;
+
+#ifdef __SWITCH__
+extern "C" int CarlNXIsInGameMenuActive(void)
+{
+    return (CMenuSystem::NumMenusInUse() > 0) ? 1 : 0;
+}
+
+extern "C" int CarlNXShouldApplySwitchVehicleTriggers(int padID)
+{
+    if (CarlNXIsDebugMenuSuppressingPad0())
+        return 0;
+    if (FrontEndMenuManager.IsField5cSet())
+        return 0;
+    if (CMenuSystem::NumMenusInUse() > 0)
+        return 0;
+    CPad *pPad = CPad::GetPad(padID);
+    if (!pPad || pPad->DisablePlayerControls != 0)
+        return 0;
+    if (!FindPlayerVehicle())
+        return 0;
+    CPlayerPed *pPlayerPed = FindPlayerPed();
+    if (!pPlayerPed || pPlayerPed->GetPedState() != PED_DRIVING)
+        return 0;
+    return 1;
+}
+
+extern "C" Int16 CarlNXFilterScriptPadState(UInt16 padNumber, UInt16 buttonNumber, Int16 currentVal)
+{
+    if (padNumber != 0)
+        return currentVal;
+    if (CarlNXIsDebugMenuSuppressingPad0())
+        return 0;
+
+    const BYTE *rgb = ControlsManager.m_NewJoyState.rgbButtons;
+
+    if (CMenuSystem::NumMenusInUse() > 0)
+    {
+        if (buttonNumber == 16) // ButtonCross: Menu Confirm / Select
+        {
+            const int confirmIdx = s_bSwitchSwapConfirmCancel ? (JOYBUTTON_TWO - 1) : (JOYBUTTON_ONE - 1);
+            Int32 accelBtn = ControlsManager.GetControllerKeyAssociatedWithAction(VEHICLE_ACCELERATE, JOY_STICK);
+            if ((rgb[confirmIdx] & PAD_DI_BUTTON_DOWN) != 0)
+                return PAD_BUTTON_DOWN;
+            if (accelBtn >= JOYBUTTON_ONE && accelBtn <= JOYBUTTON_SIXTEEN &&
+                accelBtn - 1 != confirmIdx &&
+                (rgb[accelBtn - 1] & PAD_DI_BUTTON_DOWN) != 0)
+                return 0;
+        }
+        else if (buttonNumber == 15) // ButtonTriangle: Menu Cancel / Quit
+        {
+            const int cancelIdx = s_bSwitchSwapConfirmCancel ? (JOYBUTTON_ONE - 1) : (JOYBUTTON_TWO - 1);
+            Int32 exitBtn = ControlsManager.GetControllerKeyAssociatedWithAction(VEHICLE_ENTER_EXIT, JOY_STICK);
+            if ((rgb[cancelIdx] & PAD_DI_BUTTON_DOWN) != 0)
+                return PAD_BUTTON_DOWN;
+            if (exitBtn >= JOYBUTTON_ONE && exitBtn <= JOYBUTTON_SIXTEEN &&
+                exitBtn - 1 != cancelIdx &&
+                (rgb[exitBtn - 1] & PAD_DI_BUTTON_DOWN) != 0)
+                return 0;
+        }
+        return currentVal;
+    }
+
+    CPad *pPad0 = CPad::GetPad(0);
+    if (pPad0 && pPad0->DisablePlayerControls != 0 && FindPlayerVehicle())
+    {
+        if (buttonNumber == 16) // ButtonCross: Proceed (PED_SPRINT = B)
+        {
+            Int32 sprintBtn = ControlsManager.GetControllerKeyAssociatedWithAction(PED_SPRINT, JOY_STICK);
+            Int32 accelBtn  = ControlsManager.GetControllerKeyAssociatedWithAction(VEHICLE_ACCELERATE, JOY_STICK);
+            if (sprintBtn >= JOYBUTTON_ONE && sprintBtn <= JOYBUTTON_SIXTEEN &&
+                (rgb[sprintBtn - 1] & PAD_DI_BUTTON_DOWN) != 0)
+                return PAD_BUTTON_DOWN;
+            if (accelBtn >= JOYBUTTON_ONE && accelBtn <= JOYBUTTON_SIXTEEN &&
+                accelBtn != sprintBtn &&
+                (rgb[accelBtn - 1] & PAD_DI_BUTTON_DOWN) != 0)
+                return 0;
+        }
+        else if (buttonNumber == 14) // ButtonSquare: Increase Wager (PED_JUMPING = A)
+        {
+            Int32 jumpBtn  = ControlsManager.GetControllerKeyAssociatedWithAction(PED_JUMPING, JOY_STICK);
+            Int32 brakeBtn = ControlsManager.GetControllerKeyAssociatedWithAction(VEHICLE_BRAKE, JOY_STICK);
+            if (jumpBtn >= JOYBUTTON_ONE && jumpBtn <= JOYBUTTON_SIXTEEN &&
+                (rgb[jumpBtn - 1] & PAD_DI_BUTTON_DOWN) != 0)
+                return PAD_BUTTON_DOWN;
+            if (brakeBtn >= JOYBUTTON_ONE && brakeBtn <= JOYBUTTON_SIXTEEN &&
+                brakeBtn != jumpBtn &&
+                (rgb[brakeBtn - 1] & PAD_DI_BUTTON_DOWN) != 0)
+                return 0;
+        }
+        else if (buttonNumber == 17) // ButtonCircle: Decrease Wager (PED_FIREWEAPON = ZR)
+        {
+            Int32 fireBtn = ControlsManager.GetControllerKeyAssociatedWithAction(PED_FIREWEAPON, JOY_STICK);
+            if (fireBtn >= JOYBUTTON_ONE && fireBtn <= JOYBUTTON_SIXTEEN &&
+                (rgb[fireBtn - 1] & PAD_DI_BUTTON_DOWN) != 0)
+                return PAD_BUTTON_DOWN;
+        }
+    }
+
+    return currentVal;
+}
+#endif
 
 // The numbers left bare in this file (#4452) are Android's literals too, or PC's own as Frontend_PC.cpp has them:
 // LoadSettings' 29 bytes of the file's first line into a 50-byte buffer and the settings version 6
@@ -498,6 +610,7 @@ void CControllerConfigManager::InitDefaultControlConfigJoyPad(UInt32 NumButtons)
     // 1=A (East), 2=B (South), 3=Y (West), 4=X (North), 5=ZL, 6=ZR, 7=L, 8=R,
     // 9=Minus(-), 10=L3, 11=R3, 12=Plus(+), 13=Up, 14=Right, 15=Down, 16=Left
     SetControllerKeyAssociatedWithAction(PED_JUMPING, JOYBUTTON_ONE, JOY_STICK);                       // A: Jump
+    SetControllerKeyAssociatedWithAction(VEHICLE_HANDBRAKE, JOYBUTTON_ONE, JOY_STICK);                 // A: Handbrake
     SetControllerKeyAssociatedWithAction(PED_SPRINT, JOYBUTTON_TWO, JOY_STICK);                        // B: Sprint
     SetControllerKeyAssociatedWithAction(VEHICLE_FIREWEAPON, JOYBUTTON_TWO, JOY_STICK);                // B: Vehicle Fire
     SetControllerKeyAssociatedWithAction(VEHICLE_ENTER_EXIT, JOYBUTTON_THREE, JOY_STICK);              // Y: Enter/Exit Vehicle
@@ -513,7 +626,6 @@ void CControllerConfigManager::InitDefaultControlConfigJoyPad(UInt32 NumButtons)
     SetControllerKeyAssociatedWithAction(VEHICLE_LOOKLEFT, JOYBUTTON_SEVEN, JOY_STICK);                // L: Look Left (L+R Behind)
     SetControllerKeyAssociatedWithAction(PED_CYCLE_WEAPON_RIGHT, JOYBUTTON_EIGHT, JOY_STICK);          // R: Next Weapon
     SetControllerKeyAssociatedWithAction(PED_SNIPER_ZOOM_IN, JOYBUTTON_EIGHT, JOY_STICK);              // R: Zoom In
-    SetControllerKeyAssociatedWithAction(VEHICLE_HANDBRAKE, JOYBUTTON_EIGHT, JOY_STICK);               // R: Handbrake
     SetControllerKeyAssociatedWithAction(VEHICLE_LOOKRIGHT, JOYBUTTON_EIGHT, JOY_STICK);               // R: Look Right (L+R Behind)
     SetControllerKeyAssociatedWithAction(CAMERA_CHANGE_VIEW_ALL_SITUATIONS, JOYBUTTON_NINE, JOY_STICK);// -: Change Camera
     SetControllerKeyAssociatedWithAction(VEHICLE_HORN, JOYBUTTON_TEN, JOY_STICK);                      // L3: Horn / Siren
@@ -990,6 +1102,13 @@ void CControllerConfigManager::AffectControllerStateOn_ButtonDown(RwInt32 Button
         {
             InFirstPersonMode = true;
         }
+#ifdef __SWITCH__
+        if (FindPlayerVehicle() && pPad0 && pPad0->DisablePlayerControls != 0 &&
+            TheCamera.Cams[TheCamera.ActiveCam].Mode == CCam::MODE_1STPERSON)
+        {
+            InFirstPersonMode = false;
+        }
+#endif
 
         CControllerState *ControllerToUpdate;
         switch (ControllerType)
@@ -1048,6 +1167,10 @@ void CControllerConfigManager::AffectControllerStateOn_ButtonDown_Driving(RwInt3
                                                                           eControllerType ControllerType,
                                                                           CControllerState &ControllerToUpdate)
 {
+#ifdef __SWITCH__
+    if (ControllerType == JOY_STICK)
+        EnsureSwitchVehicleHandbrakeSeparated(*this);
+#endif
     if (GetControllerKeyAssociatedWithAction(VEHICLE_FIREWEAPON, ControllerType) == ButtonPress)
         ControllerToUpdate.ButtonCircle = PAD_BUTTON_DOWN;
     if (GetControllerKeyAssociatedWithAction(VEHICLE_FIREWEAPON_ALT, ControllerType) == ButtonPress)
@@ -2722,6 +2845,9 @@ char *CControllerConfigManager::GetControllerSettingTextJoystick(e_ControllerAct
 {
     static char NewStringWithNumber[CONTROLLER_NUMBER_TEXT_SIZE];
 
+#ifdef __SWITCH__
+    EnsureSwitchVehicleHandbrakeSeparated(*this);
+#endif
     if (ConfigurationForAction[Action][JOY_STICK].m_uiActionInitiator == NO_JOYBUTTONS)
         return NULL;
 #ifdef __SWITCH__
