@@ -1,3 +1,7 @@
+#ifdef __SWITCH__
+extern "C" void PortSwitchLogFatal(const char *format, ...);
+#endif
+
 #include "../Peds/copped.h"
 #include "../Core/Camera.h"
 #include "script.h"
@@ -3330,6 +3334,12 @@ void CTheScripts::Init()
     {
         CFileMgr::SetDir("data\\script");
         s_native id = CFileMgr::OpenFile("main.scm", "rb");
+#ifdef __SWITCH__
+        if (!id)
+        {
+            PortSwitchLogFatal("[CTheScripts] Failed to open data\\script\\main.scm");
+        }
+#endif
         CFileMgr::Read(id, (char *)ScriptSpace, SIZE_MAIN_SCRIPT);
         CFileMgr::CloseFile(id);
     }

@@ -214,8 +214,20 @@ LONG WriteRegistryDword(const char *name, DWORD value)
 // ---- skeleton/platform.h ----
 
 void psWindowSetText(const RwChar *text) { PortWindowSetTitle(text); }
-void psErrorMessage(const RwChar *message) { PortWindowMessageBox(true, RsGlobal.appName, message); }
-void psWarningMessage(const RwChar *message) { PortWindowMessageBox(false, RsGlobal.appName, message); }
+void psErrorMessage(const RwChar *message)
+{
+#ifdef __SWITCH__
+    PortSwitchLogError("[RsError] %s", message ? message : "(null)");
+#endif
+    PortWindowMessageBox(true, RsGlobal.appName, message);
+}
+void psWarningMessage(const RwChar *message)
+{
+#ifdef __SWITCH__
+    PortSwitchLogWarn("[RsWarning] %s", message ? message : "(null)");
+#endif
+    PortWindowMessageBox(false, RsGlobal.appName, message);
+}
 
 RwBool psCameraBeginUpdate(RwCamera *pCamera)
 {
@@ -728,6 +740,9 @@ static void PortRendererStartFailed(const char *why)
                                                                         : "OpenGL";
     char note[256];
     snprintf(note, sizeof(note), "%s didn't start: %s", renderer, why && *why ? why : "(no reason given)");
+#ifdef __SWITCH__
+    PortSwitchLogFatal("[Renderer] %s", note);
+#endif
     PortSettingsSetString(SETTINGS_SECTION, "RendererNote", note);
     PortSettingsSetString(SETTINGS_SECTION, "RendererStarting", "");
     char text[2048];
@@ -2074,8 +2089,55 @@ int main(int argc, char **argv)
 
             if (trace && gGameState != lastState)
                 fprintf(stderr, "game state %u\n", (unsigned)(lastState = gGameState));
+#ifdef __SWITCH__
+            {
+                static int sSwitchLastLoggedState = -1;
+                if ((int)gGameState != sSwitchLastLoggedState) {
+                    sSwitchLastLoggedState = (int)gGameState;
+                    const char *stateName = "UNKNOWN";
+                    switch (gGameState) {
+                    case GS_START_UP:          stateName = "GS_START_UP"; break;
+                    case GS_INIT_LOGO_MPEG:    stateName = "GS_INIT_LOGO_MPEG"; break;
+                    case GS_LOGO_MPEG:         stateName = "GS_LOGO_MPEG"; break;
+                    case GS_INIT_INTRO_MPEG:   stateName = "GS_INIT_INTRO_MPEG"; break;
+                    case GS_INTRO_MPEG:        stateName = "GS_INTRO_MPEG"; break;
+                    case GS_INIT_ONCE:         stateName = "GS_INIT_ONCE"; break;
+                    case GS_INIT_FRONTEND:     stateName = "GS_INIT_FRONTEND"; break;
+                    case GS_FRONTEND:          stateName = "GS_FRONTEND"; break;
+                    case GS_INIT_PLAYING_GAME: stateName = "GS_INIT_PLAYING_GAME"; break;
+                    case GS_PLAYING_GAME:      stateName = "GS_PLAYING_GAME"; break;
+                    default: break;
+                    }
+                    PortSwitchLogInfo("[State] Transition -> %s (%u)", stateName, (unsigned)gGameState);
+                }
+            }
+#endif
             switch (gGameState) {
             case GS_START_UP:
+#ifdef __SWITCH__
+#ifdef CARLNX_EAX_WATERMARK
+                if (!PortSwitchShowCustomSplash(0)) {
+                    CLoadingScreen::LoadSplashes(true, false);
+                    CLoadingScreen::Init(true, true);
+                    CLoadingScreen::DoPCTitleFadeIn();
+                    CLoadingScreen::DoPCTitleFadeOut();
+                    CLoadingScreen::Shutdown(false);
+                }
+#else
+                CLoadingScreen::LoadSplashes(true, false);
+                CLoadingScreen::Init(true, true);
+                CLoadingScreen::DoPCTitleFadeIn();
+                CLoadingScreen::DoPCTitleFadeOut();
+                CLoadingScreen::Shutdown(false);
+#endif
+                if (!PortSwitchShowCustomSplash(1)) {
+                    CLoadingScreen::LoadSplashes(true, true);
+                    CLoadingScreen::Init(true, true);
+                    CLoadingScreen::DoPCTitleFadeIn();
+                    CLoadingScreen::DoPCTitleFadeOut();
+                    CLoadingScreen::Shutdown(false);
+                }
+#else
                 CLoadingScreen::LoadSplashes(true, false);
                 CLoadingScreen::Init(true, true);
                 CLoadingScreen::DoPCTitleFadeIn();
@@ -2086,6 +2148,7 @@ int main(int argc, char **argv)
                 CLoadingScreen::DoPCTitleFadeIn();
                 CLoadingScreen::DoPCTitleFadeOut();
                 CLoadingScreen::Shutdown(false);
+#endif
                 gGameState = GS_INIT_LOGO_MPEG;
                 break;
             case GS_INIT_LOGO_MPEG:
@@ -2158,8 +2221,12 @@ int main(int argc, char **argv)
 
                 CLoadingScreen::Init(true, false);
                 CLoadingScreen::DoPCTitleFadeIn();
-                if (!CGame::InitialiseEssentialsAfterRW())
+                if (!CGame::InitialiseEssentialsAfterRW()) {
+#ifdef __SWITCH__
+                    PortSwitchLogFatal("[Boot] CGame::InitialiseEssentialsAfterRW() failed");
+#endif
                     RsGlobal.quit = TRUE;
+                }
                 CGame::InitialiseCoreDataAfterRW();
                 gGameState = GS_INIT_FRONTEND;
                 break;
@@ -2268,7 +2335,8 @@ int main(int argc, char **argv)
     PortWindowShutdown();
     CMemoryMgr::Shutdown();
 #ifdef __SWITCH__
-    PortSwitchLog("[Lifecycle] Clean shutdown completed.");
+    PortSwitchLogInfo("[Lifecycle] Clean shutdown completed.");
+    PortSwitchLogShutdown();
 #endif
     return 0;
 }

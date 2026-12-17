@@ -290,6 +290,22 @@ struct RwCamera;
 RwCamera *PortMainCamera();
 
 #ifdef __SWITCH__
+#ifndef GTASA_NRO_VERSION_STR
+#ifdef GTASA_NRO_VERSION
+#define GTASA_NRO_VERSION_STR GTASA_NRO_VERSION
+#else
+#define GTASA_NRO_VERSION_STR "0.4.1"
+#endif
+#endif
+
+enum PortSwitchLogLevel
+{
+    SWITCH_LOG_INFO  = 0,
+    SWITCH_LOG_WARN  = 1,
+    SWITCH_LOG_ERROR = 2,
+    SWITCH_LOG_FATAL = 3,
+};
+
 enum PortSwitchRumbleProfile
 {
     SWITCH_RUMBLE_GENERIC      = 0,
@@ -302,7 +318,14 @@ enum PortSwitchRumbleProfile
 
 extern "C" {
 void PortSwitchLogInit();
+void PortSwitchLogShutdown();
 void PortSwitchLog(const char *format, ...) __attribute__((format(printf, 1, 2)));
+void PortSwitchLogLevelV(int level, const char *format, ...) __attribute__((format(printf, 2, 3)));
+void PortSwitchLogInfo(const char *format, ...) __attribute__((format(printf, 1, 2)));
+void PortSwitchLogWarn(const char *format, ...) __attribute__((format(printf, 1, 2)));
+void PortSwitchLogError(const char *format, ...) __attribute__((format(printf, 1, 2)));
+void PortSwitchLogFatal(const char *format, ...) __attribute__((format(printf, 1, 2)));
+void PortSwitchLogMissingFile(const char *path, int err);
 void PortSwitchGetMemMB(double *outFreeMB, double *outUsedMB, double *outTotalMB);
 void PortSwitchRumbleInit(void);
 void PortSwitchRumbleHint(int profile);
@@ -310,5 +333,6 @@ void PortSwitchRumbleTrigger(int profile, float intensity, int durationMs);
 void PortSwitchRumbleSetContinuous(float lowAmp, float lowFreq, float highAmp, float highFreq);
 void PortSwitchRumbleUpdate(int allowVibration);
 void PortSwitchRumbleStop(void);
+int  PortSwitchShowCustomSplash(int splashId);
 }
 #endif

@@ -245,13 +245,23 @@ target_include_directories(gtasa_port_flags INTERFACE ${ROOT}/src)
 target_include_directories(gtasa_port_flags SYSTEM INTERFACE ${GTASA_RW_INCLUDE})
 target_link_options(gtasa_port_flags INTERFACE ${GTASA_ARCH_OPTIONS})
 if(DEFINED ENV{DEVKITPRO})
+  set(GTASA_NRO_TITLE "CarlNX - GTA San Andreas" CACHE STRING "The Switch homebrew's title (nacp)")
+  set(GTASA_NRO_AUTHOR "Holymagi" CACHE STRING "The Switch homebrew's author (nacp)")
+  set(GTASA_NRO_VERSION "0.4.1" CACHE STRING "The Switch homebrew's version (nacp)")
+  set(GTASA_NRO_ICON "${ROOT}/port/switch/icon.jpg" CACHE FILEPATH "The Switch homebrew's icon (256x256 jpg)")
+  option(CARLNX_EAX_WATERMARK "Embed CarlNX custom EAX intro watermark splash screen (Switch)" OFF)
   target_include_directories(gtasa_port_flags SYSTEM INTERFACE "$ENV{DEVKITPRO}/portlibs/switch/include"
                              "$ENV{DEVKITPRO}/libnx/include")
   # Nintendo Switch (libnx): every object the same as devkitPro's Platform/NintendoSwitch.cmake makes them. switch.specs
   # links -pie with -z text, so every unit must be position-independent (-fPIE): without it gcc puts tables of
   # absolute pointers (vtables, switch jump tables, string tables) in .rodata, which needs dynamic relocations in the
   # read-only segment ("read-only segment has dynamic relocations"). -mtp=soft: libnx's TLS (__thread) has no TPIDR_EL0
-  target_compile_definitions(gtasa_port_flags INTERFACE __SWITCH__)
+  target_compile_definitions(gtasa_port_flags INTERFACE __SWITCH__
+                             "GTASA_NRO_VERSION=\"${GTASA_NRO_VERSION}\""
+                             "GTASA_NRO_VERSION_STR=\"${GTASA_NRO_VERSION}\"")
+  if(CARLNX_EAX_WATERMARK)
+    target_compile_definitions(gtasa_port_flags INTERFACE CARLNX_EAX_WATERMARK=1)
+  endif()
   target_compile_options(gtasa_port_flags INTERFACE -march=armv8-a+crc+crypto -mtune=cortex-a57 -mtp=soft
                          -ftls-model=local-exec -fPIE -ffunction-sections -fdata-sections)
   # the same at the link: gcc picks its multilib from them (aarch64-none-elf/lib/pic/: libstdc++, libc, crtbegin built
@@ -572,12 +582,36 @@ if(NOT VORBISFILE_FOUND AND NOT DEFINED ENV{DEVKITPRO})
   list(APPEND PLATFORM_SOURCES stubs/vorbis_null.c)
 endif()
 if(DEFINED ENV{DEVKITPRO})
-  list(APPEND PLATFORM_SOURCES platform/switch_boot.c)
+  set(SWITCH_SPLASH_GEN_DIR "${CMAKE_CURRENT_BINARY_DIR}/generated_splashes")
+  set(SWITCH_SPLASH_NVIDIA_HDR "${SWITCH_SPLASH_GEN_DIR}/splash_nvidia_qr_data.h")
+  add_custom_command(OUTPUT "${SWITCH_SPLASH_NVIDIA_HDR}"
+    COMMAND ${Python3_EXECUTABLE} "${CMAKE_CURRENT_SOURCE_DIR}/tools/embed_splash.py"
+            "${CMAKE_CURRENT_SOURCE_DIR}/platform/splash_assets/splash_nvidia_qr.jpeg"
+            "${SWITCH_SPLASH_NVIDIA_HDR}" kSplashNvidiaQrJpeg
+    DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/tools/embed_splash.py"
+            "${CMAKE_CURRENT_SOURCE_DIR}/platform/splash_assets/splash_nvidia_qr.jpeg"
+    COMMENT "Embedding Switch community QR splash asset"
+    VERBATIM)
+  set(SWITCH_SPLASH_GENERATED_HDRS "${SWITCH_SPLASH_NVIDIA_HDR}")
+  if(CARLNX_EAX_WATERMARK)
+    set(SWITCH_SPLASH_EAX_HDR "${SWITCH_SPLASH_GEN_DIR}/splash_eax_data.h")
+    add_custom_command(OUTPUT "${SWITCH_SPLASH_EAX_HDR}"
+      COMMAND ${Python3_EXECUTABLE} "${CMAKE_CURRENT_SOURCE_DIR}/tools/embed_splash.py"
+              "${CMAKE_CURRENT_SOURCE_DIR}/platform/splash_assets/splash_eax.jpeg"
+              "${SWITCH_SPLASH_EAX_HDR}" kSplashEaxJpeg
+      DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/tools/embed_splash.py"
+              "${CMAKE_CURRENT_SOURCE_DIR}/platform/splash_assets/splash_eax.jpeg"
+      COMMENT "Embedding Switch EAX watermark splash asset"
+      VERBATIM)
+    list(APPEND SWITCH_SPLASH_GENERATED_HDRS "${SWITCH_SPLASH_EAX_HDR}")
+  endif()
+  list(APPEND PLATFORM_SOURCES platform/switch_boot.c platform/switch_splash_jpeg.cpp ${SWITCH_SPLASH_GENERATED_HDRS})
 endif()
 add_library(gtasa_platform OBJECT ${PLATFORM_SOURCES})
 if(DEFINED ENV{DEVKITPRO})
   # newlib's fopencookie (win32.cpp's CR LF text mode) is behind _GNU_SOURCE, which g++ predefines only for glibc
   set_property(SOURCE platform/win32.cpp APPEND PROPERTY COMPILE_DEFINITIONS _GNU_SOURCE)
+  target_include_directories(gtasa_platform BEFORE PRIVATE ${THIRDPARTY_OUT}/jpeg-6b ${SWITCH_SPLASH_GEN_DIR})
 endif()
 target_link_libraries(gtasa_platform PRIVATE gtasa_port_flags)
 target_include_directories(gtasa_platform PRIVATE ${ROOT}/src/Game ${ROOT}/src/RenderWare)
@@ -693,10 +727,6 @@ if(DEFINED ENV{DEVKITPRO})
   # the homebrew: gta_sa.nro (elf2nro, with a nacp of nacptool's and libnx's default icon), `--target gta_sa_nro`
   find_program(GTASA_ELF2NRO elf2nro HINTS "$ENV{DEVKITPRO}/tools/bin")
   find_program(GTASA_NACPTOOL nacptool HINTS "$ENV{DEVKITPRO}/tools/bin")
-  set(GTASA_NRO_TITLE "CarlNX - GTA San Andreas" CACHE STRING "The Switch homebrew's title (nacp)")
-  set(GTASA_NRO_AUTHOR "Holymagi" CACHE STRING "The Switch homebrew's author (nacp)")
-  set(GTASA_NRO_VERSION "0.3.1" CACHE STRING "The Switch homebrew's version (nacp)")
-  set(GTASA_NRO_ICON "${ROOT}/port/switch/icon.jpg" CACHE FILEPATH "The Switch homebrew's icon (256x256 jpg)")
   if(GTASA_ELF2NRO AND GTASA_NACPTOOL)
     set(nacp ${CMAKE_CURRENT_BINARY_DIR}/gta_sa.nacp)
     set(nro ${CMAKE_CURRENT_BINARY_DIR}/gta_sa.nro)

@@ -851,9 +851,21 @@ static int TextClose(void *cookie)
 
 FILE *gtasa_fopen(const char *name, const char *mode)
 {
-    FILE *file = fopen(ResolvePath(name).c_str(), mode);
-    if (!file && getenv("GTASA_PORT_TRACE"))
-        fprintf(stderr, "fopen: no %s (%s)\n", name, ResolvePath(name).c_str());
+    std::string resolved = ResolvePath(name);
+    FILE *file = fopen(resolved.c_str(), mode);
+    if (!file) {
+#ifdef __SWITCH__
+        int err = errno;
+        if (mode && (strchr(mode, 'w') || strchr(mode, 'a') || strchr(mode, '+'))) {
+            PortSwitchLogError("[FS] fopen write failed (%s): %s -> %s (errno=%d: %s)",
+                               mode, name ? name : "(null)", resolved.c_str(), err, strerror(err));
+        } else {
+            PortSwitchLogMissingFile(resolved.c_str(), err);
+        }
+#endif
+        if (getenv("GTASA_PORT_TRACE"))
+            fprintf(stderr, "fopen: no %s (%s)\n", name, resolved.c_str());
+    }
     if (!file || strchr(mode, 'b') || strchr(mode, 'w') || strchr(mode, 'a') || strchr(mode, '+'))
         return file;
     TextReader *reader = new TextReader;

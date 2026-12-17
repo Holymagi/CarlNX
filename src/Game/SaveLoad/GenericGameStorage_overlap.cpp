@@ -228,6 +228,11 @@ bool CGenericGameStorage::GenericSave(int SlotNum)
     return true;
 }
 
+#ifdef __SWITCH__
+extern "C" void PortSwitchLogInfo(const char *format, ...);
+extern "C" void PortSwitchLogError(const char *format, ...);
+#endif
+
 bool CGenericGameStorage::GenericLoad(bool &bWrongVersion)
 {
     CSimpleVariablesSaveStructure simpleVarsCurrent, simpleVarsToLoad;
@@ -240,8 +245,16 @@ bool CGenericGameStorage::GenericLoad(bool &bWrongVersion)
 
     CCheat::ResetCheats();
 
+#ifdef __SWITCH__
+    PortSwitchLogInfo("[Save] GenericLoad started: %s", ms_ValidSaveName);
+#endif
     if (!OpenFileForReading(NULL, 0))
+    {
+#ifdef __SWITCH__
+        PortSwitchLogError("[Save] GenericLoad failed to open file: %s", ms_ValidSaveName);
+#endif
         return false;
+    }
 
     ms_bLoading = true;
 
@@ -375,6 +388,9 @@ bool CGenericGameStorage::GenericLoad(bool &bWrongVersion)
         return false;
 
     DoGameSpecificStuffAfterSucessLoad();
+#ifdef __SWITCH__
+    PortSwitchLogInfo("[Save] GenericLoad succeeded: %s", ms_ValidSaveName);
+#endif
 
     return true;
 }
@@ -485,6 +501,9 @@ void CGenericGameStorage::ReportError(eBlocks block, eSaveLoadError error)
         sprintf(message, "Saving error: %s", blockName);
         break;
     }
+#ifdef __SWITCH__
+    PortSwitchLogError("[Save] %s (file=%s)", message, ms_ValidSaveName);
+#endif
 }
 
 bool CGenericGameStorage::SaveDataToWorkBuffer(void *pData, int32 SizeOfData)

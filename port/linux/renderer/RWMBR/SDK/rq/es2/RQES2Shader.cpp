@@ -53,6 +53,10 @@ void OutputShaderCode(const char *source)
     }
 }
 
+#ifdef __SWITCH__
+extern "C" void PortSwitchLogError(const char *format, ...);
+#endif
+
 bool ES2Shader::CheckCompile(GLuint shader, GLuint shaderType, const char *source)
 {
     GLint success = 0;
@@ -60,9 +64,14 @@ bool ES2Shader::CheckCompile(GLuint shader, GLuint shaderType, const char *sourc
     if (!success)
     {
         char buffer[512];
+        buffer[0] = '\0';
         OutputShaderCode(source);
-        int outLength;
+        int outLength = 0;
         glGetShaderInfoLog(shader, 512, &outLength, buffer);  // the log isn't printed in this build
+#ifdef __SWITCH__
+        PortSwitchLogError("[GLES] ES2Shader compile failed (%s): %s",
+                           shaderType == GL_VERTEX_SHADER ? "VS" : "FS", buffer);
+#endif
         return false;
     }
     return true;
@@ -207,6 +216,12 @@ bool ES2Shader::Build(const char *pCode, const char *vCode)
         glGetProgramiv(fullProgram, GL_LINK_STATUS, &success);
         if (!success)
         {
+#ifdef __SWITCH__
+            char buffer[512];
+            buffer[0] = '\0';
+            glGetProgramInfoLog(fullProgram, sizeof(buffer), NULL, buffer);
+            PortSwitchLogError("[GLES] ES2Shader program link failed: %s", buffer);
+#endif
             OutputShaderCode(pCode);
             OutputShaderCode(vCode);
         }

@@ -3268,7 +3268,11 @@ void CHud::DrawAfterFade()
             if (drawWatermark)
             {
                 CFont::SetColor(CRGBA(255, 255, 255, 255));
-                CFont::PrintString(SCALE_HUD_X(14.0f), SCALE_HUD_Y(10.0f), (char *)"CARLNX v0.4.0 ~r~BETA");
+#ifdef GTASA_NRO_VERSION_STR
+                CFont::PrintString(SCALE_HUD_X(14.0f), SCALE_HUD_Y(10.0f), (char *)"CARLNX v" GTASA_NRO_VERSION_STR " ~r~BETA");
+#else
+                CFont::PrintString(SCALE_HUD_X(14.0f), SCALE_HUD_Y(10.0f), (char *)"CARLNX v0.4.1 ~r~BETA");
+#endif
             }
             if (drawFps)
             {
