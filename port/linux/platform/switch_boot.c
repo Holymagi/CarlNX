@@ -1065,6 +1065,11 @@ static void DrawIntroFrame(SDL_Window *window, GLuint prog, GLint locPos, GLint 
 
 int PortSwitchShowCustomSplash(int splashId)
 {
+    // Delegate intro splashes (eax + nvidia QR) to native RenderWare loadscs.txd
+    // patched by CarlNX Installer to avoid GLES2/RWMBR state conflicts.
+    if (splashId == 0 || splashId == 1)
+        return 0;
+
     SDL_Window *window = g_switchMainWindow ? g_switchMainWindow : SDL_GL_GetCurrentWindow();
     if (!window)
         PortSwitchLogInfo("[Splash] Skip id=%d: SDL window is NULL", splashId);
