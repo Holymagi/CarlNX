@@ -46,6 +46,80 @@ extern "C" int CarlNXIsDebugMenuSuppressingPad0(void);
 
 static bool s_bSwitchSwapConfirmCancel = (CARLNX_SWITCH_SWAP_AB_CONFIRM_CANCEL != 0);
 
+enum
+{
+    CARLNX_LAYOUT_MODERN      = 0,
+    CARLNX_LAYOUT_PS2_CLASSIC = 1,
+};
+
+static int          s_nSwitchControlLayout      = CARLNX_LAYOUT_MODERN;
+static bool         s_prevSwitchMenuActive      = false;
+static unsigned int s_switchMenuOpenIgnoreMask  = 0;
+static unsigned int s_switchMenuCloseIgnoreMask = 0;
+static DWORD        s_switchMenuCloseExpireMs   = 0;
+
+extern "C" int CarlNXGetSwitchControlLayout(void)
+{
+    return s_nSwitchControlLayout;
+}
+
+extern "C" void CarlNXSetSwitchControlLayout(int layout)
+{
+    s_nSwitchControlLayout = (layout != 0) ? CARLNX_LAYOUT_PS2_CLASSIC : CARLNX_LAYOUT_MODERN;
+}
+
+static void SyncSwitchMenuTransitionLatch(const BYTE *rgb)
+{
+    const bool inMenu = (CMenuSystem::NumMenusInUse() > 0);
+    const DWORD nowMs = GetTickCount();
+
+    if (inMenu != s_prevSwitchMenuActive)
+    {
+        unsigned int heldMask = 0;
+        for (int b = 0; b < 4; b++)
+        {
+            if ((rgb[b] & PAD_DI_BUTTON_DOWN) != 0)
+                heldMask |= (1u << b);
+        }
+        if (inMenu)
+        {
+            s_switchMenuOpenIgnoreMask  = heldMask;
+            s_switchMenuCloseIgnoreMask = 0;
+            s_switchMenuCloseExpireMs   = 0;
+        }
+        else
+        {
+            s_switchMenuOpenIgnoreMask  = 0;
+            s_switchMenuCloseIgnoreMask = heldMask;
+            s_switchMenuCloseExpireMs   = nowMs + 160;
+        }
+        s_prevSwitchMenuActive = inMenu;
+    }
+    else if (inMenu)
+    {
+        for (int b = 0; b < 4; b++)
+        {
+            if ((rgb[b] & PAD_DI_BUTTON_DOWN) == 0)
+                s_switchMenuOpenIgnoreMask &= ~(1u << b);
+        }
+    }
+    else if (s_switchMenuCloseIgnoreMask != 0)
+    {
+        if ((Int32)(s_switchMenuCloseExpireMs - nowMs) <= 0)
+        {
+            s_switchMenuCloseIgnoreMask = 0;
+        }
+        else
+        {
+            for (int b = 0; b < 4; b++)
+            {
+                if ((rgb[b] & PAD_DI_BUTTON_DOWN) == 0)
+                    s_switchMenuCloseIgnoreMask &= ~(1u << b);
+            }
+        }
+    }
+}
+
 extern "C" int CarlNXGetSwitchSwapConfirmCancel(void)
 {
     return s_bSwitchSwapConfirmCancel ? 1 : 0;
@@ -184,6 +258,11 @@ int32 nUnusedB70178;
 CControllerConfigManager ControlsManager;
 
 #ifdef __SWITCH__
+extern "C" void CarlNXTickSwitchMenuTransitionLatch(void)
+{
+    SyncSwitchMenuTransitionLatch(ControlsManager.m_NewJoyState.rgbButtons);
+}
+
 extern "C" int CarlNXIsInGameMenuActive(void)
 {
     return (CMenuSystem::NumMenusInUse() > 0) ? 1 : 0;
@@ -216,12 +295,15 @@ extern "C" Int16 CarlNXFilterScriptPadState(UInt16 padNumber, UInt16 buttonNumbe
         return 0;
 
     const BYTE *rgb = ControlsManager.m_NewJoyState.rgbButtons;
+    SyncSwitchMenuTransitionLatch(rgb);
 
     if (CMenuSystem::NumMenusInUse() > 0)
     {
         if (buttonNumber == 16) // ButtonCross: Menu Confirm / Select
         {
             const int confirmIdx = s_bSwitchSwapConfirmCancel ? (JOYBUTTON_TWO - 1) : (JOYBUTTON_ONE - 1);
+            if ((s_switchMenuOpenIgnoreMask & (1u << confirmIdx)) != 0)
+                return 0;
             Int32 accelBtn = ControlsManager.GetControllerKeyAssociatedWithAction(VEHICLE_ACCELERATE, JOY_STICK);
             if ((rgb[confirmIdx] & PAD_DI_BUTTON_DOWN) != 0)
                 return PAD_BUTTON_DOWN;
@@ -233,6 +315,8 @@ extern "C" Int16 CarlNXFilterScriptPadState(UInt16 padNumber, UInt16 buttonNumbe
         else if (buttonNumber == 15) // ButtonTriangle: Menu Cancel / Quit
         {
             const int cancelIdx = s_bSwitchSwapConfirmCancel ? (JOYBUTTON_ONE - 1) : (JOYBUTTON_TWO - 1);
+            if ((s_switchMenuOpenIgnoreMask & (1u << cancelIdx)) != 0)
+                return 0;
             Int32 exitBtn = ControlsManager.GetControllerKeyAssociatedWithAction(VEHICLE_ENTER_EXIT, JOY_STICK);
             if ((rgb[cancelIdx] & PAD_DI_BUTTON_DOWN) != 0)
                 return PAD_BUTTON_DOWN;
@@ -243,6 +327,9 @@ extern "C" Int16 CarlNXFilterScriptPadState(UInt16 padNumber, UInt16 buttonNumbe
         }
         return currentVal;
     }
+
+    if (s_switchMenuCloseIgnoreMask != 0 && buttonNumber >= 14 && buttonNumber <= 17)
+        return 0;
 
     CPad *pPad0 = CPad::GetPad(0);
     if (pPad0 && pPad0->DisablePlayerControls != 0 && FindPlayerVehicle())
@@ -606,7 +693,44 @@ void CControllerConfigManager::InitDefaultControlConfigJoyPad(UInt32 NumButtons)
     for (int a = 0; a < NUM_OF_CONTROLLER_ACTIONS; a++)
         ClearSettingsAssociatedWithAction((e_ControllerAction)a, JOY_STICK);
 
-    // GInput-style Nintendo Switch Joy-Con / Pro Controller layout:
+    if (s_nSwitchControlLayout == CARLNX_LAYOUT_PS2_CLASSIC)
+    {
+        // PlayStation 2 Standard physical layout mapped onto Nintendo Switch positions:
+        // 1=A (East / PS2 Circle), 2=B (South / PS2 Cross), 3=Y (West / PS2 Square), 4=X (North / PS2 Triangle),
+        // 5=ZL (PS2 L2), 6=ZR (PS2 R2), 7=L (PS2 L1), 8=R (PS2 R1), 9=Minus (Select), 10=L3, 11=R3, 12=Plus (Start)
+        SetControllerKeyAssociatedWithAction(PED_FIREWEAPON, JOYBUTTON_ONE, JOY_STICK);                     // A (Circle): Shoot / Attack
+        SetControllerKeyAssociatedWithAction(VEHICLE_FIREWEAPON, JOYBUTTON_ONE, JOY_STICK);                 // A (Circle): Vehicle Fire
+        SetControllerKeyAssociatedWithAction(PED_SPRINT, JOYBUTTON_TWO, JOY_STICK);                         // B (Cross): Sprint / Swim
+        SetControllerKeyAssociatedWithAction(VEHICLE_ACCELERATE, JOYBUTTON_TWO, JOY_STICK);                 // B (Cross): Accelerate
+        SetControllerKeyAssociatedWithAction(PED_SNIPER_ZOOM_OUT, JOYBUTTON_TWO, JOY_STICK);                // B (Cross): Zoom Out
+        SetControllerKeyAssociatedWithAction(PED_JUMPING, JOYBUTTON_THREE, JOY_STICK);                      // Y (Square): Jump / Climb
+        SetControllerKeyAssociatedWithAction(VEHICLE_BRAKE, JOYBUTTON_THREE, JOY_STICK);                    // Y (Square): Brake / Reverse
+        SetControllerKeyAssociatedWithAction(PED_SNIPER_ZOOM_IN, JOYBUTTON_THREE, JOY_STICK);               // Y (Square): Zoom In
+        SetControllerKeyAssociatedWithAction(VEHICLE_ENTER_EXIT, JOYBUTTON_FOUR, JOY_STICK);                // X (Triangle): Enter/Exit Vehicle
+        SetControllerKeyAssociatedWithAction(PED_CYCLE_WEAPON_LEFT, JOYBUTTON_FIVE, JOY_STICK);             // ZL (L2): Prev Weapon / Zoom In
+        SetControllerKeyAssociatedWithAction(VEHICLE_LOOKLEFT, JOYBUTTON_FIVE, JOY_STICK);                  // ZL (L2): Look Left (ZL+ZR Behind)
+        SetControllerKeyAssociatedWithAction(PED_CYCLE_WEAPON_RIGHT, JOYBUTTON_SIX, JOY_STICK);             // ZR (R2): Next Weapon / Zoom Out
+        SetControllerKeyAssociatedWithAction(VEHICLE_LOOKRIGHT, JOYBUTTON_SIX, JOY_STICK);                  // ZR (R2): Look Right (ZL+ZR Behind)
+        SetControllerKeyAssociatedWithAction(PED_ANSWER_PHONE, JOYBUTTON_SEVEN, JOY_STICK);                 // L (L1): Phone / Stats / Center Cam
+        SetControllerKeyAssociatedWithAction(PED_FIREWEAPON_ALT, JOYBUTTON_SEVEN, JOY_STICK);               // L (L1): Secondary Fire
+        SetControllerKeyAssociatedWithAction(VEHICLE_FIREWEAPON_ALT, JOYBUTTON_SEVEN, JOY_STICK);           // L (L1): Drive-By / Alt Fire
+        SetControllerKeyAssociatedWithAction(PED_LOCK_TARGET, JOYBUTTON_EIGHT, JOY_STICK);                  // R (R1): Aim / Lock-On Target
+        SetControllerKeyAssociatedWithAction(VEHICLE_HANDBRAKE, JOYBUTTON_EIGHT, JOY_STICK);                // R (R1): Handbrake
+        SetControllerKeyAssociatedWithAction(CAMERA_CHANGE_VIEW_ALL_SITUATIONS, JOYBUTTON_NINE, JOY_STICK); // -: Change Camera
+        SetControllerKeyAssociatedWithAction(PED_DUCK, JOYBUTTON_TEN, JOY_STICK);                           // L3: Crouch
+        SetControllerKeyAssociatedWithAction(VEHICLE_HORN, JOYBUTTON_TEN, JOY_STICK);                       // L3: Horn / Siren
+        SetControllerKeyAssociatedWithAction(PED_LOOKBEHIND, JOYBUTTON_ELEVEN, JOY_STICK);                  // R3: Look Behind
+        SetControllerKeyAssociatedWithAction(TOGGLE_SUBMISSIONS, JOYBUTTON_ELEVEN, JOY_STICK);              // R3: Sub-mission
+        SetControllerKeyAssociatedWithAction(GROUP_CONTROL_FWD, JOYBUTTON_THIRTEEN, JOY_STICK);             // D-Pad Up: Group Fwd
+        SetControllerKeyAssociatedWithAction(VEHICLE_RADIO_STATION_UP, JOYBUTTON_THIRTEEN, JOY_STICK);      // D-Pad Up: Radio Next
+        SetControllerKeyAssociatedWithAction(CONVERSATION_YES, JOYBUTTON_FOURTEEN, JOY_STICK);              // D-Pad Right: Yes
+        SetControllerKeyAssociatedWithAction(GROUP_CONTROL_BWD, JOYBUTTON_FIFTHTEEN, JOY_STICK);            // D-Pad Down: Group Bwd
+        SetControllerKeyAssociatedWithAction(VEHICLE_RADIO_STATION_DOWN, JOYBUTTON_FIFTHTEEN, JOY_STICK);   // D-Pad Down: Radio Prev
+        SetControllerKeyAssociatedWithAction(CONVERSATION_NO, JOYBUTTON_SIXTEEN, JOY_STICK);                // D-Pad Left: No
+        return;
+    }
+
+    // Modern GInput-style Nintendo Switch Joy-Con / Pro Controller layout (default v0.4.1):
     // 1=A (East), 2=B (South), 3=Y (West), 4=X (North), 5=ZL, 6=ZR, 7=L, 8=R,
     // 9=Minus(-), 10=L3, 11=R3, 12=Plus(+), 13=Up, 14=Right, 15=Down, 16=Left
     SetControllerKeyAssociatedWithAction(PED_JUMPING, JOYBUTTON_ONE, JOY_STICK);                       // A: Jump
@@ -1128,10 +1252,20 @@ void CControllerConfigManager::AffectControllerStateOn_ButtonDown(RwInt32 Button
         if (pPad0)
         {
 #ifdef __SWITCH__
-            if (ControllerType == JOY_STICK && CMenuSystem::NumMenusInUse() > 0)
+            if (ControllerType == JOY_STICK)
             {
-                ApplySwitchInGameMenuButtonDown(ButtonPress, *ControllerToUpdate);
-                return;
+                SyncSwitchMenuTransitionLatch(m_NewJoyState.rgbButtons);
+                if (CMenuSystem::NumMenusInUse() > 0)
+                {
+                    if (ButtonPress >= JOYBUTTON_ONE && ButtonPress <= JOYBUTTON_FOUR &&
+                        (s_switchMenuOpenIgnoreMask & (1u << (ButtonPress - 1))) != 0)
+                        return;
+                    ApplySwitchInGameMenuButtonDown(ButtonPress, *ControllerToUpdate);
+                    return;
+                }
+                if (ButtonPress >= JOYBUTTON_ONE && ButtonPress <= JOYBUTTON_FOUR &&
+                    (s_switchMenuCloseIgnoreMask & (1u << (ButtonPress - 1))) != 0)
+                    return;
             }
 #endif
             eWhatThePedIsDoing CurrentPedState = NO_STATE_YET;  // unused: libGTASA's DWARF (1087, const 0)
@@ -1310,6 +1444,24 @@ void CControllerConfigManager::AffectControllerStateOn_ButtonDown_FirstPersonOnl
         ControllerToUpdate.ButtonCross = PAD_BUTTON_DOWN;
     if (GetControllerKeyAssociatedWithAction(PED_DUCK, ControllerType) == ButtonPress)
         ControllerToUpdate.ShockButtonL = PAD_BUTTON_DOWN;
+#ifdef __SWITCH__
+    if (ControllerType == JOY_STICK)
+    {
+        Int32 targetBtn  = GetControllerKeyAssociatedWithAction(PED_LOCK_TARGET, JOY_STICK);
+        Int32 fireBtn    = GetControllerKeyAssociatedWithAction(PED_FIREWEAPON, JOY_STICK);
+        Int32 fireAltBtn = GetControllerKeyAssociatedWithAction(PED_FIREWEAPON_ALT, JOY_STICK);
+        Int32 zoomInBtn  = GetControllerKeyAssociatedWithAction(PED_SNIPER_ZOOM_IN, JOY_STICK);
+        Int32 zoomOutBtn = GetControllerKeyAssociatedWithAction(PED_SNIPER_ZOOM_OUT, JOY_STICK);
+        if (ButtonPress != targetBtn && ButtonPress != fireBtn && ButtonPress != fireAltBtn &&
+            ButtonPress != zoomInBtn && ButtonPress != zoomOutBtn)
+        {
+            if (GetControllerKeyAssociatedWithAction(PED_CYCLE_WEAPON_LEFT, JOY_STICK) == ButtonPress)
+                ControllerToUpdate.LeftShoulder2 = PAD_BUTTON_DOWN;
+            if (GetControllerKeyAssociatedWithAction(PED_CYCLE_WEAPON_RIGHT, JOY_STICK) == ButtonPress)
+                ControllerToUpdate.RightShoulder2 = PAD_BUTTON_DOWN;
+        }
+    }
+#endif
 }
 
 void CControllerConfigManager::AffectControllerStateOn_ButtonDown_ThirdPersonOnly(RwInt32 ButtonPress,
@@ -2959,7 +3111,11 @@ void CControllerConfigManager::GetGxtStringOfCommandKeys(UInt16 KeyIndex, char *
             pRetString = (char *)"~.~"; // Switch R-Stick Right
             break;
         case PED_CENTER_CAMERA_BEHIND_PLAYER:
-            pRetString = (char *)"~m~"; // Switch ZL (Target / Center Camera)
+            pRetString = (s_nSwitchControlLayout == CARLNX_LAYOUT_PS2_CLASSIC)
+                             ? GetControllerSettingTextJoystick(PED_ANSWER_PHONE)
+                             : GetControllerSettingTextJoystick(PED_LOCK_TARGET);
+            if (pRetString == NULL)
+                pRetString = (s_nSwitchControlLayout == CARLNX_LAYOUT_PS2_CLASSIC) ? (char *)"~k~" : (char *)"~m~";
             break;
         default:
             pRetString = (char *)"~(~"; // Switch L-Stick (e.g. Walk)
@@ -3017,7 +3173,17 @@ char *CControllerConfigManager::GetButtonComboText(e_ControllerAction Action)
     {
     case VEHICLE_LOOKBEHIND:
 #ifdef __SWITCH__
-        return (char *)"~k~ + ~j~";
+    {
+        static char s_lookBehindCombo[24];
+        const char *leftIcon  = GetControllerSettingTextJoystick(VEHICLE_LOOKLEFT);
+        const char *rightIcon = GetControllerSettingTextJoystick(VEHICLE_LOOKRIGHT);
+        if (!leftIcon)
+            leftIcon = (s_nSwitchControlLayout == CARLNX_LAYOUT_PS2_CLASSIC) ? "~m~" : "~k~";
+        if (!rightIcon)
+            rightIcon = (s_nSwitchControlLayout == CARLNX_LAYOUT_PS2_CLASSIC) ? "~v~" : "~j~";
+        snprintf(s_lookBehindCombo, sizeof(s_lookBehindCombo), "%s + %s", leftIcon, rightIcon);
+        return s_lookBehindCombo;
+    }
 #else
         return TheText.Get("FEC_LBC");
 #endif

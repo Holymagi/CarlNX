@@ -58,6 +58,12 @@ void EmptyFrontendFunction2() // real name unknown: an empty function nothing ca
 #include "../Vehicles/Vehicle.h"
 #include "../skeleton/skeleton.h"
 #include "../win/osw.h"
+#ifdef __SWITCH__
+extern "C" {
+int CarlNXGetSwitchControlLayout(void);
+int CarlNXGetSwitchStickDeadzonePercent(void);
+}
+#endif
 #include "../RwStuff/TexturePool.h"
 #include <stdio.h>
 #include <string.h>
@@ -1152,6 +1158,24 @@ void CMenuManager::DrawStandardMenus(bool8 DrawingCurrentScreen)
                 else
                     pExtraString = TheText.Get("FEM_OFF");
                 break;
+            case MENUOPT_SWITCH_CONTROL_LAYOUT:
+            {
+                AsciiToGxtChar("CONTROL LAYOUT", gGxtString);
+                pMainString = gGxtString;
+                AsciiToGxtChar(CarlNXGetSwitchControlLayout() == 1 ? "PS2 CLASSIC" : "MODERN", PrintString);
+                pExtraString = PrintString;
+                break;
+            }
+            case MENUOPT_SWITCH_STICK_DEADZONE:
+            {
+                char dzText[16];
+                AsciiToGxtChar("STICK DEADZONE", gGxtString);
+                pMainString = gGxtString;
+                sprintf(dzText, "%d%%", CarlNXGetSwitchStickDeadzonePercent());
+                AsciiToGxtChar(dzText, PrintString);
+                pExtraString = PrintString;
+                break;
+            }
 #endif
             case MENUOPT_MOUSE_STEERING:
                 if (CVehicle::m_bEnableMouseSteering)

@@ -64,6 +64,8 @@ void CarlNXDebugMenuOnToggle(int open);
 int  CarlNXDebugMenuOnInput(int colDelta, int rowDelta, int confirm);
 void CarlNXDebugMenuTickCheats(void);
 void CarlNXRefreshHelpMessageForMenuState(int menuActive);
+int  CarlNXGetSwitchControlLayout(void);
+void CarlNXTickSwitchMenuTransitionLatch(void);
 }
 #endif
 
@@ -323,12 +325,28 @@ CControllerState CPad::ReconcileTwoControllersInput(const CControllerState &From
         ReconState.Start = PAD_BUTTON_DOWN;
     if (From1rstController.Select || From2ndController.Select)
         ReconState.Select = PAD_BUTTON_DOWN;
+#ifdef __SWITCH__
+    if (From1rstController.ButtonSquare > 0 || From2ndController.ButtonSquare > 0)
+    {
+        Int16 sq = MAX(From1rstController.ButtonSquare, From2ndController.ButtonSquare);
+        ReconState.ButtonSquare = sq > PAD_BUTTON_DOWN ? PAD_BUTTON_DOWN : sq;
+    }
+#else
     if (From1rstController.ButtonSquare || From2ndController.ButtonSquare)
         ReconState.ButtonSquare = PAD_BUTTON_DOWN;
+#endif
     if (From1rstController.ButtonTriangle || From2ndController.ButtonTriangle)
         ReconState.ButtonTriangle = PAD_BUTTON_DOWN;
+#ifdef __SWITCH__
+    if (From1rstController.ButtonCross > 0 || From2ndController.ButtonCross > 0)
+    {
+        Int16 cr = MAX(From1rstController.ButtonCross, From2ndController.ButtonCross);
+        ReconState.ButtonCross = cr > PAD_BUTTON_DOWN ? PAD_BUTTON_DOWN : cr;
+    }
+#else
     if (From1rstController.ButtonCross || From2ndController.ButtonCross)
         ReconState.ButtonCross = PAD_BUTTON_DOWN;
+#endif
     if (From1rstController.ButtonCircle || From2ndController.ButtonCircle)
         ReconState.ButtonCircle = PAD_BUTTON_DOWN;
     if (From1rstController.ShockButtonL || From2ndController.ShockButtonL)
@@ -1353,6 +1371,8 @@ Int16 CPad::GetDisplayVitalStats(CPed *pPed)
 #ifdef __SWITCH__
         if (CMenuSystem::NumMenusInUse() > 0)
             return 0;
+        if (CarlNXGetSwitchControlLayout() == 1 && LeftShoulder1Down())
+            return NewState.LeftShoulder1;
         return NewState.DPadDown;
 #else
         return LeftShoulder1Down();
@@ -1364,6 +1384,24 @@ Int16 CPad::GetDisplayVitalStats(CPed *pPed)
 
 bool CPad::GetAnaloguePadUp()
 {
+#ifdef __SWITCH__
+    static bool s_latchedUp = false;
+    Int16 sx = GetPad(0)->NewState.LeftStickX;
+    Int16 sy = GetPad(0)->NewState.LeftStickY;
+    if (!s_latchedUp)
+    {
+        if (sy < -64 && ABS(sy) >= ABS(sx))
+        {
+            s_latchedUp = true;
+            return true;
+        }
+    }
+    else if (sy >= -28)
+    {
+        s_latchedUp = false;
+    }
+    return false;
+#else
     static Int16 oldfStickY = 0;
 
     Int16 Stick = GetPad(0)->NewState.LeftStickY;
@@ -1374,10 +1412,29 @@ bool CPad::GetAnaloguePadUp()
     }
     oldfStickY = Stick;
     return false;
+#endif
 }
 
 bool CPad::GetAnaloguePadDown()
 {
+#ifdef __SWITCH__
+    static bool s_latchedDown = false;
+    Int16 sx = GetPad(0)->NewState.LeftStickX;
+    Int16 sy = GetPad(0)->NewState.LeftStickY;
+    if (!s_latchedDown)
+    {
+        if (sy > 64 && ABS(sy) >= ABS(sx))
+        {
+            s_latchedDown = true;
+            return true;
+        }
+    }
+    else if (sy <= 28)
+    {
+        s_latchedDown = false;
+    }
+    return false;
+#else
     static Int16 oldfStickY = 0;
 
     Int16 Stick = GetPad(0)->NewState.LeftStickY;
@@ -1388,10 +1445,29 @@ bool CPad::GetAnaloguePadDown()
     }
     oldfStickY = Stick;
     return false;
+#endif
 }
 
 bool CPad::GetAnaloguePadLeft()
 {
+#ifdef __SWITCH__
+    static bool s_latchedLeft = false;
+    Int16 sx = GetPad(0)->NewState.LeftStickX;
+    Int16 sy = GetPad(0)->NewState.LeftStickY;
+    if (!s_latchedLeft)
+    {
+        if (sx < -64 && ABS(sx) > ABS(sy))
+        {
+            s_latchedLeft = true;
+            return true;
+        }
+    }
+    else if (sx >= -28)
+    {
+        s_latchedLeft = false;
+    }
+    return false;
+#else
     static Int16 oldfStickX = 0;
 
     Int16 Stick = GetPad(0)->NewState.LeftStickX;
@@ -1402,10 +1478,29 @@ bool CPad::GetAnaloguePadLeft()
     }
     oldfStickX = Stick;
     return false;
+#endif
 }
 
 bool CPad::GetAnaloguePadRight()
 {
+#ifdef __SWITCH__
+    static bool s_latchedRight = false;
+    Int16 sx = GetPad(0)->NewState.LeftStickX;
+    Int16 sy = GetPad(0)->NewState.LeftStickY;
+    if (!s_latchedRight)
+    {
+        if (sx > 64 && ABS(sx) > ABS(sy))
+        {
+            s_latchedRight = true;
+            return true;
+        }
+    }
+    else if (sx <= 28)
+    {
+        s_latchedRight = false;
+    }
+    return false;
+#else
     static Int16 oldfStickX = 0;
 
     Int16 Stick = GetPad(0)->NewState.LeftStickX;
@@ -1416,10 +1511,27 @@ bool CPad::GetAnaloguePadRight()
     }
     oldfStickX = Stick;
     return false;
+#endif
 }
 
 bool CPad::GetAnaloguePadLeftJustUp()
 {
+#ifdef __SWITCH__
+    static bool s_wasActiveLeft = false;
+    Int16 sx = GetPad(0)->NewState.LeftStickX;
+    Int16 sy = GetPad(0)->NewState.LeftStickY;
+    if (sx < -64 && ABS(sx) > ABS(sy))
+    {
+        s_wasActiveLeft = true;
+        return false;
+    }
+    if (s_wasActiveLeft && sx >= -28)
+    {
+        s_wasActiveLeft = false;
+        return true;
+    }
+    return false;
+#else
     static Int16 oldfStickX = 0;
 
     Int16 Stick = GetPad(0)->NewState.LeftStickX;
@@ -1430,10 +1542,27 @@ bool CPad::GetAnaloguePadLeftJustUp()
     }
     oldfStickX = Stick;
     return false;
+#endif
 }
 
 bool CPad::GetAnaloguePadRightJustUp()
 {
+#ifdef __SWITCH__
+    static bool s_wasActiveRight = false;
+    Int16 sx = GetPad(0)->NewState.LeftStickX;
+    Int16 sy = GetPad(0)->NewState.LeftStickY;
+    if (sx > 64 && ABS(sx) > ABS(sy))
+    {
+        s_wasActiveRight = true;
+        return false;
+    }
+    if (s_wasActiveRight && sx <= 28)
+    {
+        s_wasActiveRight = false;
+        return true;
+    }
+    return false;
+#else
     static Int16 oldfStickX = 0;
 
     Int16 Stick = GetPad(0)->NewState.LeftStickX;
@@ -1444,6 +1573,7 @@ bool CPad::GetAnaloguePadRightJustUp()
     }
     oldfStickX = Stick;
     return false;
+#endif
 }
 
 bool CPad::CollectPickupJustDown()
@@ -1551,11 +1681,16 @@ Int16 CPad::SniperModeLookLeftRight(CPed *pPed)
         }
     }
 
+#ifdef __SWITCH__
+    // CapturePad already applied 2D radial deadzone & curve; skip stacked 27% per-axis sniper cross deadzone
+    return Stick;
+#else
     float fStick = Stick;
     return CMaths::Abs(fStick) > PAD_SNIPER_DEAD_ZONE
                ? (fStick > 0.0f ? (Int32)((fStick - PAD_SNIPER_DEAD_ZONE) * PAD_SNIPER_STICK_SCALE)
                                 : (Int32)((fStick + PAD_SNIPER_DEAD_ZONE) * PAD_SNIPER_STICK_SCALE))
                : 0;
+#endif
 }
 
 Int16 CPad::SniperModeLookUpDown(CPed *pPed)
@@ -1595,11 +1730,15 @@ Int16 CPad::SniperModeLookUpDown(CPed *pPed)
     if (bInvertLook4Pad)
         Stick = -Stick;
 
+#ifdef __SWITCH__
+    return Stick;
+#else
     float fStick = Stick;
     return CMaths::Abs(fStick) > PAD_SNIPER_DEAD_ZONE
                ? (fStick > 0.0f ? (Int32)((fStick - PAD_SNIPER_DEAD_ZONE) * PAD_SNIPER_STICK_SCALE)
                                 : (Int32)((fStick + PAD_SNIPER_DEAD_ZONE) * PAD_SNIPER_STICK_SCALE))
                : 0;
+#endif
 }
 
 // not in Android's source: from this binary. The stick the ped walks with while aiming in first person, the one
@@ -1641,6 +1780,19 @@ Int16 CPad::SniperModeMoveUpDown(CPed *pPed)
 
 Int16 CPad::LookAroundLeftRight()
 {
+#ifdef __SWITCH__
+    if (GetLookBehindForPed())
+        return 0;
+    Int16 swStickX = Pads[0].GetRightStickX();
+    if (swStickX == 0)
+        return 0;
+    // Map radially-deadzoned [-128..128] -> [-78..78] (matches vanilla peak 128 - 50 = 78 without the 100/128 dead wall)
+    float scaled = (float)swStickX * (78.0f / 128.0f);
+    Int16 out = (Int16)(scaled >= 0.0f ? (scaled + 0.5f) : (scaled - 0.5f));
+    if (out == 0)
+        out = swStickX > 0 ? 1 : -1;
+    return out;
+#else
     float StickX = Pads[0].GetRightStickX();
 
     if (ABS(StickX) > 100.0f && !GetLookBehindForPed())
@@ -1658,10 +1810,25 @@ Int16 CPad::LookAroundLeftRight()
     }
 
     return 0;
+#endif
 }
 
 Int16 CPad::LookAroundUpDown()
 {
+#ifdef __SWITCH__
+    if (GetLookBehindForPed())
+        return 0;
+    Int16 swStickY = Pads[0].GetRightStickY();
+    if (bInvertLook4Pad)
+        swStickY = -swStickY;
+    if (swStickY == 0)
+        return 0;
+    float scaled = (float)swStickY * (78.0f / 128.0f);
+    Int16 out = (Int16)(scaled >= 0.0f ? (scaled + 0.5f) : (scaled - 0.5f));
+    if (out == 0)
+        out = swStickY > 0 ? 1 : -1;
+    return out;
+#else
     Int16 StickY = Pads[0].GetRightStickY();
 
     if (bInvertLook4Pad)
@@ -1682,6 +1849,7 @@ Int16 CPad::LookAroundUpDown()
     }
 
     return 0;
+#endif
 }
 
 Int16 CPad::AimWeaponLeftRight(CPed *pPed)
@@ -2421,6 +2589,7 @@ void CPad::UpdatePads()
     ControlsManager.AffectPadFromMouse();
 
 #ifdef __SWITCH__
+    CarlNXTickSwitchMenuTransitionLatch();
     PollCarlNXDebugMenuPad();
     CarlNXRefreshHelpMessageForMenuState(CMenuSystem::NumMenusInUse() > 0 ? 1 : 0);
 #endif

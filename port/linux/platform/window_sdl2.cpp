@@ -376,6 +376,10 @@ struct Pad
     SDL_Joystick *joystick;
     SDL_GameController *controller;  // or NULL: a joystick SDL has no mapping for
     SDL_JoystickID id;
+#ifdef __SWITCH__
+    bool trigLeftDown;
+    bool trigRightDown;
+#endif
 };
 
 std::vector<Pad> pads;
@@ -406,6 +410,22 @@ const int NUM_CONTROLLER_BUTTONS = sizeof(controllerButtons) / sizeof(controller
 
 // the triggers are buttons 5 and 6 (L2, R2) past CapturePad's 0.3 of their travel
 const int TRIGGER_PRESSED = 32767 * 3 / 10;
+#ifdef __SWITCH__
+const int TRIGGER_RELEASED = 32767 * 2 / 10;
+
+bool UpdateSwitchDigitalTrigger(SDL_GameController *c, SDL_GameControllerAxis axis, bool &downState)
+{
+    int raw = SDL_GameControllerGetAxis(c, axis);
+    if (downState) {
+        if (raw < TRIGGER_RELEASED)
+            downState = false;
+    } else {
+        if (raw > TRIGGER_PRESSED)
+            downState = true;
+    }
+    return downState;
+}
+#endif
 
 // Whether SDL's joystick at a device index is one DirectInput's DI8DEVCLASS_GAMECTRL would give (#4644): a game
 // controller SDL has a mapping for, or a joystick of a game device's type (a gamepad, wheel, flight or arcade stick,
@@ -1201,6 +1221,10 @@ int PortPadEnumerate()
             continue;
         }
         pad.id = SDL_JoystickInstanceID(pad.joystick);
+#ifdef __SWITCH__
+        pad.trigLeftDown = false;
+        pad.trigRightDown = false;
+#endif
         pads.push_back(pad);
         fprintf(stderr, "SDL2: pad %d: %s (%04x:%04x, type %s), %s\n", (int)pads.size() - 1,
                 SDL_JoystickName(pad.joystick), SDL_JoystickGetVendor(pad.joystick),
@@ -1244,6 +1268,47 @@ bool PortPadGetState(int index, PortPadState *state)
     state->pov = 0xffffffffu;
     if (index < 0 || index >= (int)pads.size() || !SDL_JoystickGetAttached(pads[index].joystick))
         return false;
+#ifdef __SWITCH__
+    if (index == 0) {
+        bool anyController = false;
+        long long bestLeftMagSq = -1;
+        long long bestRightMagSq = -1;
+        for (size_t p = 0; p < pads.size(); p++) {
+            Pad &swPad = pads[p];
+            if (!swPad.controller || !SDL_JoystickGetAttached(swPad.joystick))
+                continue;
+            anyController = true;
+            SDL_GameController *c = swPad.controller;
+            int lx = SDL_GameControllerGetAxis(c, SDL_CONTROLLER_AXIS_LEFTX);
+            int ly = SDL_GameControllerGetAxis(c, SDL_CONTROLLER_AXIS_LEFTY);
+            long long leftMagSq = (long long)lx * lx + (long long)ly * ly;
+            if (leftMagSq > bestLeftMagSq) {
+                bestLeftMagSq = leftMagSq;
+                state->axes[PORT_PAD_AXIS_X] = lx;
+                state->axes[PORT_PAD_AXIS_Y] = ly;
+            }
+            int rx = SDL_GameControllerGetAxis(c, SDL_CONTROLLER_AXIS_RIGHTX);
+            int ry = SDL_GameControllerGetAxis(c, SDL_CONTROLLER_AXIS_RIGHTY);
+            long long rightMagSq = (long long)rx * rx + (long long)ry * ry;
+            if (rightMagSq > bestRightMagSq) {
+                bestRightMagSq = rightMagSq;
+                state->axes[PORT_PAD_AXIS_Z] = rx;
+                state->axes[PORT_PAD_AXIS_RZ] = ry;
+            }
+            for (int i = 0; i < NUM_CONTROLLER_BUTTONS; i++) {
+                if (controllerButtons[i] != SDL_CONTROLLER_BUTTON_INVALID &&
+                    SDL_GameControllerGetButton(c, controllerButtons[i]))
+                    state->buttons[i] = 0x80;
+            }
+            if (UpdateSwitchDigitalTrigger(c, SDL_CONTROLLER_AXIS_TRIGGERLEFT, swPad.trigLeftDown))
+                state->buttons[4] = 0x80;
+            if (UpdateSwitchDigitalTrigger(c, SDL_CONTROLLER_AXIS_TRIGGERRIGHT, swPad.trigRightDown))
+                state->buttons[5] = 0x80;
+        }
+        if (anyController)
+            return true;
+    }
+#endif
     const Pad &pad = pads[index];
     if (pad.controller) {
         SDL_GameController *c = pad.controller;
@@ -1255,10 +1320,17 @@ bool PortPadGetState(int index, PortPadState *state)
             if (controllerButtons[i] != SDL_CONTROLLER_BUTTON_INVALID &&
                 SDL_GameControllerGetButton(c, controllerButtons[i]))
                 state->buttons[i] = 0x80;
+#ifdef __SWITCH__
+        if (UpdateSwitchDigitalTrigger(c, SDL_CONTROLLER_AXIS_TRIGGERLEFT, pads[index].trigLeftDown))
+            state->buttons[4] = 0x80;
+        if (UpdateSwitchDigitalTrigger(c, SDL_CONTROLLER_AXIS_TRIGGERRIGHT, pads[index].trigRightDown))
+            state->buttons[5] = 0x80;
+#else
         if (SDL_GameControllerGetAxis(c, SDL_CONTROLLER_AXIS_TRIGGERLEFT) > TRIGGER_PRESSED)
             state->buttons[4] = 0x80;
         if (SDL_GameControllerGetAxis(c, SDL_CONTROLLER_AXIS_TRIGGERRIGHT) > TRIGGER_PRESSED)
             state->buttons[5] = 0x80;
+#endif
         return true;
     }
     SDL_Joystick *j = pad.joystick;
@@ -1287,16 +1359,38 @@ extern "C" void PortSwitchGetAnalogTriggers(int index, int *outZL, int *outZR)
     *outZR = 0;
     if (index < 0 || index >= (int)pads.size() || !SDL_JoystickGetAttached(pads[index].joystick))
         return;
-    const Pad &pad = pads[index];
-    if (!pad.controller)
+
+    int rawL = 0;
+    int rawR = 0;
+    bool found = false;
+    if (index == 0) {
+        for (size_t p = 0; p < pads.size(); p++) {
+            if (!pads[p].controller || !SDL_JoystickGetAttached(pads[p].joystick))
+                continue;
+            found = true;
+            int curL = SDL_GameControllerGetAxis(pads[p].controller, SDL_CONTROLLER_AXIS_TRIGGERLEFT);
+            int curR = SDL_GameControllerGetAxis(pads[p].controller, SDL_CONTROLLER_AXIS_TRIGGERRIGHT);
+            if (curL > rawL)
+                rawL = curL;
+            if (curR > rawR)
+                rawR = curR;
+        }
+    } else if (pads[index].controller) {
+        found = true;
+        rawL = SDL_GameControllerGetAxis(pads[index].controller, SDL_CONTROLLER_AXIS_TRIGGERLEFT);
+        rawR = SDL_GameControllerGetAxis(pads[index].controller, SDL_CONTROLLER_AXIS_TRIGGERRIGHT);
+    }
+    if (!found)
         return;
-    const int kDeadzone = 1024;
-    int rawL = SDL_GameControllerGetAxis(pad.controller, SDL_CONTROLLER_AXIS_TRIGGERLEFT);
-    int rawR = SDL_GameControllerGetAxis(pad.controller, SDL_CONTROLLER_AXIS_TRIGGERRIGHT);
-    if (rawL > kDeadzone)
-        *outZL = ((rawL - kDeadzone) * 255) / (32767 - kDeadzone);
-    if (rawR > kDeadzone)
-        *outZR = ((rawR - kDeadzone) * 255) / (32767 - kDeadzone);
+
+    // 10% inner deadzone (3277) to reject analog trigger resting noise; 96% outer saturation (31457) for full 255
+    const int kInnerDeadzone = 3277;
+    const int kOuterMax = 31457;
+    const int kSpan = kOuterMax - kInnerDeadzone;
+    if (rawL > kInnerDeadzone)
+        *outZL = ((rawL - kInnerDeadzone) * 255) / kSpan;
+    if (rawR > kInnerDeadzone)
+        *outZR = ((rawR - kInnerDeadzone) * 255) / kSpan;
     if (*outZL > 255)
         *outZL = 255;
     if (*outZR > 255)

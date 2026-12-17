@@ -1179,17 +1179,67 @@ long DInput_InitMouseDevice(bool exclusive)
 #ifdef __SWITCH__
 extern "C" void PortSwitchGetAnalogTriggers(int index, int *outZL, int *outZR);
 extern "C" int CarlNXShouldApplySwitchVehicleTriggers(int padID);
+extern "C" int CarlNXGetSwitchControlLayout(void);
+extern "C" void CarlNXSetSwitchControlLayout(int layout);
 
-static float RescaleSwitchStick(float v)
+static int s_switchStickDeadzonePct = 14;
+
+extern "C" int CarlNXGetSwitchStickDeadzonePercent(void)
 {
-    const float dz = 0.15f;
-    float a = fabsf(v);
-    if (a <= dz)
-        return 0.0f;
-    float scaled = (a - dz) / (1.0f - dz);
-    if (scaled > 1.0f)
-        scaled = 1.0f;
-    return v < 0.0f ? -scaled : scaled;
+    return s_switchStickDeadzonePct;
+}
+
+extern "C" void CarlNXSetSwitchStickDeadzonePercent(int pct)
+{
+    if (pct < 6)
+        pct = 6;
+    if (pct > 30)
+        pct = 30;
+    s_switchStickDeadzonePct = pct;
+}
+
+static void RescaleSwitchStickRadial2D(float rawX, float rawY, float dzInner, float dzOuter,
+                                       float curveWeight, float *outX, float *outY)
+{
+    *outX = 0.0f;
+    *outY = 0.0f;
+    float r = sqrtf(rawX * rawX + rawY * rawY);
+    if (r <= dzInner || r < 0.0001f)
+        return;
+    float span = dzOuter - dzInner;
+    if (span < 0.05f)
+        span = 0.05f;
+    float t = (r - dzInner) / span;
+    if (t > 1.0f)
+        t = 1.0f;
+    // Blended linear-quadratic response: smooth precision near center without deadzone jump
+    float mag = (1.0f - curveWeight) * t + curveWeight * (t * t);
+    float scale = mag / r;
+    *outX = rawX * scale;
+    *outY = rawY * scale;
+    if (*outX > 1.0f)
+        *outX = 1.0f;
+    else if (*outX < -1.0f)
+        *outX = -1.0f;
+    if (*outY > 1.0f)
+        *outY = 1.0f;
+    else if (*outY < -1.0f)
+        *outY = -1.0f;
+}
+
+static Int16 FloatToSwitchStickAxis(float v)
+{
+    if (v == 0.0f)
+        return 0;
+    float scaled = v * PAD_STICK_RANGE;
+    int rounded = (int)(scaled >= 0.0f ? (scaled + 0.5f) : (scaled - 0.5f));
+    if (rounded > PAD_STICK_MAX)
+        rounded = PAD_STICK_MAX;
+    else if (rounded < -PAD_STICK_MAX)
+        rounded = -PAD_STICK_MAX;
+    if (rounded == 0)
+        rounded = v > 0.0f ? 1 : -1;
+    return (Int16)rounded;
 }
 #endif
 
@@ -1292,42 +1342,46 @@ int CapturePad(unsigned int padID)
 
 #ifdef __SWITCH__
     {
-        float lx = RescaleSwitchStick(padX1);
-        float ly = RescaleSwitchStick(padY1);
-        float rx = RescaleSwitchStick(padX2);
-        float ry = RescaleSwitchStick(padY2);
+        const float dzInner = (float)s_switchStickDeadzonePct * 0.01f;
+        const float dzOuter = 0.96f;
+        float lx = 0.0f, ly = 0.0f;
+        float rx = 0.0f, ry = 0.0f;
+        // Left stick: 0.25 quadratic blend widens short-throw Joy-Con slow-walk & fine steering range.
+        // Right stick: 0.15 light blend avoids compounding Camera.cpp's internal |s|*s aiming curve.
+        RescaleSwitchStickRadial2D(padX1, padY1, dzInner, dzOuter, 0.25f, &lx, &ly);
+        RescaleSwitchStickRadial2D(padX2, padY2, dzInner, dzOuter, 0.15f, &rx, &ry);
 
         if (lx != 0.0f) {
             if (FrontEndMenuManager.m_PrefsJoyLeftXInvert)
                 lx = -lx;
             if (!FrontEndMenuManager.m_PrefsJoyLeftAxisInvert)
-                pPad->PCTempJoyState.LeftStickX = (Int16)(lx * PAD_STICK_RANGE);
+                pPad->PCTempJoyState.LeftStickX = FloatToSwitchStickAxis(lx);
             else
-                pPad->PCTempJoyState.LeftStickY = (Int16)(lx * PAD_STICK_RANGE);
+                pPad->PCTempJoyState.LeftStickY = FloatToSwitchStickAxis(lx);
         }
         if (ly != 0.0f) {
             if (FrontEndMenuManager.m_PrefsJoyLeftYInvert)
                 ly = -ly;
             if (!FrontEndMenuManager.m_PrefsJoyLeftAxisInvert)
-                pPad->PCTempJoyState.LeftStickY = (Int16)(ly * PAD_STICK_RANGE);
+                pPad->PCTempJoyState.LeftStickY = FloatToSwitchStickAxis(ly);
             else
-                pPad->PCTempJoyState.LeftStickX = (Int16)(ly * PAD_STICK_RANGE);
+                pPad->PCTempJoyState.LeftStickX = FloatToSwitchStickAxis(ly);
         }
         if (rx != 0.0f) {
             if (FrontEndMenuManager.m_PrefsJoyRightXInvert)
                 rx = -rx;
             if (!FrontEndMenuManager.m_PrefsJoyRightAxisInvert)
-                pPad->PCTempJoyState.RightStickX = (Int16)(rx * PAD_STICK_RANGE);
+                pPad->PCTempJoyState.RightStickX = FloatToSwitchStickAxis(rx);
             else
-                pPad->PCTempJoyState.RightStickY = (Int16)(rx * PAD_STICK_RANGE);
+                pPad->PCTempJoyState.RightStickY = FloatToSwitchStickAxis(rx);
         }
         if (ry != 0.0f) {
             if (FrontEndMenuManager.m_PrefsJoyRightYInvert)
                 ry = -ry;
             if (!FrontEndMenuManager.m_PrefsJoyRightAxisInvert)
-                pPad->PCTempJoyState.RightStickY = (Int16)(ry * PAD_STICK_RANGE);
+                pPad->PCTempJoyState.RightStickY = FloatToSwitchStickAxis(ry);
             else
-                pPad->PCTempJoyState.RightStickX = (Int16)(ry * PAD_STICK_RANGE);
+                pPad->PCTempJoyState.RightStickX = FloatToSwitchStickAxis(ry);
         }
 
         // Smooth 0..255 analog trigger gas/brake for vehicles when bound to ZL (JOYBUTTON_FIVE) / ZR (JOYBUTTON_SIX)
@@ -2008,6 +2062,17 @@ int main(int argc, char **argv)
     // the window class's WM_SETCURSOR: no system cursor over the window (the menus draw their own)
     PortWindowShowCursor(false);
 
+#ifdef __SWITCH__
+    {
+        int savedLayout = 0;
+        if (PortSettingsGetInt(SETTINGS_SECTION, "ControllerLayout", &savedLayout))
+            CarlNXSetSwitchControlLayout(savedLayout != 0 ? 1 : 0);
+        int savedDeadzone = 14;
+        if (PortSettingsGetInt(SETTINGS_SECTION, "StickDeadzone", &savedDeadzone))
+            CarlNXSetSwitchStickDeadzonePercent(savedDeadzone);
+    }
+#endif
+
     ControlsManager.MakeControllerActionsBlank();
     ControlsManager.InitDefaultControlConfiguration();
     if (SUCCEEDED(unused_DiCreate8())) {
@@ -2047,12 +2112,25 @@ int main(int argc, char **argv)
     FrontEndMenuManager.m_ControlMethod = CONTROL_METHOD_JOYPAD;
     CCamera::m_bUseMouse3rdPerson = false;
     {
+        const int desiredLayout = CarlNXGetSwitchControlLayout();
         int migrated = 0;
+        int appliedLayout = 0;
+        const bool hasApplied = PortSettingsGetInt(SETTINGS_SECTION, "SwitchAppliedLayout", &appliedLayout);
         if (!PortSettingsGetInt(SETTINGS_SECTION, "SwitchControlsV1", &migrated) || migrated != 1) {
             ControlsManager.InitDefaultControlConfigJoyPad(16);
             PortSettingsSetInt(SETTINGS_SECTION, "SwitchControlsV1", 1);
+            PortSettingsSetInt(SETTINGS_SECTION, "SwitchAppliedLayout", desiredLayout);
             dialogModeToSave = true;
+        } else if ((hasApplied && appliedLayout != desiredLayout) || (!hasApplied && desiredLayout != 0)) {
+            ControlsManager.InitDefaultControlConfigJoyPad(16);
+            PortSettingsSetInt(SETTINGS_SECTION, "SwitchAppliedLayout", desiredLayout);
+            dialogModeToSave = true;
+        } else if (!hasApplied) {
+            PortSettingsSetInt(SETTINGS_SECTION, "SwitchAppliedLayout", 0);
         }
+        PortSwitchLogInfo("[Controls] layout=%s stick_deadzone=%d%%",
+                          desiredLayout == 1 ? "PS2_Classic" : "Modern",
+                          CarlNXGetSwitchStickDeadzonePercent());
     }
 #endif
     // the selection window's resolution, now that the controls in memory are the file's (see dialogModeToSave)
