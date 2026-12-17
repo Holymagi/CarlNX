@@ -5,6 +5,10 @@
 <h1>CarlNX (Project Ganton)</h1>
 
 <p>
+  <b>🇬🇧 English</b> • <a href="README_ID.md">🇮🇩 Bahasa Indonesia</a>
+</p>
+
+<p>
   <b>Unofficial Native Nintendo Switch (HorizonOS / ARM64) Port of Grand Theft Auto: San Andreas (PC v1.0)</b><br>
   Built with C++, <code>libnx</code>, <code>OpenGL ES 3.2 (Mesa)</code>, and <code>OpenAL Soft</code> — based on the <a href="https://github.com/Almamu/sa_modern">Almamu/sa_modern</a> matching decompilation.
 </p>
@@ -132,7 +136,7 @@ sdmc:/switch/CarlNX/
 ## 🛡️ Antivirus Notice & SHA-256 Checksums
 
 > [!NOTE]
-> **`CarlNX_Installer_v0.4.1.exe` False-Positive Info:** The Windows installer is packaged with **PyInstaller (`--onefile --noupx`)** without a paid code-signing certificate. UPX compression has been disabled in `v0.4.1` to minimize heuristic false positives *(VirusTotal result: `2/69` (`SecureAge` & `SentinelOne Static ML` heuristic/AI) — update after scan)*.
+> **`CarlNX_Installer_v0.4.1.exe` False-Positive Info:** The Windows installer is packaged with **PyInstaller (`--onefile --noupx`)** without a paid code-signing certificate. UPX compression has been disabled in `v0.4.1` to minimize heuristic false positives *(VirusTotal result: `2/69` (`SecureAge` & `SentinelOne Static ML` heuristic/AI))*.
 > You can always inspect or run the open-source script directly via Python: [`tools/installer/carlnx_installer.py`](tools/installer/carlnx_installer.py) (and [`tools/installer/carlnx_txd_patcher.py`](tools/installer/carlnx_txd_patcher.py)). Further packaging improvements (`--onedir` / Nuitka) are planned for `v0.5.0`.
 
 | File (`v0.4.1 BETA`) | SHA-256 |
