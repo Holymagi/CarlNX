@@ -132,13 +132,13 @@ sdmc:/switch/CarlNX/
 ## 🛡️ Antivirus Notice & SHA-256 Checksums
 
 > [!NOTE]
-> **`CarlNX_Installer_v0.4.1.exe` False-Positive Info:** The Windows installer is packaged with **PyInstaller (`--onefile --noupx`)** without a paid code-signing certificate. UPX compression has been disabled in `v0.4.1` to minimize heuristic false positives *(VirusTotal result: `<X/XX>` — update after scan)*.
+> **`CarlNX_Installer_v0.4.1.exe` False-Positive Info:** The Windows installer is packaged with **PyInstaller (`--onefile --noupx`)** without a paid code-signing certificate. UPX compression has been disabled in `v0.4.1` to minimize heuristic false positives *(VirusTotal result: `2/69` (`SecureAge` & `SentinelOne Static ML` heuristic/AI) — update after scan)*.
 > You can always inspect or run the open-source script directly via Python: [`tools/installer/carlnx_installer.py`](tools/installer/carlnx_installer.py) (and [`tools/installer/carlnx_txd_patcher.py`](tools/installer/carlnx_txd_patcher.py)). Further packaging improvements (`--onedir` / Nuitka) are planned for `v0.5.0`.
 
 | File (`v0.4.1 BETA`) | SHA-256 |
 | :--- | :--- |
-| `CarlNX_Installer_v0.4.1.exe` | `<PENDING_SHA256_INSTALLER>` |
-| `switch/CarlNX/gta_sa.nro` | `<PENDING_SHA256_NRO>` |
+| `CarlNX_Installer_v0.4.1.exe` | `da14bcdf4168b74a47b4a858b6f1bd61a8d8a5e613b92a91ea6ab9ffd6654529` |
+| `switch/CarlNX/gta_sa.nro` | `3a2816806ec931ca1228423dbbed9cc6d49d621e5eeec21a2b98ca1bea167de5` |
 
 ---
 
