@@ -1844,6 +1844,110 @@ static void TraceLongFrame(bool afterAway)
     cdBytes = portRateCdBytes;
 }
 
+#ifdef __SWITCH__
+// ---- CarlNX v0.5.0: the Switch long-frame tracer (the ~2.8 s interior stall) ----
+// A frame in play of SWITCH_LONG_FRAME_NS or longer is written to carlnx.log with where its time went: the turn of
+// the message loop before it, the frame limiter, Idle's CGame::Process (and the CD stream's waits inside it),
+// AudioEngine.Service, the rest of Idle (render, with the render queue's waits), the time the main thread spent inside
+// OpenAL calls (dsound_openal.cpp, whose SendVoiceChanges spins on the mixer without yielding) and the CD reader's
+// longest pread slice. Written only while ShowFPS or the Debug Menu is on (CarlNXTelemetryEnabled, hud.cpp)
+#include <pthread.h>
+
+#define SWITCH_LONG_FRAME_NS 250000000ull
+
+extern "C" int CarlNXTelemetryEnabled();
+
+static pthread_t switchMainThread;
+static bool switchMainThreadKnown;
+static unsigned long long switchIdleMarks[2];  // after CGame::Process, after AudioEngine.Service (Main.cpp's Idle)
+static unsigned long long switchAlMainNs, switchAlMaxNs;
+static unsigned switchAlMainCalls;
+static const char *switchAlMaxWhat;
+static unsigned long long switchPreadMaxNs;
+static bool switchSkipNextFrame = true;
+// $GTASA_PORT_RATE's own rate trace: keeps portRateTrace on whatever the telemetry is
+static bool switchEnvRateTrace;
+
+extern "C" void PortSwitchFrameMark(int phase)
+{
+    if (phase >= 0 && phase < 2)
+        switchIdleMarks[phase] = PortNanoseconds();
+}
+
+// an OpenAL call of `ns` on any thread: the main thread's are summed, every thread's longest is kept
+extern "C" void PortSwitchNoteAlCall(const char *what, unsigned long long ns)
+{
+    if (switchMainThreadKnown && pthread_equal(pthread_self(), switchMainThread)) {
+        switchAlMainNs += ns;
+        switchAlMainCalls++;
+    }
+    // a racy max across threads: a diagnostic, and a torn name costs nothing worse than the wrong label
+    if (ns > __atomic_load_n(&switchAlMaxNs, __ATOMIC_RELAXED)) {
+        __atomic_store_n(&switchAlMaxNs, ns, __ATOMIC_RELAXED);
+        switchAlMaxWhat = what;
+    }
+}
+
+// the CD reader's longest pread slice (cdstream_linux.cpp's, lock wait included)
+extern "C" void PortSwitchNotePread(unsigned long long ns)
+{
+    if (ns > __atomic_load_n(&switchPreadMaxNs, __ATOMIC_RELAXED))
+        __atomic_store_n(&switchPreadMaxNs, ns, __ATOMIC_RELAXED);
+}
+
+static void SwitchTraceFrame(unsigned long long loopStart, unsigned long long limitStart,
+                             unsigned long long idleStart)
+{
+    static unsigned long long lastEnd, queueWait, cdWait;
+    static unsigned cdReads;
+    unsigned long long now = PortNanoseconds();
+    bool telemetry = CarlNXTelemetryEnabled() != 0;
+    bool skip = switchSkipNextFrame || !lastEnd || FrontEndMenuManager.m_field5c || CTimer::m_UserPause;
+    switchSkipNextFrame = false;
+
+    if (!skip && now - loopStart >= SWITCH_LONG_FRAME_NS && telemetry) {
+        unsigned long long process = switchIdleMarks[0] >= idleStart ? switchIdleMarks[0] - idleStart : 0;
+        unsigned long long audio =
+            switchIdleMarks[1] >= switchIdleMarks[0] && switchIdleMarks[0] >= idleStart
+                ? switchIdleMarks[1] - switchIdleMarks[0]
+                : 0;
+        unsigned long long render = switchIdleMarks[1] >= idleStart ? now - switchIdleMarks[1] : now - idleStart;
+        // under 1 ms no call is named: the longest of a few microseconds' calls says nothing about the frame
+        unsigned long long alMax = __atomic_load_n(&switchAlMaxNs, __ATOMIC_RELAXED);
+        const char *what = switchAlMaxWhat;
+        char alMaxText[96];
+        if (alMax < 1000000ull)
+            snprintf(alMaxText, sizeof(alMaxText), "<1 ms");
+        else
+            snprintf(alMaxText, sizeof(alMaxText), "%llu ms %s", alMax / 1000000ull, what ? what : "-");
+        PortSwitchLogWarn("[LongFrame] %llu ms (area=%d): loop=%llu limit=%llu process=%llu (cd_wait=%llu, %u reads) "
+                          "audio=%llu render=%llu (rq_wait=%llu) | openal main=%llu ms/%u calls, max=%s | "
+                          "pread_max=%llu ms",
+                          (now - loopStart) / 1000000ull, (int)CGame::currArea, (limitStart - loopStart) / 1000000ull,
+                          (idleStart - limitStart) / 1000000ull, process / 1000000ull,
+                          (portRateCdWait - cdWait) / 1000000ull, portRateCdReads - cdReads, audio / 1000000ull,
+                          render / 1000000ull, (portRateQueueWait - queueWait) / 1000000ull,
+                          switchAlMainNs / 1000000ull, switchAlMainCalls,
+                          alMaxText,
+                          __atomic_load_n(&switchPreadMaxNs, __ATOMIC_RELAXED) / 1000000ull);
+    }
+
+    lastEnd = now;
+    queueWait = portRateQueueWait;
+    cdWait = portRateCdWait;
+    cdReads = portRateCdReads;
+    switchIdleMarks[0] = switchIdleMarks[1] = 0;
+    switchAlMainNs = 0;
+    switchAlMainCalls = 0;
+    __atomic_store_n(&switchAlMaxNs, 0ull, __ATOMIC_RELAXED);
+    switchAlMaxWhat = NULL;
+    __atomic_store_n(&switchPreadMaxNs, 0ull, __ATOMIC_RELAXED);
+    // the render queue's and the CD stream's wait timing (RenderQueue.cpp, cdstream_linux.cpp) runs only while the
+    // tracer can write: with ShowFPS and the Debug Menu off, play does no extra timing
+    portRateTrace = switchEnvRateTrace || telemetry;
+}
+#endif
+
 // the rate trace's time with the window away (unfocused): since when (0 while it's there), and how long it was away
 // in all since the last rate line
 static unsigned long long windowAwaySince, windowAway;
@@ -1959,6 +2063,12 @@ int main(int argc, char **argv)
         return 1;
 #ifdef __SWITCH__
     PortSwitchLogInit();
+    // the long-frame tracer's (SwitchTraceFrame): the main thread. portRateTrace (the render queue's and the CD
+    // stream's wait counters) is then set by SwitchTraceFrame each frame in play, on while ShowFPS or the Debug Menu
+    // is (the stderr rate trace stays on $GTASA_PORT_RATE: rateTrace)
+    switchMainThread = pthread_self();
+    switchMainThreadKnown = true;
+    switchEnvRateTrace = rateTrace;
 #endif
 
 #ifndef __SWITCH__
@@ -2069,6 +2179,9 @@ int main(int argc, char **argv)
         gamma.init();
 
         while (!RsGlobal.quit && !FrontEndMenuManager.m_WantsToRestartGame) {
+#ifdef __SWITCH__
+            unsigned long long switchLoopStart = PortNanoseconds();
+#endif
             MessageLoop();
             if (RsGlobal.quit)
                 break;
@@ -2076,6 +2189,9 @@ int main(int argc, char **argv)
                 if (rateTrace && !windowAwaySince)
                     windowAwaySince = PortNanoseconds();
                 bWindowActive = FALSE;
+#ifdef __SWITCH__
+                switchSkipNextFrame = true;  // the HOME menu's time isn't a stall
+#endif
                 Sleep(100);
                 continue;
             }
@@ -2272,8 +2388,17 @@ int main(int argc, char **argv)
                 break;
             case GS_PLAYING_GAME: {
                 if (bRWInitialised) {  // the frame limit (#4932)
+#ifdef __SWITCH__
+                    unsigned long long switchLimitStart = PortNanoseconds();
+#endif
                     WaitForFrameLimit();
+#ifdef __SWITCH__
+                    unsigned long long switchIdleStart = PortNanoseconds();
+#endif
                     RsEventHandler(rsIDLE, (void *)TRUE);
+#ifdef __SWITCH__
+                    SwitchTraceFrame(switchLoopStart, switchLimitStart, switchIdleStart);
+#endif
                 }
                 if (rateTrace)
                     TraceGameRate();

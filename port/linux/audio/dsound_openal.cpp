@@ -76,6 +76,79 @@ extern "C" void PortSwitchLog(const char *format, ...);
 #include <string.h>
 #include <time.h>
 
+#ifdef __SWITCH__
+// CarlNX v0.5.0 (the interior stall): devkitPro's OpenAL Soft 1.21.1 runs alSourcePlay, alSourcePause and alSourceStop
+// through SendVoiceChanges, which spins on the device's MixCount without yielding until the mixer (SDL2's audio
+// thread, running Buffer::Callback) is between two mixes. HorizonOS doesn't time-slice threads of one priority, so a
+// mixer held off its core can leave the caller spinning. Each such call (and the source queries next to them) is timed
+// for the long-frame tracer (osw_linux.cpp's PortSwitchNoteAlCall), and the per-frame gain and pitch calls that change
+// nothing are skipped
+extern "C" void PortSwitchNoteAlCall(const char *what, unsigned long long ns);
+// on while the tracer can write (ShowFPS / Debug Menu: osw_linux.cpp's SwitchTraceFrame), else the calls aren't timed
+extern bool portRateTrace;
+static inline unsigned long long SwitchAlNanoseconds()
+{
+    struct timespec now;
+    clock_gettime(CLOCK_MONOTONIC, &now);
+    return (unsigned long long)now.tv_sec * 1000000000ull + (unsigned long long)now.tv_nsec;
+}
+#define SWITCH_AL_TIMED(what, call)                                                                                    \
+    do {                                                                                                               \
+        if (portRateTrace) {                                                                                           \
+            unsigned long long switchAlStart_ = SwitchAlNanoseconds();                                                 \
+            call;                                                                                                      \
+            PortSwitchNoteAlCall(what, SwitchAlNanoseconds() - switchAlStart_);                                        \
+        } else {                                                                                                       \
+            call;                                                                                                      \
+        }                                                                                                              \
+    } while (0)
+
+// CarlNX v0.5.0 (48 kHz output): OpenAL Soft 1.21.1's SDL2 backend opens SDL's device in alcOpenDevice at the
+// "frequency" config option (default 44100) and keeps that rate when alcCreateContext asks for ALC_FREQUENCY 48000,
+// so every sound went 48 -> 44.1 kHz in OpenAL and back to 48 kHz in SDL. The option is read with the config, once, on
+// the first alc call, so before alcOpenDevice: <user dir>/alsoft.ini is written with frequency=48000 if it's missing
+// (one left there, edited by hand, is kept) and $ALSOFT_CONF points at it unless it's set already. PortUserDirectory
+// makes the folder if missing, so a first run's write succeeds
+const char *PortUserDirectory();
+static void SwitchPrepareAlsoftConfig()
+{
+    const char *userDir = PortUserDirectory();
+    if (!userDir || !userDir[0])
+        return;
+    char path[512];
+    size_t dirLen = strlen(userDir);
+    bool hasSlash = userDir[dirLen - 1] == '/' || userDir[dirLen - 1] == '\\';
+    if (snprintf(path, sizeof(path), "%s%salsoft.ini", userDir, hasSlash ? "" : "/") >= (int)sizeof(path))
+        return;
+    const char *state = "existing";
+    FILE *file = fopen(path, "r");
+    if (file) {
+        fclose(file);
+    } else {
+        file = fopen(path, "w");
+        if (!file) {
+            PortSwitchLog("[OpenAL] WARN: could not create %s; output stays at OpenAL Soft's default rate", path);
+            return;
+        }
+        fputs("# CarlNX: OpenAL Soft's config (made if missing; delete it to get the default back)\n"
+              "[general]\n"
+              "frequency=48000\n",
+              file);
+        fclose(file);
+        state = "created";
+    }
+    setenv("ALSOFT_CONF", path, 0);
+    const char *active = getenv("ALSOFT_CONF");
+    PortSwitchLog("[OpenAL] Config: %s (%s)%s", path, state,
+                  active && strcmp(active, path) != 0 ? " [ALSOFT_CONF was already set; not overridden]" : "");
+}
+#else
+#define SWITCH_AL_TIMED(what, call)                                                                                    \
+    do {                                                                                                               \
+        call;                                                                                                          \
+    } while (0)
+#endif
+
 #if defined(_WIN32)
 #ifndef M_PI
 #define M_PI 3.14159265358979323846
@@ -637,6 +710,13 @@ class Buffer : public IDirectSoundBuffer8
     double silentFrames;  // the part of a frame the silent clock owes it (PlaySilently)
     ALCdevice *alDevice;
     Buffer *next, *previous;  // the list of buffers (firstBuffer), under buffersLock
+#ifdef __SWITCH__
+    // the gain and pitch last given to the source, so an unchanged SetVolume / SetFrequency (the audio engine sets
+    // every channel's each frame) makes no OpenAL call; under alPropLock, held across that call so two threads (the
+    // game's, the fade thread's) can't leave the source at a value other than the one recorded
+    pthread_mutex_t alPropLock;
+    float appliedGain, appliedPitch;
+#endif
 
     void RunFX(unsigned char *samples, ALsizei bytes)
     {
@@ -732,6 +812,10 @@ public:
         position[0] = position[1] = position[2] = 0.0f;
         pthread_mutex_init(&lock, NULL);
         facet.owner = this;
+#ifdef __SWITCH__
+        pthread_mutex_init(&alPropLock, NULL);
+        appliedGain = appliedPitch = 1.0f;  // OpenAL's defaults, and Create's AL_GAIN
+#endif
     }
 
     ~Buffer()
@@ -747,7 +831,7 @@ public:
             pthread_mutex_unlock(&buffersLock);
         }
         if (source) {
-            alSourceStop(source);
+            SWITCH_AL_TIMED("alSourceStop", alSourceStop(source));
             alSourcei(source, AL_BUFFER, 0);
             alDeleteSources(1, &source);
         }
@@ -755,6 +839,9 @@ public:
             alDeleteBuffers(1, &alBuffer);
         free(data);
         pthread_mutex_destroy(&lock);
+#ifdef __SWITCH__
+        pthread_mutex_destroy(&alPropLock);
+#endif
     }
 
     HRESULT Create(LPCDSBUFFERDESC desc)
@@ -872,7 +959,7 @@ public:
         if (!source)
             return DS_OK;
         ALint state = AL_STOPPED;
-        alGetSourcei(source, AL_SOURCE_STATE, &state);
+        SWITCH_AL_TIMED("alGetSourcei(state)", alGetSourcei(source, AL_SOURCE_STATE, &state));
         // on a lost device OpenAL has stopped every source, but the buffer plays on silently (Device::Watch)
         if (state != AL_PLAYING) {
             pthread_mutex_lock(&lock);
@@ -916,7 +1003,7 @@ public:
         if (!source)
             return DSERR_INVALIDPARAM;
         ALint state = AL_STOPPED;
-        alGetSourcei(source, AL_SOURCE_STATE, &state);
+        SWITCH_AL_TIMED("alGetSourcei(state)", alGetSourcei(source, AL_SOURCE_STATE, &state));
         pthread_mutex_lock(&lock);
         looping = (flags & DSBPLAY_LOOPING) != 0;
         wantPlaying = true;
@@ -928,7 +1015,7 @@ public:
         }
         pthread_mutex_unlock(&lock);
         if (state != AL_PLAYING)
-            alSourcePlay(source);
+            SWITCH_AL_TIMED("alSourcePlay", alSourcePlay(source));
         return DS_OK;
     }
     HRESULT STDMETHODCALLTYPE SetCurrentPosition(DWORD position)
@@ -948,8 +1035,20 @@ public:
         if (value > DSBVOLUME_MAX)
             value = DSBVOLUME_MAX;
         volume = value;
+#ifdef __SWITCH__
+        if (source) {
+            float gain = GainFromVolume(value);
+            pthread_mutex_lock(&alPropLock);
+            if (gain != appliedGain) {
+                appliedGain = gain;
+                SWITCH_AL_TIMED("alSourcef(gain)", alSourcef(source, AL_GAIN, gain));
+            }
+            pthread_mutex_unlock(&alPropLock);
+        }
+#else
         if (source)
             alSourcef(source, AL_GAIN, GainFromVolume(value));
+#endif
         return DS_OK;
     }
     HRESULT STDMETHODCALLTYPE SetFrequency(DWORD frequency)
@@ -957,8 +1056,20 @@ public:
         if (source && sampleRate) {
             pthread_mutex_lock(&lock);
             pitch = frequency ? (float)frequency / (float)sampleRate : 1.0f;
+#ifdef __SWITCH__
+            float newPitch = pitch;
+#endif
             pthread_mutex_unlock(&lock);
+#ifdef __SWITCH__
+            pthread_mutex_lock(&alPropLock);
+            if (newPitch != appliedPitch) {
+                appliedPitch = newPitch;
+                SWITCH_AL_TIMED("alSourcef(pitch)", alSourcef(source, AL_PITCH, newPitch));
+            }
+            pthread_mutex_unlock(&alPropLock);
+#else
             alSourcef(source, AL_PITCH, pitch);
+#endif
         }
         return DS_OK;
     }
@@ -970,9 +1081,9 @@ public:
         pthread_mutex_unlock(&lock);
         if (source) {
             ALint state = AL_STOPPED;
-            alGetSourcei(source, AL_SOURCE_STATE, &state);
+            SWITCH_AL_TIMED("alGetSourcei(state)", alGetSourcei(source, AL_SOURCE_STATE, &state));
             if (state == AL_PLAYING)
-                alSourcePause(source);
+                SWITCH_AL_TIMED("alSourcePause", alSourcePause(source));
         }
         return DS_OK;
     }
@@ -1073,7 +1184,7 @@ public:
         silentFrames = 0.0;
         pthread_mutex_unlock(&lock);
         if (playing && source)
-            alSourcePlay(source);
+            SWITCH_AL_TIMED("alSourcePlay(again)", alSourcePlay(source));
     }
 
     void SetPosition3D(float x, float y, float z)
@@ -1359,6 +1470,9 @@ public:
     {
         traceAudio = getenv("GTASA_PORT_TRACE") != NULL;
         clock_gettime(CLOCK_MONOTONIC, &deviceOpened);
+#ifdef __SWITCH__
+        SwitchPrepareAlsoftConfig();
+#endif
         device = alcOpenDevice(NULL);
         if (!device) {
             fprintf(stderr, "gta_sa: no OpenAL device: no sound\n");

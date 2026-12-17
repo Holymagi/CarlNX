@@ -3217,6 +3217,51 @@ extern "C" void CarlNXDebugMenuTickCheats(void)
         ApplyGodModeFlags(pPed);
     }
 }
+
+// the long-frame tracer's gate (port/linux/platform/osw_linux.cpp): it writes to carlnx.log only while the telemetry
+// line does, with ShowFPS or the Debug Menu on
+extern "C" int CarlNXTelemetryEnabled()
+{
+    EnsureDebugPrefsLoaded();
+    return (g_carlNXDebugMenuOpen || s_showFps) ? 1 : 0;
+}
+
+// a GXT string (the radio station's name) as plain ASCII for carlnx.log. GetRadioStationName casts TheText.Get's
+// 8-bit string to GxtChar, which dma.h makes 16-bit: the old copy indexed it as GxtChar and kept each unit's low byte,
+// so the log had every other letter (and an odd-length name ran on past its end). Read here as the bytes it is: the
+// font's accented letters through GxtCharToAscii (to Latin-1, then '?': the log is read as UTF-8), the ~x~ format
+// tokens dropped, spaces collapsed
+static void CarlNXGxtToLogAscii(GxtChar *pGxt, char *pOut, int outSize)
+{
+    int n = 0;
+    if (pGxt && outSize > 0)
+    {
+        const unsigned char *pIn = (const unsigned char *)GxtCharToAscii((char *)pGxt, 0);
+        bool inToken = false;
+        for (; pIn && *pIn && n < outSize - 1; pIn++)
+        {
+            unsigned char c = *pIn;
+            if (c == '~')
+            {
+                inToken = !inToken;
+                continue;
+            }
+            if (inToken)
+                continue;
+            if (c < 0x20 || c == 0x7F)
+                c = ' ';
+            else if (c >= 0x80)
+                c = '?';
+            if (c == ' ' && (n == 0 || pOut[n - 1] == ' '))
+                continue;
+            pOut[n++] = (char)c;
+        }
+        while (n > 0 && pOut[n - 1] == ' ')
+            n--;
+    }
+    if (outSize > 0)
+        pOut[n] = '\0';
+}
 #endif
 
 void CHud::DrawAfterFade()
@@ -3330,16 +3375,7 @@ void CHud::DrawAfterFade()
                     Int8 stId = AudioEngine.GetCurrentRadioStationID();
                     GxtChar *gxtName = AudioEngine.GetRadioStationName(stId);
                     char stName[32];
-                    int ni = 0;
-                    if (gxtName)
-                    {
-                        while (gxtName[ni] != 0 && ni < (int)sizeof(stName) - 1)
-                        {
-                            stName[ni] = (char)(gxtName[ni] & 0x7F);
-                            ni++;
-                        }
-                    }
-                    stName[ni] = '\0';
+                    CarlNXGxtToLogAscii(gxtName, stName, (int)sizeof(stName));
                     snprintf(radioBuf, sizeof(radioBuf), "ON(id=%d,%s%s)", (int)stId,
                              stName[0] ? stName : "unknown",
                              AudioEngine.IsRadioRetuneInProgress() ? ",retuning" : "");

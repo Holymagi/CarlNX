@@ -913,6 +913,11 @@ void FrontendIdle()
     DoRWStuffEndOfFrame();
 }
 
+#ifdef __SWITCH__
+// CarlNX: the Switch long-frame tracer's phase marks (port/linux/platform/osw_linux.cpp)
+extern "C" void PortSwitchFrameMark(int phase);
+#endif
+
 void Idle(void *param)
 {
     // A fix of PC's own frame pacing (#4932, GTA_FIXES: docs/decompiling.md). GetCurrentTimeInMilleseconds is the time
@@ -931,8 +936,14 @@ void Idle(void *param)
     CPointLights::InitForFrame();
 
     CGame::Process();
+#ifdef __SWITCH__
+    PortSwitchFrameMark(0);
+#endif
 
     AudioEngine.Service();
+#ifdef __SWITCH__
+    PortSwitchFrameMark(1);
+#endif
 
     SetLightsWithTimeOfDayColour(Scene.world);
 
