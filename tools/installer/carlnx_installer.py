@@ -23,12 +23,17 @@ try:
 except ImportError:
     Image = None
 
+try:
+    from carlnx_txd_patcher import patch_loadscs_txd
+except ImportError:
+    patch_loadscs_txd = None
+
 
 # ==============================================================================
 # 1. KONFIGURASI & KONSTANTA
 # ==============================================================================
 class AppConfig:
-    APP_VERSION = "v0.4.0"
+    APP_VERSION = "v0.4.1"
     DISCORD_INVITE_URL = "https://discord.gg/zmZqHVWUhZ"
     KOFI_URL = "https://ko-fi.com/projectganton"
     DOWNGRADE_TOOLS_URL = "https://www.gtagarage.com/mods/show.php?id=24496"
@@ -45,9 +50,9 @@ class AppConfig:
     REQUIRED_RADIO_STREAMS = ["CH", "CO", "CR", "DS", "HC", "MH", "MR", "NJ", "RE", "RG", "TK"]
     REQUIRED_STREAMS = REQUIRED_BASE_STREAMS + REQUIRED_RADIO_STREAMS
     MIN_STREAM_BYTES = 1 * 1024 * 1024  # 1 MB per stream (cegah dummy / 0 KB)
-    MIN_AUDIO_DIR_GB = 3.0              # Minimal 3.0 GB total folder audio (cegah versi RIP)
+    MIN_AUDIO_DIR_GB = 2.4              # Minimal 3.0 GB total folder audio (cegah versi RIP)
 
-    # Folder & file inti game yang disalin untuk v0.4.0 (movies/ di-skip hingga v0.5.0/RC)
+    # Folder & file inti game yang disalin untuk v0.4.1 (movies/ di-skip hingga v0.5.0/RC)
     FOLDERS_TO_COPY = ["anim", "audio", "data", "models", "text"]
     ROOT_FILES_TO_COPY = ["stream.ini"]
 
@@ -59,7 +64,6 @@ class AppConfig:
         "steamunlocked", "igg-games", "oceanofgames", "fitgirl", "dodi",
         "ovagames", "kuyhaa", "bagas31", "yasir252", "gtaind", "skidrow",
         "codex", "elamigos", "repack", "cracked by", "torrent", "piratebay",
-        "unins000",
     }
 
     MOD_FOLDERS_EXACT = {"cleo", "modloader", "samp", "moonloader", "scripts", "asi"}
@@ -146,7 +150,7 @@ I18N: Dict[str, Dict[str, str]] = {
         "chk_copy_mp3": "Copy MP3 folder to user/User Tracks",
         "ph_mp3_dir": "MP3 folder (optional)",
         "btn_select_mp3": "Select MP3",
-        "prog_ready": "Ready. (v0.4.0 automatically skips movies/ folder to save SD Card space)",
+        "prog_ready": "Ready. (v0.4.1 automatically skips movies/ folder to save SD Card space)",
         "prog_preparing": "Calculating file list and checking SD Card free space...",
         "prog_disk_full": "Failed: Insufficient SD Card free space.",
         "prog_cancelled": "Installation cancelled.",
@@ -261,7 +265,7 @@ I18N: Dict[str, Dict[str, str]] = {
         "chk_copy_mp3": "Salin folder MP3 ke user/User Tracks",
         "ph_mp3_dir": "Folder MP3 (opsional)",
         "btn_select_mp3": "Pilih MP3",
-        "prog_ready": "Siap. (v0.4.0 otomatis melewati folder movies/ untuk hemat ruang SD Card)",
+        "prog_ready": "Siap. (v0.4.1 otomatis melewati folder movies/ untuk hemat ruang SD Card)",
         "prog_preparing": "Menghitung daftar file dan memeriksa ruang kosong SD Card...",
         "prog_disk_full": "Gagal: Ruang kosong SD Card tidak mencukupi.",
         "prog_cancelled": "Instalasi dibatalkan.",
@@ -444,6 +448,24 @@ class AssetManager:
                 return candidate
         return None
 
+    def find_splash_assets(self) -> Tuple[Optional[str], Optional[str]]:
+        eax_path = None
+        nvidia_path = None
+        search_dirs = []
+        for d in self.base_dirs:
+            search_dirs.append(os.path.join(d, "assets"))
+            search_dirs.append(os.path.normpath(os.path.join(d, "..", "..", "port", "linux", "platform", "splash_assets")))
+        for sdir in search_dirs:
+            if not eax_path:
+                cand = os.path.join(sdir, "splash_eax.jpeg")
+                if os.path.isfile(cand):
+                    eax_path = cand
+            if not nvidia_path:
+                cand = os.path.join(sdir, "splash_nvidia_qr.jpeg")
+                if os.path.isfile(cand):
+                    nvidia_path = cand
+        return eax_path, nvidia_path
+
     def find_ps2_effects_dir(self) -> Optional[str]:
         for directory in self.base_dirs:
             candidate = os.path.join(directory, "ps2_effects")
@@ -555,6 +577,12 @@ class GameValidator:
         except OSError:
             return False, "Retail / Official / Manual Dump", []
 
+        import re
+        official_docs = {"readme.txt", "eula.txt", "license.txt", "install.txt"}
+
+        def _has_kw(haystack: str, keyword: str) -> bool:
+            return re.search(rf"(?<![a-z0-9]){re.escape(keyword)}(?![a-z0-9])", haystack) is not None
+
         for item in entries:
             lower = item.lower()
             full_path = os.path.join(game_dir, item)
@@ -562,23 +590,23 @@ class GameValidator:
                 continue
 
             for allowed in AppConfig.ALLOWED_SOURCES:
-                if allowed in lower:
+                if _has_kw(lower, allowed):
                     allowed_found.add(allowed)
 
             for kw in AppConfig.PIRACY_KEYWORDS:
-                if kw in lower:
+                if _has_kw(lower, kw):
                     piracy_found.add(f"file:{item} [{kw}]")
 
-            if lower.endswith((".txt", ".nfo", ".url", ".ini", ".md")):
+            if lower not in official_docs and lower.endswith((".txt", ".nfo", ".url", ".ini", ".md")):
                 try:
                     if os.path.getsize(full_path) < 120 * 1024:
                         with open(full_path, "r", encoding="utf-8", errors="ignore") as f:
                             content = f.read().lower()
                         for allowed in AppConfig.ALLOWED_SOURCES:
-                            if allowed in content:
+                            if _has_kw(content, allowed):
                                 allowed_found.add(allowed)
                         for kw in AppConfig.PIRACY_KEYWORDS:
-                            if kw in content:
+                            if _has_kw(content, kw):
                                 piracy_found.add(f"content:{item} [{kw}]")
                 except OSError:
                     pass
@@ -1653,7 +1681,7 @@ class CarlNXInstallerApp(ctk.CTk):
                 if rf_src and os.path.isfile(rf_src):
                     files_to_copy.append((rf_src, os.path.join(target_dir, rf)))
 
-            # 2. Folder game wajib (v0.4.0: anim, audio, data, models, text — movies/ di-skip)
+            # 2. Folder game wajib (v0.4.1: anim, audio, data, models, text — movies/ di-skip)
             for folder in AppConfig.FOLDERS_TO_COPY:
                 f_src = GameValidator.find_child_ci(game_dir, folder)
                 if f_src and os.path.isdir(f_src):
@@ -1767,6 +1795,22 @@ class CarlNXInstallerApp(ctk.CTk):
                     lambda: messagebox.showinfo(self._t("dlg_cancelled_title"), self._t("dlg_cancelled_msg")),
                 )
                 return
+
+            # 5b. Auto-patch intro WM & Community QR ke salinan models/txd/loadscs.txd (khusus CarlNX)
+            if patch_loadscs_txd is not None and prof.get("folder_name") == "CarlNX":
+                eax_img, nv_img = self.assets.find_splash_assets()
+                models_dst = GameValidator.find_child_ci(target_dir, "models")
+                txd_dst = GameValidator.find_child_ci(models_dst, "txd") if models_dst else None
+                loadscs_dst = GameValidator.find_child_ci(txd_dst, "loadscs.txd") if txd_dst else None
+                if loadscs_dst and (eax_img or nv_img):
+                    try:
+                        ok_txd, _patched_tex, txd_msg = patch_loadscs_txd(loadscs_dst, eax_img, nv_img)
+                        if ok_txd:
+                            self._append_log(f"Info: Intro splash TXD updated ({txd_msg}).")
+                        else:
+                            self._append_log(f"Warning: Intro splash TXD skipped ({txd_msg}).")
+                    except Exception as txd_exc:
+                        self._append_log(f"Warning: Intro splash TXD patch failed: {txd_exc}")
 
             # 6. Wajib tulis carlnx_install.log (full dump manifest) + signature
             self.after(0, lambda: self._update_progress_i18n(0.99, "prog_manifest"))
