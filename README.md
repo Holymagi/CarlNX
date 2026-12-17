@@ -1,28 +1,28 @@
 <div align="center">
 
-<img src="https://files.catbox.moe/51ed1x.jpeg" alt="CarlNX Logo" width="420">
+<img src="[https://files.catbox.moe/51ed1x.jpeg](https://files.catbox.moe/51ed1x.jpeg)" alt="CarlNX Logo" width="420">
 
 <h1>CarlNX (Project Ganton)</h1>
 
 <p>
   <b>Unofficial Native Nintendo Switch (HorizonOS / ARM64) Port of Grand Theft Auto: San Andreas (PC v1.0)</b><br>
-  Built with C++, <code>libnx</code>, <code>OpenGL ES 3.2 (Mesa)</code>, and <code>OpenAL Soft</code> — based on the <a href="https://github.com/Almamu/sa_modern">Almamu/sa_modern</a> matching decompilation.
+  Built with C++, <code>libnx</code>, <code>OpenGL ES 3.2 (Mesa)</code>, and <code>OpenAL Soft</code> — based on the <a href="[https://github.com/Almamu/sa_modern](https://github.com/Almamu/sa_modern)">Almamu/sa_modern</a> matching decompilation.
 </p>
 
 <p>
-  <a href="https://github.com/Holymagi/CarlNX/releases/tag/v0.4.0-beta">
-    <img src="https://img.shields.io/badge/Release-v0.4.0%20BETA-brightgreen?style=for-the-badge&logo=github" alt="v0.4.0 BETA">
+  <a href="[https://github.com/Holymagi/CarlNX/releases/tag/v0.4.1-beta](https://github.com/Holymagi/CarlNX/releases/tag/v0.4.1-beta)">
+    <img src="[https://img.shields.io/badge/Release-v0.4.1%20BETA-brightgreen?style=for-the-badge&logo=github](https://img.shields.io/badge/Release-v0.4.1%20BETA-brightgreen?style=for-the-badge&logo=github)" alt="v0.4.1 BETA">
   </a>
-  <img src="https://img.shields.io/badge/Platform-Nintendo%20Switch-E60012?style=for-the-badge&logo=nintendoswitch&logoColor=white" alt="Nintendo Switch">
-  <img src="https://img.shields.io/badge/Policy-100%25%20Free%20%7C%20BYOA-blue?style=for-the-badge" alt="Free & BYOA">
-  <a href="https://discord.gg/zmZqHVWUhZ">
-    <img src="https://img.shields.io/badge/Discord-Join%20Community-5865F2?style=for-the-badge&logo=discord&logoColor=white" alt="Discord">
+  <img src="[https://img.shields.io/badge/Platform-Nintendo%20Switch-E60012?style=for-the-badge&logo=nintendoswitch&logoColor=white](https://img.shields.io/badge/Platform-Nintendo%20Switch-E60012?style=for-the-badge&logo=nintendoswitch&logoColor=white)" alt="Nintendo Switch">
+  <img src="[https://img.shields.io/badge/Policy-100%25%20Free%20%7C%20BYOA-blue?style=for-the-badge](https://img.shields.io/badge/Policy-100%25%20Free%20%7C%20BYOA-blue?style=for-the-badge)" alt="Free & BYOA">
+  <a href="[https://discord.gg/zmZqHVWUhZ](https://discord.gg/zmZqHVWUhZ)">
+    <img src="[https://img.shields.io/badge/Discord-Join%20Community-5865F2?style=for-the-badge&logo=discord&logoColor=white](https://img.shields.io/badge/Discord-Join%20Community-5865F2?style=for-the-badge&logo=discord&logoColor=white)" alt="Discord">
   </a>
 </p>
 
 <p>
   <a href="#-download--setup">Download & Setup</a> •
-  <a href="#-current-status-v040-beta">Status</a> •
+  <a href="#-current-status-v041-beta">Status</a> •
   <a href="#-mod-support-faq">Mod FAQ</a> •
   <a href="#-antivirus-notice--sha-256-checksums">SHA-256</a> •
   <a href="#-known-issues">Known Issues</a> •
@@ -46,32 +46,31 @@
 
 ---
 
-## ✨ Highlights (`v0.4.0 BETA`)
-- **58–60 FPS** in Handheld mode (light OC) / **46–52 FPS avg** on stock clock using vanilla PC v1.0 data.
-- **8+ Hour Stress-Tested Stability** with 338 MP3 User Tracks (`dr_mp3`) and smooth Ogg Vorbis radio playback.
-- **Bilingual PC GUI Installer (`EN / ID`)** with automatic PC v1.0 validation, 16-stream audio check, fast 4 MB chunked copy, and install logging.
-- **Optional PS2 Visual Effects** (pure-asset overlay via PC Installer with **zero FPS hit**).
-- **2-Column Debug & Cheat Menu (`L3 + R3`)** with Vehicle Spawner, Safe Teleport, Cheats, Mission/Cutscene Skip, and throttled telemetry.
-- **Native `libnx` HD Rumble**, **Kenney CC0** Switch icons, 3-triangle NPC lock-on health indicator (`ZL`), and verified GXT localization support.
+## ✨ Highlights (`v0.4.1 BETA`)
+- **Controller & Combat Fixes:** Restored Rocket Launcher / Sniper Rifle scoped firing (`ZL` + `ZR`), heat-seeker lock-on, and quick-fire audio; fixed Debug Menu (`L3 + R3`) input bleed; split Vehicle Look Right (`R`) and Handbrake (`A`) with auto-migration; aligned Barbershop, Wardrobe/Gym, Mod Shop, and Wager prompts.
+- **Native Intro Splash & Community QR (100% BYOA):** PC Installer `v0.4.1` auto-patches the target `models/txd/loadscs.txd` (`1024×1024` uncompressed BGRA via `carlnx_txd_patcher.py`) so both the CarlNX watermark and sharp 1:1 Community QR render natively through RenderWare without GL blackscreen conflicts.
+- **Cleaner PC GUI Installer (`v0.4.1`):** Bilingual (**EN / ID**) Windows installer built without UPX (`--noupx`) to reduce AV false positives, with refined piracy/audio validation (`>= 2.4 GB`, word-boundary checks, `unins000` removed) so clean Steam/downgraded installs pass without false flags.
+- **Unified `v0.4.1` Telemetry & Crash-Safe Logging:** Synced startup banner (`CarlNX v0.4.1 BETA`) with automatic `carlnx.log` → `carlnx.prev.log` rotation.
+- **58–60 FPS** in Handheld mode (light OC) / **46–52 FPS avg** on stock clock with **8+ hour stress-tested stability**, 338 MP3 User Tracks (`dr_mp3`), optional **PS2 Visual Effects** (zero FPS hit), native `libnx` **HD Rumble**, and **Kenney CC0** Switch icons.
 
 ---
 
-## 📊 Current Status (`v0.4.0 BETA`)
+## 📊 Current Status (`v0.4.1 BETA`)
 
 | Component | Status | Details |
 | :--- | :---: | :--- |
-| **Boot & Display** | ✅ | Boots cleanly via Title Takeover; auto-scales **720p Handheld / 1080p Docked** |
+| **Boot & Display** | ✅ | Boots cleanly via Title Takeover; auto-scales **720p Handheld / 1080p Docked**; native RenderWare intro splashes |
 | **In-Game / Free Roam** | ✅ | Stable `cdstream` (`pread` + mutex); 58–60 FPS (light OC) / 46–52 FPS avg (stock) |
 | **Audio (SFX, Dialogue & Radio)** | ✅ | **OpenAL Soft 1.21.1 + Vorbis** using original PC v1.0 `audio/` files |
 | **User Track Player** | ✅ | Supports `.mp3` (`dr_mp3`), `.ogg`, and `.wav` in `user/User Tracks/` |
 | **Save / Load & Overwrite** | ✅ | Atomic `sdmc:/` saves — all **8 PC v1.0 slots** (`GTASAsf1..8.b`) & `settings.ini` |
-| **PC GUI Installer (`v0.4.0`)** | ✅ | Bilingual **EN / ID** Windows installer with PC v1.0 & 16-stream (`>= 3.0 GB`) checks |
+| **PC GUI Installer (`v0.4.1`)** | ✅ | Bilingual **EN / ID** Windows installer (`--noupx`), PC v1.0 & 16-stream (`>= 2.4 GB`) checks, BYOA `loadscs.txd` splash patcher |
 | **PS2 Visual Effects** | ✅ | Optional pure-asset pack (`timecyc.dat`, `SEABED.IPL`, `effects.fxp`, `effectsPC.txd`) |
-| **Debug & Cheat Menu** | ✅ | Press **`L3 + R3`** — zero FPS overhead when closed *(input bleed fixed in `v0.4.1` branch)* |
-| **Controls, Combat & Rumble** | 🔧 | HD Rumble, Switch icons & `ZL` lock-on working; menu/vehicle fixes landed, scoped weapon fix pending in `v0.4.1` |
+| **Debug & Cheat Menu** | ✅ | Press **`L3 + R3`** — input bleed fixed, zero FPS overhead when closed |
+| **Controls, Combat & Rumble** | ✅ | HD Rumble, Switch icons, `ZL` lock-on, scoped weapons (`ZL` + `ZR`), split `R`/`A` vehicle controls & shop prompts |
 | **Manual Mods & GXT** | ✅ | Direct file-replacement mods (`gta3.img`, textures, data, `.gxt`) supported |
 | **CLEO & ModLoader (`.asi`)** | ❌ | Not yet supported on Switch (awaiting community porting contributors) |
-| **Diagnostic Logger & Exit** | ✅ | Crash-safe `user/carlnx.log` & verified clean exit to `hbmenu` / HOME Menu |
+| **Diagnostic Logger & Exit** | ✅ | Crash-safe `user/carlnx.log` (`carlnx.prev.log` rotation) & verified clean exit to `hbmenu` / HOME Menu |
 | **Intro / Cutscene Videos** | ⏸️ | Skipped by default (deferred to `v0.5.0` / RC evaluation) |
 
 ---
@@ -80,15 +79,16 @@
 
 ### Requirements
 - Nintendo Switch running **Atmosphere CFW**
-- Original **GTA: San Andreas PC v1.0** game files (including all 16 `audio/streams` files, `>= 3.0 GB`)
+- Original **GTA: San Andreas PC v1.0** game files (including all 16 `audio/streams` files, `>= 2.4 GB`)
 - **Recommended Storage:** **A2-rated microSD** formatted as **FAT32** for optimal random-read streaming speed and HorizonOS stability
 - Official releases distribute **`.nro` only** (firmware-independent, no keygen lock)
 
 ### Option 1: PC GUI Installer (Recommended — Windows)
-1. Download **`CarlNX_v0.4.0_BETA.zip`** from the [**v0.4.0 BETA GitHub Release**](https://github.com/Holymagi/CarlNX/releases/tag/v0.4.0-beta) and extract it.
+1. Download **`CarlNX_v0.4.1_BETA.zip`** from the [**v0.4.1 BETA GitHub Release**](https://github.com/Holymagi/CarlNX/releases/tag/v0.4.1-beta) and extract it.
 2. Copy the `switch/` folder to the root of your Switch microSD card (`sdmc:/switch/CarlNX/gta_sa.nro`).
-3. Run **`CarlNX_Installer_v0.4.0.exe`** on Windows (supports live **EN / ID** language toggle).
+3. Run **`CarlNX_Installer_v0.4.1.exe`** on Windows (supports live **EN / ID** language toggle).
 4. Select your original **GTA: San Andreas PC v1.0** folder and your Switch SD target folder (`sdmc:/switch/CarlNX/`).
+   - *Note:* The installer automatically patches the copied `models/txd/loadscs.txd` on your SD card with the CarlNX intro watermark & Community QR (your original PC files are never modified).
 5. *(Optional)* Toggle **PS2 Visual Effects** and/or select your **MP3 User Tracks** folder.
 6. Launch **CarlNX** via **Title Takeover**!
 
@@ -116,8 +116,8 @@ sdmc:/switch/CarlNX/
 
 ### Quick Controls
 - **`L3 + R3`**: Open / Close 2-column **Debug & Cheat Menu**
-- **`ZL` / `ZR`**: Aim / Lock-On (with 3-triangle NPC health indicator) & Fire *(On-Foot)*; Brake/Reverse & Accelerate *(Vehicle)*
-- **`L` / `R` / `A` (Vehicle)**: Look Left (`L`), Look Right (`R`), Look Behind (`L + R`), Handbrake (`A` — *`v0.4.1`+*)
+- **`ZL` / `ZR`**: Aim / Lock-On (with 3-triangle NPC health indicator) & Fire *(On-Foot, including scoped weapons)*; Brake/Reverse & Accelerate *(Vehicle)*
+- **`L` / `R` / `A` (Vehicle)**: Look Left (`L`), Look Right (`R`), Look Behind (`L + R`), Handbrake (`A`)
 
 ---
 
@@ -132,24 +132,17 @@ sdmc:/switch/CarlNX/
 ## 🛡️ Antivirus Notice & SHA-256 Checksums
 
 > [!NOTE]
-> **`CarlNX_Installer_v0.4.0.exe` False-Positive Info:** The Windows installer is packaged with **PyInstaller (`--onefile`)** without a paid code-signing certificate. Aggressive heuristic scanners currently flag it **1/69 on VirusTotal (`SecureAge` only — Windows Defender and 68 other engines report clean)**.
-> You can always inspect or run the open-source script directly via Python: [`tools/installer/carlnx_installer.py`](tools/installer/carlnx_installer.py). Packaging improvements (`--onedir` / Nuitka) are planned for `v0.5.0`.
+> **`CarlNX_Installer_v0.4.1.exe` False-Positive Info:** The Windows installer is packaged with **PyInstaller (`--onefile --noupx`)** without a paid code-signing certificate. UPX compression has been disabled in `v0.4.1` to minimize heuristic false positives *(VirusTotal result: `<X/XX>` — update after scan)*.
+> You can always inspect or run the open-source script directly via Python: [`tools/installer/carlnx_installer.py`](tools/installer/carlnx_installer.py) (and [`tools/installer/carlnx_txd_patcher.py`](tools/installer/carlnx_txd_patcher.py)). Further packaging improvements (`--onedir` / Nuitka) are planned for `v0.5.0`.
 
-| File (`v0.4.0 BETA`) | SHA-256 |
+| File (`v0.4.1 BETA`) | SHA-256 |
 | :--- | :--- |
-| `CarlNX_Installer_v0.4.0.exe` | `b49a783d6439920fbb4932aa86d2681e321693e0487b705c846fb5328c66af68` |
-| `switch/CarlNX/gta_sa.nro` | `8fc1e2eac55c04f910adebbb107ef04a2d8e4b2a7e16bbb20e83fa0d45723f59` |
+| `CarlNX_Installer_v0.4.1.exe` | `<PENDING_SHA256_INSTALLER>` |
+| `switch/CarlNX/gta_sa.nro` | `<PENDING_SHA256_NRO>` |
 
 ---
 
 ## 🐞 Known Issues
-
-### Targeted for `v0.4.1`
-- ~~Gameplay movement can still bleed through while the Debug/Cheat Menu (`L3 + R3`) is open.~~ *(Fixed in `fix/v0.4.1-controller-input`)*
-- ~~Barbershop/Mod Shop/Wager input & prompt mismatches (`Y` vs `A` quit prompt, `ZR` trigger bleed in Vehicle Mod Shops).~~ *(Fixed in `fix/v0.4.1-controller-input`)*
-- ~~Vehicle `R` button conflict (Look Right + Handbrake trigger together).~~ *(Fixed in `fix/v0.4.1-controller-input` — Handbrake moved to `A`, Look Right stays on `R`)*
-- Rocket Launcher & Sniper Rifle open scope on `ZL`, but pressing `ZR` while scoped does not fire; unscoped shots lack firing audio. *(In progress)*
-- `carlnx.log` startup banner still displays `v0.3.1` instead of the current version. *(In progress)*
 
 ### Targeted for `v0.5.0`
 - Periodic ~2.8s hitches / input lag inside silent interiors such as CJ's house (confirmed port-side audio/streaming stall, not an SD card format issue).
@@ -160,12 +153,6 @@ sdmc:/switch/CarlNX/
 ## 🛠️ Roadmap
 
 ### Active & Upcoming
-- **`v0.4.1 BETA` (In Progress)**
-  - [x] Fix Debug Menu (`L3 + R3`) Pad 0 button & analog stick bleed + close debounce latch
-  - [x] Split vehicle `R` conflict (`R` = Look Right, `A` = Handbrake with auto-migration from `v0.4.0` `gta_sa.set`)
-  - [x] Align Barbershop, Wardrobe/Gym, Vehicle Mod Shop & Cesar Vialpando Wager inputs and on-screen Switch prompts
-  - [ ] Fix Rocket Launcher & Sniper Rifle scoped firing (`ZL` + `ZR`) & unscoped firing audio
-  - [ ] Unify version strings (`0.4.1` CLI & `carlnx.log`), crash-safe log rotation (`carlnx.prev.log`), and embedded custom boot intro screens (`JOIN OUR COMMUNITY` QR screen + optional CMake-gated EAX watermark — 100% BYOA)
 - **`v0.5.0 BETA` (Controls, Audio, Interior Stability & Overlays)**
   - [ ] Investigate & fix ~2.8s silent-interior stall (CJ's house); polish `48000Hz` OpenAL / `dr_mp3` User Track sample-rate transitions
   - [ ] Full Joy-Con / Pro Controller analog deadzone calibration & PS2 vs. Modern layout toggle evaluation
@@ -186,11 +173,12 @@ sdmc:/switch/CarlNX/
   - [ ] Evaluate **`deko3d`** graphics backend migration & community-assisted CLEO/ModLoader porting
 
 <details>
-<summary><b>Completed Releases (v0.2.0 – v0.4.0 BETA)</b></summary>
+<summary><b>Completed Releases (v0.2.0 – v0.4.1 BETA)</b></summary>
 
 - [x] **`v0.2.0 BETA`**: New Game crash fix, real Switch boot, atomic 8-slot `sdmc:/` saves, OpenAL Soft + Vorbis audio, `dr_mp3` User Tracks, Joypad lock + Kenney Switch icons, `carlnx.log`
 - [x] **`v0.3.0 – v0.3.1 BETA`**: Native `libnx` HD Rumble, stable `cdstream` (`pread` + mutex) baseline, `CAETrackLoader` double-free fix, clean exit to `hbmenu` / HOME Menu
 - [x] **`v0.4.0 BETA`**: Bilingual (**EN / ID**) Windows GUI Installer, optional pure-asset **PS2 Visual Effects**, 2-column **Debug & Cheat Menu** (`L3 + R3`), 3-triangle NPC lock-on health indicator, verified GXT localization support, 8+ hour stress-test stability
+- [x] **`v0.4.1 BETA`**: Debug Menu input bleed fix, split vehicle `R`/`A` controls with auto-migration, Barbershop/Mod Shop/Wager prompt fixes, scoped weapon firing (`ZL` + `ZR`) & quick-fire audio fix, unified `0.4.1` version & `carlnx.prev.log` rotation, native RenderWare intro splash & sharp 1:1 Community QR via BYOA TXD patcher, and `--noupx` installer with false-report fixes
 
 </details>
 
@@ -208,9 +196,9 @@ When opening an issue for crashes, freezes, or audio bugs, please include:
 
 We welcome **real-hardware Beta Testers** and **C++ / Switch Homebrew Developers**! Please read [`CONTRIBUTING.md`](CONTRIBUTING.md) before opening a Pull Request.
 
-- **Discord** *(NS3DX+ / CarlNX)*: https://discord.gg/zmZqHVWUhZ
-- **WhatsApp Channel**: https://whatsapp.com/channel/0029VbEK9YIJJhzdSMyR4B3L
-- **WhatsApp Group**: https://chat.whatsapp.com/LQ6Cns1es4vDcpIZIrSj9H
+- **Discord** *(NS3DX+ / CarlNX)*: [https://discord.gg/zmZqHVWUhZ](https://discord.gg/zmZqHVWUhZ)
+- **WhatsApp Channel**: [https://whatsapp.com/channel/0029VbEK9YIJJhzdSMyR4B3L](https://whatsapp.com/channel/0029VbEK9YIJJhzdSMyR4B3L)
+- **WhatsApp Group**: [https://chat.whatsapp.com/LQ6Cns1es4vDcpIZIrSj9H](https://chat.whatsapp.com/LQ6Cns1es4vDcpIZIrSj9H)
 
 ### Credits
 - **[Almamu/sa_modern](https://github.com/Almamu/sa_modern)** — Matching C++ decompilation of GTA: San Andreas PC v1.0
