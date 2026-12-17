@@ -6,7 +6,7 @@ $AssetsDir   = Join-Path $ScriptDir "assets"
 $Ps2Dir      = Join-Path $ScriptDir "ps2_effects"
 $DistDir     = Join-Path $ScriptDir "dist"
 $WorkDir     = Join-Path $ScriptDir "build"
-$ExeName     = "CarlNX_Installer_v0.4.0"
+$ExeName     = "CarlNX_Installer_v0.4.1"
 
 if (-not (Test-Path -LiteralPath $EntryScript -PathType Leaf)) {
     throw "Installer entry script not found: $EntryScript"
@@ -23,6 +23,7 @@ $PyArgs = @(
     "--noconfirm",
     "--onefile",
     "--windowed",
+    "--noupx",
     "--name", $ExeName,
     "--distpath", $DistDir,
     "--workpath", $WorkDir,
