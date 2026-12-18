@@ -61,7 +61,7 @@ void PortSwitchRumbleStop(void);
 extern int g_carlNXDebugMenuOpen;
 extern int g_carlNXActiveCheatMask;
 void CarlNXDebugMenuOnToggle(int open);
-int  CarlNXDebugMenuOnInput(int colDelta, int rowDelta, int confirm);
+int  CarlNXDebugMenuOnInput(int catDelta, int rowDelta, int horizDelta, int horizRepeat, int confirm);
 void CarlNXDebugMenuTickCheats(void);
 void CarlNXRefreshHelpMessageForMenuState(int menuActive);
 int  CarlNXGetSwitchControlLayout(void);
@@ -2335,6 +2335,7 @@ static bool  s_dbgComboLatched    = false;
 static bool  s_dbgSuppressRelease = false;
 static DWORD s_dbgLastToggleMs    = 0;
 static DWORD s_dbgNavRepeatMs     = 0;
+static DWORD s_dbgHorizRepeatMs   = 0;
 static DWORD s_dbgReleaseSettleMs = 0;
 
 static bool  s_dbgPrevUp    = false;
@@ -2412,14 +2413,35 @@ static void ProcessCarlNXDebugMenuInput(bool btnA, bool btnB, bool btnL, bool bt
         }
         else
         {
-            // Column switch via L / R shoulders or D-Pad Left / Right
-            int colDelta = 0;
-            const bool stepLeft  = (btnL && !s_dbgPrevL) || (dpadL && !s_dbgPrevLeft);
-            const bool stepRight = (btnR && !s_dbgPrevR) || (dpadR && !s_dbgPrevRight);
-            if (stepLeft && !stepRight)
-                colDelta = -1;
-            else if (stepRight && !stepLeft)
-                colDelta = 1;
+            // Category switch via L / R shoulders (from either pane)
+            int catDelta = 0;
+            const bool shoulderL = btnL && !s_dbgPrevL;
+            const bool shoulderR = btnR && !s_dbgPrevR;
+            if (shoulderL && !shoulderR)
+                catDelta = -1;
+            else if (shoulderR && !shoulderL)
+                catDelta = 1;
+
+            // Pane switch / value adjust via D-Pad Left / Right with the same hold-repeat as rows; a repeat only
+            // adjusts values (the menu ignores it for pane changes)
+            int horizDelta  = 0;
+            int horizRepeat = 0;
+            if (dpadL && !dpadR && !s_dbgPrevLeft)
+            {
+                horizDelta = -1;
+                s_dbgHorizRepeatMs = nowMs + 320;
+            }
+            else if (dpadR && !dpadL && !s_dbgPrevRight)
+            {
+                horizDelta = 1;
+                s_dbgHorizRepeatMs = nowMs + 320;
+            }
+            else if ((dpadL != dpadR) && (Int32)(nowMs - s_dbgHorizRepeatMs) >= 0)
+            {
+                horizDelta  = dpadL ? -1 : 1;
+                horizRepeat = 1;
+                s_dbgHorizRepeatMs = nowMs + 115;
+            }
 
             // Row navigation via D-Pad Up / Down with clean hold-repeat
             int rowDelta = 0;
@@ -2440,9 +2462,9 @@ static void ProcessCarlNXDebugMenuInput(bool btnA, bool btnB, bool btnL, bool bt
             }
 
             const int confirm = (btnA && !s_dbgPrevA) ? 1 : 0;
-            if (colDelta != 0 || rowDelta != 0 || confirm != 0)
+            if (catDelta != 0 || rowDelta != 0 || horizDelta != 0 || confirm != 0)
             {
-                injectCutsceneSkip = CarlNXDebugMenuOnInput(colDelta, rowDelta, confirm);
+                injectCutsceneSkip = CarlNXDebugMenuOnInput(catDelta, rowDelta, horizDelta, horizRepeat, confirm);
                 if (!g_carlNXDebugMenuOpen)
                 {
                     s_dbgSuppressRelease = true;
