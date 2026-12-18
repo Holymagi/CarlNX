@@ -33,7 +33,7 @@ except ImportError:
 # 1. KONFIGURASI & KONSTANTA
 # ==============================================================================
 class AppConfig:
-    APP_VERSION = "v0.4.1"
+    APP_VERSION = "v0.5.0"
     DISCORD_INVITE_URL = "https://discord.gg/zmZqHVWUhZ"
     KOFI_URL = "https://ko-fi.com/projectganton"
     DOWNGRADE_TOOLS_URL = "https://www.gtagarage.com/mods/show.php?id=24496"
@@ -52,7 +52,7 @@ class AppConfig:
     MIN_STREAM_BYTES = 1 * 1024 * 1024  # 1 MB per stream (cegah dummy / 0 KB)
     MIN_AUDIO_DIR_GB = 2.4              # Minimal 3.0 GB total folder audio (cegah versi RIP)
 
-    # Folder & file inti game yang disalin untuk v0.4.1 (movies/ di-skip hingga v0.5.0/RC)
+    # Folder & file inti game yang disalin (movies/ di-skip secara default)
     FOLDERS_TO_COPY = ["anim", "audio", "data", "models", "text"]
     ROOT_FILES_TO_COPY = ["stream.ini"]
 
@@ -150,7 +150,7 @@ I18N: Dict[str, Dict[str, str]] = {
         "chk_copy_mp3": "Copy MP3 folder to user/User Tracks",
         "ph_mp3_dir": "MP3 folder (optional)",
         "btn_select_mp3": "Select MP3",
-        "prog_ready": "Ready. (v0.4.1 automatically skips movies/ folder to save SD Card space)",
+        "prog_ready": "Ready. (movies/ folder is skipped by default to save SD Card space)",
         "prog_preparing": "Calculating file list and checking SD Card free space...",
         "prog_disk_full": "Failed: Insufficient SD Card free space.",
         "prog_cancelled": "Installation cancelled.",
@@ -265,7 +265,7 @@ I18N: Dict[str, Dict[str, str]] = {
         "chk_copy_mp3": "Salin folder MP3 ke user/User Tracks",
         "ph_mp3_dir": "Folder MP3 (opsional)",
         "btn_select_mp3": "Pilih MP3",
-        "prog_ready": "Siap. (v0.4.1 otomatis melewati folder movies/ untuk hemat ruang SD Card)",
+        "prog_ready": "Siap. (folder movies/ dilewati secara default untuk hemat ruang SD Card)",
         "prog_preparing": "Menghitung daftar file dan memeriksa ruang kosong SD Card...",
         "prog_disk_full": "Gagal: Ruang kosong SD Card tidak mencukupi.",
         "prog_cancelled": "Instalasi dibatalkan.",
@@ -440,12 +440,35 @@ class AssetManager:
         self._cache[key] = None
         return None
 
-    def find_nro_source(self, nro_name: str) -> Optional[str]:
-        # Prioritaskan file .nro di sebelah .exe / script agar mudah di-update user
-        for directory in self.base_dirs:
-            candidate = os.path.join(directory, nro_name)
+    def find_window_icon(self) -> Optional[str]:
+        for directory in self.asset_search_dirs:
+            candidate = os.path.join(directory, "carlnx.ico")
             if os.path.isfile(candidate):
                 return candidate
+        return None
+
+    def find_nro_source(self, nro_name: str, folder_name: str = "CarlNX") -> Optional[str]:
+        # Prioritaskan folder .exe (saat --onedir/--onefile), lalu script/cwd & folder switch/
+        search_roots: List[str] = []
+        if getattr(sys, "frozen", False):
+            exe_dir = os.path.dirname(os.path.abspath(sys.executable))
+            if exe_dir:
+                search_roots.append(exe_dir)
+        for d in self.base_dirs:
+            if d and d not in search_roots:
+                search_roots.append(d)
+
+        rel_patterns = (
+            (nro_name,),
+            ("switch", folder_name, nro_name),
+            ("..", nro_name),
+            ("..", "switch", folder_name, nro_name),
+        )
+        for directory in search_roots:
+            for parts in rel_patterns:
+                candidate = os.path.normpath(os.path.join(directory, *parts))
+                if os.path.isfile(candidate):
+                    return candidate
         return None
 
     def find_splash_assets(self) -> Tuple[Optional[str], Optional[str]]:
@@ -977,9 +1000,23 @@ class CarlNXInstallerApp(ctk.CTk):
         self.configure(fg_color="#0B0F0D")
         self.protocol("WM_DELETE_WINDOW", self._on_close_window)
 
+        self._window_ico_path = self.assets.find_window_icon()
+        if self._window_ico_path:
+            self._apply_window_icon()
+            # CustomTkinter schedules its default icon after 200ms on Windows; re-apply ours after 250ms
+            self.after(250, self._apply_window_icon)
+
         self._build_ui()
         self._apply_language_ui()
         self._update_platform_badges(None)
+
+    def _apply_window_icon(self):
+        if not self._window_ico_path:
+            return
+        try:
+            self.iconbitmap(self._window_ico_path)
+        except Exception:
+            pass
 
     def _t(self, key: str, **kwargs) -> str:
         return tr(self.current_lang, key, **kwargs)
@@ -1681,7 +1718,7 @@ class CarlNXInstallerApp(ctk.CTk):
                 if rf_src and os.path.isfile(rf_src):
                     files_to_copy.append((rf_src, os.path.join(target_dir, rf)))
 
-            # 2. Folder game wajib (v0.4.1: anim, audio, data, models, text — movies/ di-skip)
+            # 2. Folder game wajib (anim, audio, data, models, text — movies/ di-skip)
             for folder in AppConfig.FOLDERS_TO_COPY:
                 f_src = GameValidator.find_child_ci(game_dir, folder)
                 if f_src and os.path.isdir(f_src):
@@ -1712,7 +1749,7 @@ class CarlNXInstallerApp(ctk.CTk):
             # 4. Binary .nro (jika ada & dicentang)
             nro_copied = False
             if install_nro:
-                candidate_nro = self.assets.find_nro_source(prof["nro_name"])
+                candidate_nro = self.assets.find_nro_source(prof["nro_name"], prof.get("folder_name", "CarlNX"))
                 if candidate_nro:
                     files_to_copy.append((candidate_nro, os.path.join(target_dir, prof["nro_name"])))
                     nro_copied = True
@@ -1873,6 +1910,187 @@ class CarlNXInstallerApp(ctk.CTk):
             self.after(0, lambda: self.install_btn.configure(state="normal" if self.validation.valid else "disabled"))
 
 
+def _run_self_test(out_path: str) -> int:
+    import json
+    import struct
+    import tempfile
+
+    report: Dict[str, object] = {
+        "ok": False,
+        "app_version": AppConfig.APP_VERSION,
+        "frozen": bool(getattr(sys, "frozen", False)),
+        "executable": sys.executable,
+        "ssl_excluded": False,
+        "_ssl_excluded": False,
+        "icons_loaded": {},
+        "window_icon": None,
+        "splash_assets": [],
+        "language_toggle_ok": False,
+        "webbrowser_ok": False,
+        "log_signing_ok": False,
+        "log_signature": "",
+        "txd_patch_ok": False,
+        "txd_patched_names": [],
+        "nro_lookup_ok": False,
+        "errors": [],
+    }
+    errors: List[str] = report["errors"]  # type: ignore[assignment]
+
+    try:
+        import ssl  # noqa: F401
+        report["ssl_excluded"] = False
+    except ImportError:
+        report["ssl_excluded"] = True
+
+    try:
+        import _ssl  # noqa: F401
+        report["_ssl_excluded"] = False
+    except ImportError:
+        report["_ssl_excluded"] = True
+
+    app: Optional[CarlNXInstallerApp] = None
+    try:
+        app = CarlNXInstallerApp()
+        app.withdraw()
+        app.update_idletasks()
+
+        app._on_language_changed("ID")
+        id_btn = app.install_btn.cget("text")
+        app._on_language_changed("EN")
+        en_btn = app.install_btn.cget("text")
+        report["language_toggle_ok"] = (id_btn != en_btn and bool(id_btn) and bool(en_btn))
+        if not report["language_toggle_ok"]:
+            errors.append(f"language toggle check failed: id={id_btn!r}, en={en_btn!r}")
+
+        icon_results = {}
+        for icon_name in ("discord.png", "steam.png", "pcgames.png", "rockstar.png"):
+            icon_results[icon_name] = app.assets.load_icon(icon_name, size=(16, 16)) is not None
+        report["icons_loaded"] = icon_results
+        if not all(icon_results.values()):
+            errors.append(f"missing PNG icons: {icon_results}")
+
+        win_ico = app.assets.find_window_icon()
+        report["window_icon"] = win_ico
+        if not win_ico or not os.path.isfile(win_ico):
+            errors.append("carlnx.ico not found by AssetManager")
+
+        eax_img, nv_img = app.assets.find_splash_assets()
+        report["splash_assets"] = [eax_img, nv_img]
+        if not (eax_img and nv_img and os.path.isfile(eax_img) and os.path.isfile(nv_img)):
+            errors.append("splash_eax.jpeg or splash_nvidia_qr.jpeg not found by AssetManager")
+        app.update_idletasks()
+    except Exception as exc:
+        errors.append(f"UI init/asset check failed: {exc}")
+    finally:
+        if app is not None:
+            try:
+                app.destroy()
+            except Exception:
+                pass
+
+    try:
+        browser = webbrowser.get()
+        report["webbrowser_ok"] = browser is not None
+    except Exception as exc:
+        errors.append(f"webbrowser.get() failed: {exc}")
+
+    with tempfile.TemporaryDirectory(prefix="carlnx_selftest_") as tmpdir:
+        try:
+            game_dir = os.path.join(tmpdir, "game")
+            target_dir = os.path.join(tmpdir, "sd", "switch", "CarlNX")
+            os.makedirs(os.path.join(game_dir, "models"), exist_ok=True)
+            with open(os.path.join(game_dir, "stream.ini"), "w", encoding="utf-8") as f:
+                f.write("memory 13500\n")
+
+            dummy_val = ValidationResult(
+                valid=True,
+                status="CLEAN",
+                support_eligible=True,
+                platform_key="PCGAMES",
+                platform_label="PCGAMES / Retail",
+                source_label="Retail / Official / Manual Dump",
+                exe_size=14383616,
+                stream_count=16,
+                audio_size_gb=3.20,
+            )
+            prof_cfg = AppConfig.BUILD_PROFILES["Standard (CarlNX)"]
+            log_path = InstallLogWriter.write_log(
+                target_dir=target_dir,
+                game_dir=game_dir,
+                profile_name="Standard (CarlNX)",
+                profile_cfg=prof_cfg,
+                validation=dummy_val,
+                nro_copied=False,
+                mp3_copied=False,
+                ps2_effects_installed=False,
+                copied_files_count=1,
+            )
+            with open(log_path, "r", encoding="utf-8") as f:
+                log_text = f.read()
+            sig_match = re.search(r"^log_signature=([0-9a-f]{16})$", log_text, re.MULTILINE)
+            if sig_match:
+                report["log_signing_ok"] = True
+                report["log_signature"] = sig_match.group(1)
+            else:
+                errors.append("InstallLogWriter output missing valid 16-hex log_signature")
+        except Exception as exc:
+            errors.append(f"InstallLogWriter test failed: {exc}")
+
+        try:
+            if patch_loadscs_txd is None:
+                raise RuntimeError("patch_loadscs_txd is None")
+            eax_img, nv_img = report["splash_assets"]  # type: ignore[misc]
+            if not (eax_img and nv_img):
+                raise RuntimeError("splash assets unavailable for TXD patch test")
+
+            def _make_tex_chunk(name: bytes) -> bytes:
+                st = struct.pack("<II", 9, 0x02) + name.ljust(32, b"\x00") + (b"\x00" * 48)
+                st_chunk = struct.pack("<III", 0x0001, len(st), 0x1803FFFF) + st
+                return struct.pack("<III", 0x0015, len(st_chunk), 0x1803FFFF) + st_chunk
+
+            txd_payload = _make_tex_chunk(b"eax") + _make_tex_chunk(b"nvidia")
+            txd_bytes = struct.pack("<III", 0x0016, len(txd_payload), 0x1803FFFF) + txd_payload
+            txd_file = os.path.join(tmpdir, "loadscs.txd")
+            with open(txd_file, "wb") as f:
+                f.write(txd_bytes)
+
+            ok_txd, patched_names, txd_msg = patch_loadscs_txd(txd_file, eax_img, nv_img)
+            report["txd_patch_ok"] = bool(ok_txd and "eax" in patched_names and "nvidia" in patched_names)
+            report["txd_patched_names"] = patched_names
+            if not report["txd_patch_ok"]:
+                errors.append(f"patch_loadscs_txd test failed: ok={ok_txd}, names={patched_names}, msg={txd_msg}")
+        except Exception as exc:
+            errors.append(f"TXD patcher test failed: {exc}")
+
+        try:
+            nro_rel = os.path.join(tmpdir, "bundle_root", "switch", "CarlNX", "gta_sa.nro")
+            os.makedirs(os.path.dirname(nro_rel), exist_ok=True)
+            with open(nro_rel, "wb") as f:
+                f.write(b"NRO0")
+            sub_dir = os.path.join(tmpdir, "bundle_root", "CarlNX_Installer_v0.5.0")
+            os.makedirs(sub_dir, exist_ok=True)
+            am = AssetManager()
+            am.base_dirs = [sub_dir]
+            found_nro = am.find_nro_source("gta_sa.nro", "CarlNX")
+            report["nro_lookup_ok"] = (
+                found_nro is not None and os.path.normcase(os.path.abspath(found_nro)) == os.path.normcase(os.path.abspath(nro_rel))
+            )
+            if not report["nro_lookup_ok"]:
+                errors.append(f"find_nro_source relative lookup mismatch: got={found_nro!r}, expected={nro_rel!r}")
+        except Exception as exc:
+            errors.append(f"find_nro_source test failed: {exc}")
+
+    report["ok"] = len(errors) == 0
+    out_dir = os.path.dirname(os.path.abspath(out_path))
+    if out_dir:
+        os.makedirs(out_dir, exist_ok=True)
+    with open(out_path, "w", encoding="utf-8") as f:
+        json.dump(report, f, indent=2)
+    return 0 if report["ok"] else 1
+
+
 if __name__ == "__main__":
+    if len(sys.argv) >= 3 and sys.argv[1] == "--self-test":
+        sys.exit(_run_self_test(sys.argv[2]))
     app = CarlNXInstallerApp()
     app.mainloop()
