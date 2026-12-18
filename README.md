@@ -9,13 +9,16 @@
 </p>
 
 <p>
-  <b>Unofficial Native Nintendo Switch (HorizonOS / ARM64) Port of Grand Theft Auto: San Andreas (PC v1.0)</b><br>
-  Built with C++, <code>libnx</code>, <code>OpenGL ES 3.2 (Mesa)</code>, and <code>OpenAL Soft</code> — based on the <a href="https://github.com/Almamu/sa_modern">Almamu/sa_modern</a> matching decompilation.
+  <b>Open-Source Native Nintendo Switch (HorizonOS / ARM64) Platform Port of Grand Theft Auto: San Andreas (PC v1.0)</b><br>
+  Built with C++98 / C11 (<code>libnx</code>), <code>OpenGL ES 3.2 (Mesa)</code>, and <code>OpenAL Soft</code> — based on the <a href="https://github.com/Almamu/sa_modern">Almamu/sa_modern</a> matching decompilation.
 </p>
 
 <p>
   <a href="https://github.com/Holymagi/CarlNX/releases/tag/v0.4.1-beta">
     <img src="https://img.shields.io/badge/Release-v0.4.1%20BETA-brightgreen?style=for-the-badge&logo=github" alt="v0.4.1 BETA">
+  </a>
+  <a href="LICENSE">
+    <img src="https://img.shields.io/badge/License-GPL--3.0--or--later-orange?style=for-the-badge" alt="GPL-3.0-or-later">
   </a>
   <img src="https://img.shields.io/badge/Platform-Nintendo%20Switch-E60012?style=for-the-badge&logo=nintendoswitch&logoColor=white" alt="Nintendo Switch">
   <img src="https://img.shields.io/badge/Policy-100%25%20Free%20%7C%20BYOA-blue?style=for-the-badge" alt="Free & BYOA">
@@ -27,11 +30,12 @@
 <p>
   <a href="#-download--setup">Download & Setup</a> •
   <a href="#-current-status-v041-beta">Status</a> •
+  <a href="#-architecture--building-from-source">Build from Source</a> •
   <a href="#-mod-support-faq">Mod FAQ</a> •
   <a href="#-antivirus-notice--sha-256-checksums">SHA-256</a> •
-  <a href="#-known-issues">Known Issues</a> •
   <a href="#-roadmap">Roadmap</a> •
-  <a href="#-community--credits">Credits</a>
+  <a href="#-community--credits">Credits</a> •
+  <a href="#-license">License</a>
 </p>
 
 </div>
@@ -40,8 +44,8 @@
 
 > [!WARNING]
 > **Disclaimer, BYOA & Anti-Piracy Policy**
-> - **100% FREE, Non-Commercial & Open-Source:** Never pay for CarlNX or redistribute it behind paywalls/shortlinks.
-> - **Strictly BYOA (Bring Your Own Assets):** No copyrighted Rockstar game assets, `.nsp` packages, or `prod.keys` are included here or in GitHub Releases. You must supply your own legally obtained **GTA: San Andreas PC v1.0** files.
+> - **100% FREE, Non-Commercial & Open-Source (`GPL-3.0-or-later`):** Never pay for CarlNX or redistribute it behind paywalls/shortlinks.
+> - **Strictly BYOA (Bring Your Own Assets):** Zero copyrighted Rockstar Games / Take-Two Interactive game assets, executables, `.nsp` packages, or `prod.keys` are hosted in this repository or in GitHub Releases. You must supply your own legally obtained **GTA: San Andreas PC v1.0** files.
 > - **Support Scope:** Troubleshooting support is only provided for verified clean PC v1.0 installations. Pirated or heavily modded copies are **DWYOR** (Do With Your Own Risk).
 > - *"NX"* refers strictly to **Nintendo Switch** (Nintendo's codename for the console) and is not affiliated with any other group.
 
@@ -53,7 +57,7 @@
 ## ✨ Highlights (`v0.4.1 BETA`)
 - **Controller & Combat Fixes:** Restored Rocket Launcher / Sniper Rifle scoped firing (`ZL` + `ZR`), heat-seeker lock-on, and quick-fire audio; fixed Debug Menu (`L3 + R3`) input bleed; split Vehicle Look Right (`R`) and Handbrake (`A`) with auto-migration; aligned Barbershop, Wardrobe/Gym, Mod Shop, and Wager prompts.
 - **Native Intro Splash & Community QR (100% BYOA):** PC Installer `v0.4.1` auto-patches the target `models/txd/loadscs.txd` (`1024×1024` uncompressed BGRA via `carlnx_txd_patcher.py`) so both the CarlNX watermark and sharp 1:1 Community QR render natively through RenderWare without GL blackscreen conflicts.
-- **Cleaner PC GUI Installer (`v0.4.1`):** Bilingual (**EN / ID**) Windows installer built without UPX (`--noupx`) to reduce AV false positives, with refined piracy/audio validation (`>= 2.4 GB`, word-boundary checks, `unins000` removed) so clean Steam/downgraded installs pass without false flags.
+- **Cleaner PC GUI Installer (`v0.4.1`):** Open-source bilingual (**EN / ID**) Windows installer built without UPX (`--noupx`) to reduce AV false positives, with refined piracy/audio validation (`>= 2.4 GB`, word-boundary checks, `unins000` removed) so clean Steam/downgraded installs pass without false flags.
 - **Unified `v0.4.1` Telemetry & Crash-Safe Logging:** Synced startup banner (`CarlNX v0.4.1 BETA`) with automatic `carlnx.log` → `carlnx.prev.log` rotation.
 - **58–60 FPS** in Handheld mode (light OC) / **46–52 FPS avg** on stock clock with **8+ hour stress-tested stability**, 338 MP3 User Tracks (`dr_mp3`), optional **PS2 Visual Effects** (zero FPS hit), native `libnx` **HD Rumble**, and **Kenney CC0** Switch icons.
 
@@ -125,6 +129,31 @@ sdmc:/switch/CarlNX/
 
 ---
 
+## 🏗️ Architecture & Building from Source
+
+CarlNX preserves upstream desktop compatibility while isolating Nintendo Switch (`#ifdef __SWITCH__`) code into clean platform layers:
+- **Engine & Game Core (`src/Game/`)**: Compiles strictly under `-std=gnu++98` (matching `sa_modern`).
+- **HorizonOS C11 Isolation (`port/linux/platform/switch_boot.c`)**: Isolates `libnx` headers, system queries, and `HidVibrationDeviceHandle` HD Rumble behind `extern "C"` hooks to avoid C++98/C11 ABI conflicts.
+- **Graphics, Streaming & Audio (`port/linux/`)**: SDL2 + Mesa `libdrm_nouveau` OpenGL ES 3.2 (RWMBR), `pread` + mutex async `cdstream`, OpenAL Soft 1.21.1 + Vorbis + `dr_mp3` User Tracks.
+- **Open-Source BYOA Tooling (`tools/installer/`)**: Cross-auditable Python (`CustomTkinter` + `Pillow`) installer and RenderWare `.txd` splash patcher.
+
+### Cross-Compiling `.nro` with devkitPro (`devkitA64`)
+Install **devkitPro** (`switch-dev`, `switch-sdl2`, `switch-mesa`, `switch-openal`, `switch-libvorbis`, `switch-libpng`, `switch-libjpeg-turbo`, `switch-zlib`), then run:
+
+```bash
+cmake -S port/linux -B build/switch \
+  -DCMAKE_TOOLCHAIN_FILE=/opt/devkitpro/cmake/devkitA64.cmake \
+  -DGTASA_PORT_AUDIO=openal \
+  -DGTASA_PORT_USERTRACKS=drmp3 \
+  -DCARLNX_BETA_BUILD=ON
+
+cmake --build build/switch --target gta_sa_nro -j$(nproc)
+```
+
+Output binary: `build/switch/gta_sa.nro`. See [`CONTRIBUTING.md`](CONTRIBUTING.md) for code style, branch workflow, and PR guidelines.
+
+---
+
 ## 🧩 Mod Support FAQ
 - **Do manual file-replacement mods work?**
   **Yes.** Skin/vehicle replacements in `models/gta3.img`, texture edits, data tweaks, and custom `.gxt` language packs work when applied directly to your PC v1.0 files before copying to your Switch. *(Heavy modded setups are DWYOR and typically run around 38–45 FPS.)*
@@ -159,14 +188,14 @@ sdmc:/switch/CarlNX/
 ### Active & Upcoming
 - **`v0.5.0 BETA` (Controls, Audio, Interior Stability & Overlays)**
   - [ ] Investigate & fix ~2.8s silent-interior stall (CJ's house); polish `48000Hz` OpenAL / `dr_mp3` User Track sample-rate transitions
-  - [ ] Full Joy-Con / Pro Controller analog deadzone calibration & PS2 vs. Modern layout toggle evaluation
+  - [ ] Full Joy-Con / Pro Controller 2D radial deadzone calibration & PS2 vs. Modern layout toggle
   - [ ] **SaltyNX** overlay compatibility (FPS / resolution / frame telemetry for Status Monitor & Ultrahand)
   - [ ] Installer AV false-positive mitigation (`--onedir` / Nuitka) & `movies/` playback evaluation
 - **`v0.6.0 BETA` (Debug Overhaul & Forwarder Workflow)**
   - [ ] Categorized Debug & Cheat Menu + **Ped Spawner / Player Skin Changer** + persistent config saving
-  - [ ] Local user-built **NRO-to-NSP Forwarder** documentation (strictly BYO keys; never distributed here)
+  - [ ] Handheld touchscreen menu support & local user-built **NRO-to-NSP Forwarder** documentation (strictly BYO keys; never distributed here)
 - **`v0.7.0 BETA` (Graphics & Frame Pacing)**
-  - [ ] Handheld (720p) & Docked (1080p) frame-pacing and stock-clock performance tuning
+  - [ ] Handheld (720p) & Docked (1080p) frame-pacing, render-queue stall reduction, and stock-clock performance tuning
 - **`v0.8.0 – v1.0.0` (Feature Freeze, RC & Stable)**
   - [ ] Full storyline mission sweep, custom button remapping, optional **Gyro Aiming** (`libnx` six-axis) evaluation
 - **`v1.0.1` (CJK / Multi-Language Support)**
@@ -205,13 +234,28 @@ We welcome **real-hardware Beta Testers** and **C++ / Switch Homebrew Developers
 - **WhatsApp Group**: [https://chat.whatsapp.com/LQ6Cns1es4vDcpIZIrSj9H](https://chat.whatsapp.com/LQ6Cns1es4vDcpIZIrSj9H)
 
 ### Credits
-- **[Almamu/sa_modern](https://github.com/Almamu/sa_modern)** — Matching C++ decompilation of GTA: San Andreas PC v1.0
+- **[Almamu/sa_modern](https://github.com/Almamu/sa_modern)** — Upstream matching C++ decompilation of GTA: San Andreas PC v1.0
 - **devkitPro / libnx** — Nintendo Switch homebrew toolchain
 - **OpenAL Soft** — Audio playback backend
-- **[Kenney](https://kenney.nl/assets/input-prompts)** — Nintendo Switch input prompt icons (CC0)
+- **[Kenney](https://kenney.nl/assets/input-prompts)** — Nintendo Switch input prompt icons (`CC0`)
 - **dr_mp3 (mackron)** — Single-header MP3 decoder for User Tracks
-- **Kishishako Magi / Holymagi (MoeDev / Project Ganton)** — Lead developer, Switch port & maintenance
+- **Kishishako Magi / Holymagi (MoeDev / Project Ganton)** — Lead developer, Nintendo Switch port & maintenance
 - **[FuraHan](https://github.com/FuraHan) (NS3DX+)** — Contributor & beta testing (GInput, experimental ModLoader/CLEO research)
 - **Beta Testers & Community** — **Poro**, **multifucctional**, **StevensND** (SaltyNX tip), **Maulana Alif Ramadhan** (Indonesian GXT mod tested on CarlNX), and the NS3DX+ / CarlNX community
 - **Claude** — AI Contributor (porting, architecture & code assistance)
 - **Gemini** — AI Contributor (debugging, telemetry log analysis & documentation)
+
+---
+
+## 📄 License
+
+- **CarlNX (Project Ganton)** Nintendo Switch platform layer (`port/linux/`), build scripts, BYOA installer tools (`tools/installer/`), and documentation:
+  **Copyright © 2026 Kishishako Magi / Holymagi (Project Ganton)**
+- **Upstream Engine Base (`sa_modern`)**:
+  Built upon **[Almamu/sa_modern](https://github.com/Almamu/sa_modern)** and its contributors.
+
+All original source code and tooling in this repository are free software licensed under the **GNU General Public License v3.0 or later (`GPL-3.0-or-later`)** — see the [LICENSE](LICENSE) file for the full text.
+
+This license does **not** cover, and grants no rights to:
+- **Grand Theft Auto: San Andreas**: All original game executables, data, audio, and assets belong to Rockstar Games and Take-Two Interactive. Zero copyrighted game files or ROMs are included in this repository — **strictly BYOA**.
+- **Third-party libraries & assets**: Libraries in `thirdparty/` (`zlib`, `libpng`, `libjpeg`, `dr_mp3`, etc.), `devkitPro`/`libnx`, `OpenAL Soft`, and **Kenney** Switch input icons (`CC0`) remain under their respective licenses.
