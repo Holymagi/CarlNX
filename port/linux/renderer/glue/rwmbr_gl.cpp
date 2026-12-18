@@ -219,6 +219,8 @@ void Screenshot(int frame, int width, int height, const char *what)
 
 #ifdef __SWITCH__
 extern "C" void GL_APIENTRY glBlitFramebuffer(GLint, GLint, GLint, GLint, GLint, GLint, GLint, GLint, GLbitfield, GLenum);
+// switch_saltynx.c: the NX-FPS block's per-frame update (Status Monitor / Ultrahand), a no-op without SaltyNX
+extern "C" void PortSwitchSaltyNXFrame(int renderW, int renderH, int windowW, int windowH);
 #endif
 
 void PortRendererBindBackBuffer()
@@ -604,6 +606,9 @@ void OS_ScreenSwapBuffers()
             Screenshot(frame - 1, windowWidth, windowHeight, "window");
         }
         Swap();
+#ifdef __SWITCH__
+        PortSwitchSaltyNXFrame(backWidth, backHeight, windowWidth, windowHeight);
+#endif
         // a new video mode's size or antialiasing's count, from the next frame on
         if (backWidth != (int)OS_ScreenGetWidth() || backHeight != (int)OS_ScreenGetHeight() ||
             (renderbufferStorageMultisample && backSamples != (int)PortRendererSamples()))
@@ -612,8 +617,14 @@ void OS_ScreenSwapBuffers()
         glViewport(0, 0, backWidth, backHeight);
         if (scissor)
             glEnable(GL_SCISSOR_TEST);
-    } else
+    } else {
         Swap();
+#ifdef __SWITCH__
+        int windowWidth, windowHeight;
+        PortWindowGetDrawableSize(&windowWidth, &windowHeight);
+        PortSwitchSaltyNXFrame(windowWidth, windowHeight, windowWidth, windowHeight);
+#endif
+    }
 }
 
 bool PortRendererCreateContext()
