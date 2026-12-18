@@ -38,6 +38,15 @@ unsigned long long rqRateSwap;
 // PC: platform/platform.h's, for the rate trace's long frames: totals the main thread waited
 extern unsigned long long portRateQueueWait;
 extern unsigned portRateQueueFlushes, portRateQueueFinishes;
+#ifdef __SWITCH__
+// CarlNX: the Switch long-frame tracer (osw_linux.cpp) reads the main thread's waits on the queue; portRateTrace is on
+// only while it can write (ShowFPS / Debug Menu) or with $GTASA_PORT_RATE, so play with both off times nothing. The
+// queue's own once-a-second trace (TraceRate) stays on $GTASA_PORT_RATE
+extern bool portRateTrace;
+#define RQ_MAIN_WAIT_TRACE (rateTrace || portRateTrace)
+#else
+#define RQ_MAIN_WAIT_TRACE rateTrace
+#endif
 
 #if defined(_WIN32)
 extern "C" __declspec(dllimport) int __stdcall QueryPerformanceCounter(long long *count);
@@ -156,12 +165,12 @@ void RenderQueue::Flush()
 {
     if (multiThread)
     {
-        unsigned long long start = rateTrace ? RQ_Nanoseconds() : 0;
+        unsigned long long start = RQ_MAIN_WAIT_TRACE ? RQ_Nanoseconds() : 0;
         // PC: seen by the queue's thread before it sleeps, or it's woken (#4654)
         __atomic_store_n(&flushQueue, true, __ATOMIC_SEQ_CST);
         PortRenderQueueWake();
         OS_SemaphoreWait(GraphicsFlushSemaphore);
-        if (rateTrace)
+        if (RQ_MAIN_WAIT_TRACE)
         {
             unsigned long long waited = RQ_Nanoseconds() - start;
             rateFlushes++;
@@ -178,12 +187,12 @@ void RenderQueue::Finish()
 {
     if (multiThread)
     {
-        unsigned long long start = rateTrace ? RQ_Nanoseconds() : 0;
+        unsigned long long start = RQ_MAIN_WAIT_TRACE ? RQ_Nanoseconds() : 0;
         // PC: seen by the queue's thread before it sleeps, or it's woken (#4654)
         __atomic_store_n(&finishQueue, true, __ATOMIC_SEQ_CST);
         PortRenderQueueWake();
         OS_SemaphoreWait(GraphicsFinishSemaphore);
-        if (rateTrace)
+        if (RQ_MAIN_WAIT_TRACE)
         {
             unsigned long long waited = RQ_Nanoseconds() - start;
             rateFinishes++;

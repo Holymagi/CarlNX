@@ -334,5 +334,10 @@ void PortSwitchRumbleSetContinuous(float lowAmp, float lowFreq, float highAmp, f
 void PortSwitchRumbleUpdate(int allowVibration);
 void PortSwitchRumbleStop(void);
 int  PortSwitchShowCustomSplash(int splashId);
+// the long-frame tracer's (osw_linux.cpp): Main.cpp's Idle phases, an OpenAL call's time (dsound_openal.cpp) and the
+// CD reader's pread slices (cdstream_linux.cpp)
+void PortSwitchFrameMark(int phase);
+void PortSwitchNoteAlCall(const char *what, unsigned long long ns);
+void PortSwitchNotePread(unsigned long long ns);
 }
 #endif

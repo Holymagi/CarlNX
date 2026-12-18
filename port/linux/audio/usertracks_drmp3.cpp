@@ -24,6 +24,13 @@ namespace {
 
 const long MIN_TRACK_LENGTH_MS = 7000;
 const size_t FILE_IO_BUFFER_BYTES = 65536;
+// CarlNX v0.5.0: the seek table (tPortAudioFile::Seek). dr_mp3 without one seeks by decoding every frame from the
+// start to the target, seconds of the stream thread's time for a start deep in a long track; with one it jumps to the
+// nearest point and decodes at most the stretch between two points. One point a second of track, at most 512 (12 KB;
+// tracks over 8.5 minutes get them further apart), built once, on the first seek past SEEK_TABLE_MIN_MS, by a
+// header-only pass over the file
+const drmp3_uint32 SEEK_TABLE_MAX_POINTS = 512;
+const unsigned long SEEK_TABLE_MIN_MS = 5000;
 
 size_t FileRead(void *user, void *out, size_t bytes)
 {
@@ -86,8 +93,14 @@ struct tPortAudioFile
     int channels;
     long lengthMs;
     bool ended;
+    // this track's own seek table: bound to mp3 (dr_mp3 keeps only the pointer), freed after drmp3_uninit
+    drmp3_seek_point *seekPoints;
+    drmp3_uint32 seekPointCount;
+    bool seekTableTried;
 
-    tPortAudioFile() : mp3Open(false), fp(NULL), ioBuf(NULL), sampleRate(0), channels(0), lengthMs(-1), ended(false)
+    tPortAudioFile()
+        : mp3Open(false), fp(NULL), ioBuf(NULL), sampleRate(0), channels(0), lengthMs(-1), ended(false),
+          seekPoints(NULL), seekPointCount(0), seekTableTried(false)
     {
         memset(&mp3, 0, sizeof(mp3));
     }
@@ -96,9 +109,47 @@ struct tPortAudioFile
     {
         if (mp3Open)
             drmp3_uninit(&mp3);
+        free(seekPoints);
+        seekPoints = NULL;
+        seekPointCount = 0;
         if (fp)
             fclose(fp);
         free(ioBuf);
+    }
+
+    // the seek table, once: on failure the track seeks as before (decoding from the start)
+    void BuildSeekTable()
+    {
+        if (seekTableTried || !mp3Open || lengthMs <= 0)
+            return;
+        seekTableTried = true;
+        drmp3_uint32 wanted = (drmp3_uint32)(lengthMs / 1000);
+        if (wanted < 1)
+            wanted = 1;
+        if (wanted > SEEK_TABLE_MAX_POINTS)
+            wanted = SEEK_TABLE_MAX_POINTS;
+        drmp3_seek_point *points = (drmp3_seek_point *)malloc(sizeof(drmp3_seek_point) * wanted);
+        if (!points)
+            return;
+        unsigned long long start = PortNanoseconds();
+        drmp3_uint32 count = wanted;
+        if (!drmp3_calculate_seek_points(&mp3, &count, points) || count == 0 ||
+            !drmp3_bind_seek_table(&mp3, count, points)) {
+            free(points);
+#ifdef __SWITCH__
+            PortSwitchLogWarn("[dr_mp3] seek table failed (%u points asked): seeking by decoding",
+                              (unsigned)wanted);
+#endif
+            return;
+        }
+        seekPoints = points;
+        seekPointCount = count;
+#ifdef __SWITCH__
+        PortSwitchLog("[dr_mp3] seek table: %u points in %llu ms", (unsigned)count,
+                      (PortNanoseconds() - start) / 1000000ull);
+#else
+        (void)start;
+#endif
     }
 
     bool Open(const char *path, CAEDataStream *stream)
@@ -149,6 +200,7 @@ struct tPortAudioFile
             return false;
         }
 
+        unsigned long long scanStart = PortNanoseconds();
         drmp3_uint64 totalFrames = drmp3_get_pcm_frame_count(&mp3);
         if (totalFrames == 0) {
 #ifdef __SWITCH__
@@ -163,8 +215,13 @@ struct tPortAudioFile
         lengthMs = (long)((totalFrames * 1000ULL) / (unsigned long long)sampleRate);
         ended = false;
 #ifdef __SWITCH__
-        PortSwitchLog("[dr_mp3] Parsed OK: %s (rate=%dHz, ch=%d, duration=%ldms)",
-                      path ? path : "(stream)", sampleRate, channels, lengthMs);
+        // the device mixes at 48000 Hz (dsound_openal.cpp): a 44100 Hz track is resampled by the source's pitch,
+        // and a change of rate between two tracks goes through AEStreamingChannel's silenced switch (#4696)
+        PortSwitchLog("[dr_mp3] Parsed OK: %s (rate=%dHz%s, ch=%d, duration=%ldms, scan=%llums)",
+                      path ? path : "(stream)", sampleRate, sampleRate == 48000 ? "" : " -> 48000Hz resampled",
+                      channels, lengthMs, (PortNanoseconds() - scanStart) / 1000000ull);
+#else
+        (void)scanStart;
 #endif
         return true;
     }
@@ -196,6 +253,8 @@ struct tPortAudioFile
         if (!mp3Open || sampleRate <= 0)
             return;
         drmp3_uint64 target = ((drmp3_uint64)ms * (drmp3_uint64)sampleRate) / 1000ULL;
+        if (ms >= SEEK_TABLE_MIN_MS)
+            BuildSeekTable();
         drmp3_seek_to_pcm_frame(&mp3, target);
         ended = false;
     }

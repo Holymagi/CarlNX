@@ -39,8 +39,9 @@ extern "C" ssize_t pread(int fd, void *buf, size_t count, off_t offset) {
 #define CDSTREAM_IMAGE_SHIFT 24
 #define CDSTREAM_SECTOR_MASK 0xffffff
 #ifdef __SWITCH__
-// Cap one pread so a multi-MB model/IPL request can't hold the SD card (and g_switch_pread_lock) for 100+ ms while
-// the radio's Ogg stream is waiting on its own read: other FS requests interleave between slices
+// Cap one pread so a multi-MB model/IPL request can't hold the SD card for 100+ ms at a time: other threads' FS
+// requests (the radio's Ogg and the user tracks' MP3 reads, through ReadFile and stdio, not pread) interleave
+// between slices. g_switch_pread_lock itself has one caller, this file's reader thread, so it is never contended
 #define CDSTREAM_MAX_READ_BYTES (256 * 1024)
 #endif
 
@@ -104,7 +105,15 @@ void *ReaderMain(void *)
             if (want > CDSTREAM_MAX_READ_BYTES)
                 want = CDSTREAM_MAX_READ_BYTES;
 #endif
+#ifdef __SWITCH__
+            // the long-frame tracer's (osw_linux.cpp): timed only while it's on (ShowFPS / Debug Menu)
+            unsigned long long sliceStart = portRateTrace ? PortNanoseconds() : 0;
+#endif
             ssize_t got = pread(file, (char *)buffer + total, want, offset + total);
+#ifdef __SWITCH__
+            if (sliceStart)
+                PortSwitchNotePread(PortNanoseconds() - sliceStart);
+#endif
             if (got < 0 && errno == EINTR)
                 continue;
             if (got <= 0) {

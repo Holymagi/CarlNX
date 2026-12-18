@@ -112,7 +112,22 @@ void CAEAmbienceTrackManager::Service(int TrackPlayTime)
         if (TrackPlayTime == STREAM_STATUS_STOPPED || TrackPlayTime == STREAM_STATUS_NO_TRACK)
             m_nAmbienceStatus = AMBIENCE_STOPPED;
         else if (TrackPlayTime == STREAM_STATUS_PAUSED || TrackPlayTime == STREAM_STATUS_READY)
+        {
+#ifdef __SWITCH__
+            // CarlNX v0.5.0: asked again each frame, the stream thread stopped the streaming channel each frame (its
+            // source queried and paused through OpenAL, whose voice changes spin on the mixer, see dsound_openal.cpp)
+            // for as long as the stream stayed paused or ready. Once every 250 ms real time does the same
+            static UInt32 s_nLastStopRetryMs = 0;
+            UInt32 NowMs = (UInt32)CAEAudioUtility::GetCurrentTimeInMilliseconds();
+            if (s_nLastStopRetryMs == 0 || NowMs - s_nLastStopRetryMs >= 250)
+            {
+                s_nLastStopRetryMs = NowMs;
+                AEAudioHardware.StopTrack();
+            }
+#else
             AEAudioHardware.StopTrack();
+#endif
+        }
         break;
     }
 }
