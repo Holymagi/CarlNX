@@ -58,7 +58,7 @@
 - **Silent Interior Fix & True 48 kHz OpenAL Audio:** Eliminated the ~2.8s stutter/input lag in silent interiors (such as CJ's House), auto-configured `alsoft.ini` (`frequency=48000` via `ALSOFT_CONF`) to avoid 44.1 kHz double-resampling, added `dr_mp3` seek-table caching for User Tracks, and fixed truncated radio station names in `carlnx.log`.
 - **Calibrated Analog Controls & Layout Toggle:** Added true **2D radial deadzone** with 96% outer saturation and response curves, calibrated analog **`ZL`/`ZR`** triggers, Pad 0 multi-controller merging (Handheld/Docked), `CMenuSystem` face-button release latch, Schmitt-trigger menu/Pause slider guards, and persistent **Control Layout (`MODERN` / `PS2 CLASSIC`)** + **Stick Deadzone (`10%–22%`)** options saved to `settings.ini`.
 - **SaltyNX / Status Monitor Overlay Support:** Native C11 `libnx` shared-memory publisher (`switch_saltynx.c`) reporting live **FPS** and **resolution** (`720p` Handheld / `1080p` Docked) to Status Monitor Overlay & Ultrahand when **SaltyNX ≥ 0.7.0** is installed (safe zero-overhead no-op otherwise; toggleable via `SaltyNXOverlay=1` in `settings.ini`).
-- **Rebuilt PC GUI Installer (`v0.5.0` `--onedir` `.zip`):** Switched from `--onefile` to `--onedir` (`CarlNX_Installer_v0.5.0_win64.zip`, **19.13 MB**) with proper Windows PE metadata (`FileVersionInfo`), custom app icon, pruned unused modules, and build-time `1024×1024` splash staging (preserving bit-exact 1:1 Community QR sharpness)—clearing **SentinelOne Static ML** while keeping the bilingual (**EN / ID**) BYOA workflow intact.
+- **Rebuilt PC GUI Installer (`v0.5.0` `--onedir` `.zip`):** Switched from `--onefile` to `--onedir` (`CarlNX_Installer_v0.5.0_win64.zip`, **19.13 MiB**) with proper Windows PE metadata (`FileVersionInfo`), custom app icon, pruned unused modules, and build-time `1024×1024` splash staging (preserving bit-exact 1:1 Community QR sharpness)—clearing **SentinelOne Static ML** while keeping the bilingual (**EN / ID**) BYOA workflow intact.
 - **Proven Performance & Polish:** **58–60 FPS** in Handheld mode (light OC) / **46–52 FPS avg** on stock clock, **8+ hour stress-tested stability**, 338 MP3 User Tracks (`dr_mp3`), optional pure-asset **PS2 Visual Effects** (zero FPS hit), native `libnx` **HD Rumble**, and **Kenney CC0** Switch icons.
 
 ---
@@ -72,11 +72,11 @@
 | **Audio (SFX, Dialogue & Radio)** | ✅ | **OpenAL Soft 1.21.1** (true `48000 Hz` via auto-`alsoft.ini`) + **Vorbis** using original PC v1.0 `audio/` files |
 | **User Track Player** | ✅ | Supports `.mp3` (`dr_mp3` with seek table), `.ogg`, and `.wav` in `user/User Tracks/` |
 | **Save / Load & Overwrite** | ✅ | Atomic `sdmc:/` saves — all **8 PC v1.0 slots** (`GTASAsf1..8.b`) & `settings.ini` |
-| **PC GUI Installer (`v0.5.0`)** | ✅ | Bilingual **EN / ID** Windows `--onedir` `.zip` (`19.13 MB`), PE metadata, PC v1.0 & 16-stream (`>= 2.4 GB`) checks, BYOA `loadscs.txd` patcher |
+| **PC GUI Installer (`v0.5.0`)** | ✅ | Bilingual **EN / ID** Windows `--onedir` `.zip` (`19.13 MiB`), PE metadata, PC v1.0 & 16-stream (`>= 2.4 GB`) checks, BYOA `loadscs.txd` patcher |
 | **Controls, Combat & Rumble** | ✅ | 2D radial deadzone, **`MODERN` / `PS2 CLASSIC`** toggle, calibrated analog `ZL`/`ZR`, HD Rumble, Switch icons & scoped weapons |
 | **SaltyNX / Status Monitor** | ✅ | Live FPS & resolution (`720p`/`1080p`) in Status Monitor / Ultrahand (requires SaltyNX ≥ 0.7.0; safe no-op if absent) |
 | **PS2 Visual Effects** | ✅ | Optional pure-asset pack (`timecyc.dat`, `SEABED.IPL`, `effects.fxp`, `effectsPC.txd`) |
-| **Debug & Cheat Menu** | ✅ | Press **`L3 + R3`** — zero FPS overhead when closed (full category & skin-changer overhaul planned for `v0.6.0`) |
+| **Debug & Cheat Menu** | ✅ | Press **`L3 + R3`** — zero FPS overhead when closed (2-column category & skin-changer overhaul in QA for `v0.6.0`) |
 | **Manual Mods & GXT** | ✅ | Direct file-replacement mods (`gta3.img`, textures, data, `.gxt`) supported |
 | **CLEO & ModLoader (`.asi`)** | ❌ | Not yet supported on Switch (targeted for `v0.8.0–v1.0.0` research & community collaboration) |
 | **Diagnostic Logger & Exit** | ✅ | Crash-safe `user/carlnx.log` (`carlnx.prev.log` rotation, clean radio names) & verified clean exit to `hbmenu` / HOME Menu |
@@ -175,9 +175,10 @@ Output binary: `build/switch/gta_sa.nro`. See [`CONTRIBUTING.md`](CONTRIBUTING.m
 
 | File (`v0.5.0 BETA`) | SHA-256 |
 | :--- | :--- |
+| `CarlNX_v0.5.0_BETA.zip` | `353bfee5798db9736d5dbc7e8c891f85b271db03bf9e769937a957900d67a2a2` |
+| `switch/CarlNX/gta_sa.nro` | `8371a320c92071b831a77bb19f208a23fb66384091d10b05fe2c818f72473743` |
 | `CarlNX_Installer_v0.5.0_win64.zip` | `7b86d9bfe1715c50e1dc94078d23861667e7451cefba24d29a4729fb518580c2` |
 | `CarlNX_Installer_v0.5.0/CarlNX_Installer.exe` | `ed966eec598dd0f58a223d922989d2733707f8eb1bb2dd7670fc0b916a12859b` |
-| `switch/CarlNX/gta_sa.nro` | `8371a320c92071b831a77bb19f208a23fb66384091d10b05fe2c818f72473743` |
 
 ---
 
@@ -193,8 +194,8 @@ Output binary: `build/switch/gta_sa.nro`. See [`CONTRIBUTING.md`](CONTRIBUTING.m
 
 ### Active & Upcoming
 - **`v0.6.0 BETA` (Cheat/Debug Overhaul, Skin Changer, Docs & Forwarder)**
-  - [ ] Complete & categorized **Debug & Cheat Menu** (`Player`, `Wanted`, `Weapons`, `Vehicles`, `World/Time/Weather`, `Ped/Traffic`, `Teleport/Mission`) + persistent `settings.ini` config
-  - [ ] **Ped Spawner & Safe Player Skin Changer** (with mandatory Restore CJ & streaming safety guards)
+  - [ ] Complete 2-column categorized **Debug & Cheat Menu** (`Player`, `Character`, `Wanted`, `Weapons`, `Vehicles`, `World`, `Ped/Traffic`, `Teleport`, `Settings`) + persistent `settings.ini` preferences *(PR #1 in QA)*
+  - [ ] **Ped Spawner & Safe Player Skin Changer** (with mandatory `RESTORE CJ`, streaming/clothes crash guards & quick presets) *(PR #1 in QA)*
   - [ ] Handheld **Touchscreen** menu support (`hidGetTouchScreenStates()` in C11) & local user-built **NRO-to-NSP Forwarder** guide (strictly BYO keys; never distributed here)
   - [ ] Full bilingual documentation (`README.md` / `README_ID.md`) & user guide sync
 - **`v0.7.0 BETA` (Graphics & Frame Pacing)**
@@ -246,7 +247,7 @@ We welcome **real-hardware Beta Testers** and **C++ / Switch Homebrew Developers
 - **dr_mp3 (mackron)** — Single-header MP3 decoder for User Tracks
 - **Kishishako Magi / Holymagi (MoeDev / Project Ganton)** — Lead developer, Nintendo Switch port & maintenance
 - **[FuraHan](https://github.com/FuraHan) (NS3DX+)** — Contributor & beta testing (GInput, experimental ModLoader/CLEO research)
-- **Beta Testers & Community** — **Poro**, **multifucctional**, **StevensND** (SaltyNX homebrew overlay reference), **Maulana Alif Ramadhan** (Indonesian GXT mod tested on CarlNX), and the NS3DX+ / CarlNX community
+- **Beta Testers & Community** — **Poro**, **multifucctional**, **TwinFauza**, **StevensND** (SaltyNX homebrew overlay reference), **Maulana Alif Ramadhan** (Indonesian GXT mod tested on CarlNX), and the NS3DX+ / CarlNX community
 - **Claude** — AI Contributor (porting, architecture & code assistance)
 - **Gemini** — AI Contributor (debugging, telemetry log analysis & documentation)
 

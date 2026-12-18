@@ -2,7 +2,7 @@
 
 ## 1. Project, Exact Workspace & Build Environment
 - **Project**: **CarlNX / Project Ganton** — unofficial native Nintendo Switch (`.nro`) port of *GTA: San Andreas* PC v1.0 (`sa_modern` matching decompilation). 100% free, non-commercial, GNU GPL v3.0 (`GPL-3.0-or-later`), strictly **BYOA**.
-- **Repository**: `https://github.com/Holymagi/CarlNX` (`main` at `d98478995`, synced with `origin/main` — live `v0.5.0-beta` release & tag pushed; `README.md` + `README_ID.md` + `LICENSE` synced).
+- **Repository**: `https://github.com/Holymagi/CarlNX` (`main` at `43233fc52`, synced with `origin/main` — live `v0.5.0-beta` release & tag at commit `d98478995`; `README.md` + `README_ID.md` + `LICENSE` synced).
 - **EXACT Local Working Directory (DO NOT SEARCH OTHER DRIVES/FOLDERS)**:
   - `C:\Users\Holymagi\Documents\Downloads\Compressed\sa_modern`
   - **Active Branch**: `main` (clean `v0.5.0-beta` baseline; all 4 `v0.5.0` PRs merged — cut new `v0.6.0` feature branches cleanly from `main`; never stage/commit `CONTEXT.md` inside feature PR branches).
@@ -31,7 +31,7 @@
   - Never commit `.nro` binaries or local untracked files (`.vscode/`, `CONTEXT-GEMINICHATBACKUP.md`, `index.html`, `tools/installer/.dev_converter_state.json`, `tools/installer/BUILD_NOTE.txt`).
 
 ## 2. Current Baseline (`v0.5.0 BETA` — Live on GitHub Releases)
-- **Verified `v0.5.0 BETA` Release Checksums (`tag: v0.5.0-beta`, commit `d98478995`)**:
+- **Verified `v0.5.0 BETA` Release Checksums (`tag: v0.5.0-beta`, commit `d98478995`, `main` at `43233fc52`)**:
   - `switch/CarlNX/gta_sa.nro` (`13,196,401` bytes / `12.59 MiB`): `8371a320c92071b831a77bb19f208a23fb66384091d10b05fe2c818f72473743`
   - `CarlNX_v0.5.0_BETA.zip` (`6,232,551` bytes / `5.94 MiB`): `353bfee5798db9736d5dbc7e8c891f85b271db03bf9e769937a957900d67a2a2`
   - `CarlNX_Installer_v0.5.0_win64.zip` (`20,063,776` bytes / `19.13 MiB`, PyInstaller `--onedir --windowed --noupx` + PE `VSVersionInfo 0.5.0.0`): `7b86d9bfe1715c50e1dc94078d23861667e7451cefba24d29a4729fb518580c2`
@@ -42,7 +42,8 @@
   - **Audio & Interior Stability (`v0.5.0` PR #1)**: Eliminated ~2.8 s silent CJ's House stall (`AEAmbienceTrackManager` 250 ms stop throttle, `openal main=0 ms`), native 48 kHz OpenAL via auto-`alsoft.ini` + `ALSOFT_CONF`, 512-point `dr_mp3` seek table, `GxtCharToAscii` radio name log fix, and `portRateTrace`-gated `SwitchTraceFrame` long-frame tracer.
   - **Controls, Calibration & Combat (`v0.4.1` + `v0.5.0` PR #2)**: True 2D radial deadzone (`96%` saturation + response curves), persistent `CONTROL LAYOUT` (`MODERN`/`PS2 CLASSIC`) & `STICK DEADZONE` (`10/14/18/22%`) in `settings.ini`, calibrated `0..255` analog `ZL`/`ZR`, Pad 0 multi-controller merge, `CMenuSystem` face-button release latch, Schmitt-trigger menu/Pause slider guards, `L3 + R3` Debug Menu bleed fix, split vehicle `R`/`A`, scoped weapons (`ZL` + `ZR`), and aligned Barbershop/Mod Shop/Wager prompts.
   - **SaltyNX / NX-FPS Overlay (`v0.5.0` PR #3)**: Dedicated C11/gnu99 `libnx` publisher (`switch_saltynx.c`, 174-byte `NxFpsSharedBlock`, `0x465053`, `API=2` EGL, `0x10801` `MakeRoom`, `SaltyNXOverlay=1`) — hardware-verified live FPS/RES in Status Monitor & Ultrahand directly from `.nro` (requires SaltyNX `>= 0.7.0`, no NSP forwarder needed).
-  - **PC Installer `v0.5.0` & BYOA Splashes (`v0.4.1` + `v0.5.0` PR #4)**: Bilingual **EN / ID** `--onedir --windowed --noupx` `.zip`, PE `VSVersionInfo`, dynamic multi-res `carlnx.ico`, module pruning, build-time `1024×1024` splash staging + `carlnx_txd_patcher.py` 1:1 QR patching (`movies/` explicitly deferred out of `v0.5.0` as NO-GO to avoid `switch-ffmpeg` static NRO bloat & boot decode stalls).
+  - **PC Installer `v0.5.0` & BYOA Splashes (`v0.4.1` + `v0.5.0` PR #4)**: Bilingual **EN / ID** `--onedir --windowed --noupx` `.zip`, PE `VSVersionInfo`, dynamic multi-res `carlnx.ico`, module pruning, build-time `1024×1024` splash staging + `carlnx_txd_patcher.py` 1:1 QR patching (`movies/` in `gta_sa.nro` remains `movie_null` in `v0.5.0` to avoid `switch-ffmpeg` static NRO bloat & boot decode stalls).
+  - **Dev Repacker `v0.5.0` (Local/Dev-Only, Gitignored)**: `tools/installer/carlnx_dev_converter.py` updated to `v0.5.0` with dual build targets via `dev_build/build_dev.ps1` (`--onedir` `dev_dist/CarlNX_Dev_Converter_v0.5.0/` & `--onefile` `dev_dist/CarlNX_Dev_Converter.exe`), `carlnx_txd_patcher` return-tuple fix, auto-clean tester saves/logs + `README_TESTER_RULES.txt`, and full `movies/` repack support (`FullVideo` AIO Repack & Fast Mode with `movies_included` marker in `carlnx_install.log`, while `gta_sa.nro` `v0.5.0` keeps `movie_null`).
 - **Deferred / Pending Hardware & Repo Hygiene Checks**:
   - `v0.4.0` Grove Street bridge `Data Abort` (`0x4A8 / 2168-0002`, Switch Mariko, `X[00]=0x0000000400000008`): **deferred** — needs original `v0.4.0` ELF before running:
     ```bash
@@ -50,7 +51,7 @@
       0x8b12a0 0x8b1314 0x8a3218 0x39a1d0 0x1a6904 0x1ae130 0x131084 0x1311a8 0x3492c8
     ```
   - Re-test `44.1kHz <-> 48kHz` User Track switching & `TwinFauza`'s 11 ped skin pack (`models/gta3.img`) on real hardware.
-  - Repo hygiene cleanup: legacy `release/v0.3.0/gta_sa.nro` (`12.3 MB`) is still tracked from `v0.3.0` — remove via `git rm release/v0.3.0/gta_sa.nro` in a `v0.6.0` chore/docs PR (matching `release/v0.3.1` cleanup), and prune merged local `v0.5.0` feature branches when convenient.
+  - Repo hygiene cleanup: legacy `release/v0.3.0/gta_sa.nro` (`12.3 MB`) is still tracked from `v0.3.0` — remove via `git rm release/v0.3.0/gta_sa.nro` in `v0.6.0` PR #2, and prune merged local `v0.5.0` feature branches when convenient.
 
 ## 3. Key Files & Architecture
 ### Switch C++ Port (`#ifdef __SWITCH__`)
@@ -78,7 +79,10 @@
 - `version_info.txt` — PyInstaller `VSVersionInfo` PE metadata (`0.5.0.0`, `CarlNX Installer`, `Project Ganton`).
 - `assets/splash_eax.jpeg` (`2720×1530`, `1.37 MB`) & `assets/splash_nvidia_qr.jpeg` (`2720×1530`, `807 KB`) — High-res repo originals; resized at build time to `1024×1024` into git-ignored `build/staged_assets/` (zero binary diff in git, bit-identical QR texels).
 - `build_public.ps1` — Builds `--onedir --windowed --noupx --contents-directory _internal` + dynamic multi-res `carlnx.ico` from `port/switch/icon.jpg` + module pruning (`ssl`, `_ssl`, `PIL._avif`, `PIL._webp`, `PIL._imagingcms`) + release `.zip` + SHA-256.
-- **Dev-Only (NEVER COMMIT)**: `carlnx_dev_converter.py`, `carlnx_log_checker.py`, `BUILD_NOTE.txt`, `.dev_converter_state.json`, `dev_dist/`, `dev_build/`, `dist/`, `build/`, `*.spec`, local `ps2_effects/models/effectsPC.txd`, `SEABED.IPL`.
+- **Dev-Only (NEVER COMMIT)**:
+  - `carlnx_dev_converter.py` (`v0.5.0` — `FullVideo` AIO Repack & Fast Mode with `movies/` support, `movies_included` flag in `carlnx_install.log`, `carlnx_txd_patcher` return-tuple fix, auto-clean tester saves/logs + `README_TESTER_RULES.txt`; `gta_sa.nro` `v0.5.0` itself stays `movie_null`).
+  - `dev_build/build_dev.ps1` — Builds `--onedir` (`dev_dist/CarlNX_Dev_Converter_v0.5.0/`) & `--onefile` (`dev_dist/CarlNX_Dev_Converter.exe`).
+  - `carlnx_log_checker.py`, `BUILD_NOTE.txt`, `.dev_converter_state.json`, `dev_dist/`, `dev_build/`, `dist/`, `build/`, `*.spec`, local `ps2_effects/models/effectsPC.txd`, `SEABED.IPL`.
 
 ### External References (Outside Repo — Strictly Read-Only)
 - `../sa_modern_v025_ref/` (`Almamu/sa_modern` `v0.2.5`) & `patches_ref/` (`5681_ps2_menu.patch`, `5684_display_settings.patch`, `5665_frame_pacing.patch`) — reserved for selective backports in **v1.2.0**.
@@ -86,8 +90,16 @@
 
 ## 4. Active `v0.6.0 BETA` PR Backlog (1 PR = 1 Branch = 1 Session)
 1. **PR #1 — `feat/v0.6.0-cheat-skin-overhaul` [READY TO START — Claude Code / Opus]**:
-   - **Goal**: Complete & categorized Debug/Cheat Menu (`Player`, `Wanted`, `Weapons`, `Vehicles`, `World/Time/Weather`, `Ped/Traffic`, `Teleport/Mission`) + persistent `settings.ini` config + **Ped Spawner & Safe Player Skin Changer** (with mandatory **Restore CJ** & safe `CStreaming::RequestModel`/`LoadAllRequestedModels`/`RwObject` & weapon/anim state guards).
-   - **Quick-Test Presets**: Include TwinFauza's 11 replaced `models/gta3.img` ped skins: `male01` (`7`), `bfori` (`9`), `bfyri` (`12`), `bfyst` (`13`), `bmori` (`14`), `ballas1` (`102`), `ballas2` (`103`), `ballas3` (`104`), `fam1` (`105`), `fam2` (`106`), `fam3` (`107`).
+   - **UI Blueprint (Project Sandstone-Inspired 2-Column Master-Detail)**:
+     - Semi-transparent dark overlay occupying ~70% left width, keeping ~30% right side open for live world/vehicle/skin preview + optional toggleable right-side **Action Log Feed**.
+     - **Header**: `DEBUG MENU` title + control hints (`L3+R3`/`B` close, D-Pad/L-R pane & value control) + compact 2-line telemetry (`FPS`, `POS X Y Z`, `TIME`, Switch `CPU/GPU/Temp/BAT` via `PortSwitchQuerySysInfo`).
+     - **Left Sidebar (Categories, teal-green active highlight + `X/N` bottom counter)**: `PLAYER`, `CHARACTER`, `WANTED`, `WEAPONS`, `VEHICLES` (Actions: Repair/Flip/Cheats + spawn sub-lists or `CARS`/`BIKES`/`AIRCRAFT`), `WORLD` (Time, Speed, Weather selector w/ `CYCLE [RELEASE]` + SA presets), `PED / TRAFFIC`, `TELEPORT` (Map Waypoint + Landmark/Interior `GO` presets + Mission/Cutscene skip), `SETTINGS` (`ACTION LOG OVERLAY`, `SAVE SETTINGS`, `RESTORE DEFAULTS` -> `settings.ini`).
+     - **Right Pane (Items)**: Gold/yellow non-selectable section subheaders (`ACTIONS`, `SPAWN`, `PRESETS`, `TIME`, `WEATHER`), right-aligned value indicators (`ON` green / `OFF` white / numeric sliders / `GO`), active `ON` selector prefix, and `X/M` bottom counter.
+   - **Core Functionality**:
+     - Complete native `CCheat` coverage across categories + persistent `settings.ini` save/load (`SAVE SETTINGS` / `RESTORE DEFAULTS`).
+     - **Safe Player Skin Changer & Ped Spawner (`CHARACTER`)**: Slot #1 MUST be **`RESTORE CJ`** (safely restores model `0` + clothes/rebuild). Include quick-test preset group for TwinFauza's 11 replaced `models/gta3.img` ped skins: `male01` (`7`), `bfori` (`9`), `bfyri` (`12`), `bfyst` (`13`), `bmori` (`14`), `ballas1` (`102`), `ballas2` (`103`), `ballas3` (`104`), `fam1` (`105`), `fam2` (`106`), `fam3` (`107`), plus browsable ped model ID selector/spawner.
+     - **Strict Crash Guards**: Validate `CModelInfo`, `CStreaming::RequestModel`/`LoadAllRequestedModels`, `RwObject`/clump validity, and preserve/re-sync weapon, vehicle-state, and animation state safely.
+   - **Out of Scope for PR #1**: NO C++ PS2 PostFX toggles (pure-asset installer policy) and NO experimental `GRAPHICS`/`STREAMING` render-scale/LOD hacks (reserved for `v0.7.0`).
    - **Expected Scoped Files**: `src/Game/FrontEnd/hud.cpp`, `src/Game/Core/Cheat.cpp`, `src/Game/Core/Pad.cpp`, `port/linux/platform/settings.cpp` (confirm exact list during Plan First).
 2. **PR #2 — `feat/v0.6.0-touchscreen-forwarder-docs` [PLANNED — Antigravity / Carbon]**:
    - **Goal**: Handheld **Touchscreen** menu support (`hidGetTouchScreenStates()` isolated in C11 behind `extern "C"`) for Pause Menu, Map pan/zoom/waypoint, and Debug/Cheat Menu selection + local-only BYO-keys **NRO-to-NSP Forwarder** guide + full `README.md` / `README_ID.md` sync + `git rm release/v0.3.0/gta_sa.nro` repo hygiene cleanup.

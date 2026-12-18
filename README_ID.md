@@ -58,7 +58,7 @@
 - **Perbaikan Interior Hening & Audio OpenAL 48 kHz Asli:** Menghilangkan jeda/*input lag* ~2,8 detik di interior hening (seperti rumah CJ), otomatis membuat `alsoft.ini` (`frequency=48000` lewat `ALSOFT_CONF`) agar tidak terjadi *double-resampling* 44,1 kHz, menambahkan cache *seek table* `dr_mp3` untuk User Tracks, serta memperbaiki nama stasiun radio yang terpotong di `carlnx.log`.
 - **Kalibrasi Kontrol Analog & Pilihan Layout:** Menambahkan *2D radial deadzone* sejati dengan saturasi luar 96% dan kurva respons, kalibrasi trigger analog **`ZL`/`ZR`**, penggabungan multi-controller Pad 0 (Handheld/Docked), *release latch* tombol muka pada `CMenuSystem`, pelindung navigasi menu/slider Pause berbasis *Schmitt-trigger*, serta opsi permanen **Control Layout (`MODERN` / `PS2 CLASSIC`)** + **Stick Deadzone (`10%–22%`)** yang tersimpan ke `settings.ini`.
 - **Dukungan Overlay SaltyNX / Status Monitor:** Modul native C11 `libnx` (`switch_saltynx.c`) yang melaporkan **FPS** dan **resolusi** langsung (`720p` Handheld / `1080p` Docked) ke Status Monitor Overlay & Ultrahand jika **SaltyNX ≥ 0.7.0** terpasang (aman tanpa beban jika tidak terpasang; bisa diatur lewat `SaltyNXOverlay=1` di `settings.ini`).
-- **PC GUI Installer Baru (`v0.5.0` `--onedir` `.zip`):** Beralih dari `--onefile` ke `--onedir` (`CarlNX_Installer_v0.5.0_win64.zip`, **19,13 MB**) lengkap dengan metadata PE Windows (`FileVersionInfo`), ikon aplikasi kustom, pemangkasan modul tak terpakai, serta staging splash `1024×1024` saat *build* (ketajaman QR Komunitas 1:1 tetap identik piksel demi piksel)—lolos **SentinelOne Static ML** sambil tetap mempertahankan alur BYOA dwibahasa (**EN / ID**).
+- **PC GUI Installer Baru (`v0.5.0` `--onedir` `.zip`):** Beralih dari `--onefile` ke `--onedir` (`CarlNX_Installer_v0.5.0_win64.zip`, **19,13 MiB**) lengkap dengan metadata PE Windows (`FileVersionInfo`), ikon aplikasi kustom, pemangkasan modul tak terpakai, serta staging splash `1024×1024` saat *build* (ketajaman QR Komunitas 1:1 tetap identik piksel demi piksel)—lolos **SentinelOne Static ML** sambil tetap mempertahankan alur BYOA dwibahasa (**EN / ID**).
 - **Performa & Stabilitas Teruji:** **58–60 FPS** di mode Handheld (OC ringan) / **46–52 FPS rata-rata** di clock standar, **teruji stabil 8+ jam**, 338 lagu MP3 User Tracks (`dr_mp3`), paket opsional **PS2 Visual Effects** berbasis aset murni (tanpa penurunan FPS), **HD Rumble** native `libnx`, dan ikon Switch **Kenney CC0**.
 
 ---
@@ -72,11 +72,11 @@
 | **Audio (SFX, Dialog & Radio)** | ✅ | **OpenAL Soft 1.21.1** (`48000 Hz` asli via auto-`alsoft.ini`) + **Vorbis** dari file `audio/` PC v1.0 asli |
 | **User Track Player** | ✅ | Mendukung `.mp3` (`dr_mp3` dengan *seek table*), `.ogg`, dan `.wav` di `user/User Tracks/` |
 | **Simpan / Muat & Timpa** | ✅ | Penyimpanan atomik `sdmc:/` — seluruh **8 slot PC v1.0** (`GTASAsf1..8.b`) & `settings.ini` |
-| **PC GUI Installer (`v0.5.0`)** | ✅ | Installer Windows dwibahasa **EN / ID** (`--onedir` `.zip`, `19,13 MB`), metadata PE, cek PC v1.0 & 16-stream (`>= 2,4 GB`), patcher BYOA `loadscs.txd` |
+| **PC GUI Installer (`v0.5.0`)** | ✅ | Installer Windows dwibahasa **EN / ID** (`--onedir` `.zip`, `19,13 MiB`), metadata PE, cek PC v1.0 & 16-stream (`>= 2,4 GB`), patcher BYOA `loadscs.txd` |
 | **Kontrol, Pertarungan & Rumble** | ✅ | 2D radial deadzone, pilihan **`MODERN` / `PS2 CLASSIC`**, analog `ZL`/`ZR` terkalibrasi, HD Rumble, ikon Switch & senjata ber-scope |
 | **SaltyNX / Status Monitor** | ✅ | Menampilkan FPS & resolusi (`720p`/`1080p`) di Status Monitor / Ultrahand (butuh SaltyNX ≥ 0.7.0; aman nonaktif otomatis jika tidak ada) |
 | **PS2 Visual Effects** | ✅ | Paket opsional aset murni (`timecyc.dat`, `SEABED.IPL`, `effects.fxp`, `effectsPC.txd`) |
-| **Menu Debug & Cheat** | ✅ | Tekan **`L3 + R3`** — nol beban FPS saat ditutup (perombakan kategori lengkap & *skin changer* dijadwalkan untuk `v0.6.0`) |
+| **Menu Debug & Cheat** | ✅ | Tekan **`L3 + R3`** — nol beban FPS saat ditutup (perombakan kategori 2 kolom & *skin changer* dalam QA untuk `v0.6.0`) |
 | **Mod Manual & GXT** | ✅ | Mod pengganti file langsung (`gta3.img`, tekstur, data, `.gxt`) didukung |
 | **CLEO & ModLoader (`.asi`)** | ❌ | Belum didukung di Switch (ditargetkan untuk riset & kolaborasi komunitas pada `v0.8.0–v1.0.0`) |
 | **Log Diagnostik & Keluar** | ✅ | `user/carlnx.log` aman dari crash (rotasi `carlnx.prev.log`, nama radio bersih) & keluar rapi ke `hbmenu` / HOME Menu |
@@ -175,9 +175,10 @@ Binary keluaran: `build/switch/gta_sa.nro`. Lihat [`CONTRIBUTING.md`](CONTRIBUTI
 
 | File (`v0.5.0 BETA`) | SHA-256 |
 | :--- | :--- |
+| `CarlNX_v0.5.0_BETA.zip` | `353bfee5798db9736d5dbc7e8c891f85b271db03bf9e769937a957900d67a2a2` |
+| `switch/CarlNX/gta_sa.nro` | `8371a320c92071b831a77bb19f208a23fb66384091d10b05fe2c818f72473743` |
 | `CarlNX_Installer_v0.5.0_win64.zip` | `7b86d9bfe1715c50e1dc94078d23861667e7451cefba24d29a4729fb518580c2` |
 | `CarlNX_Installer_v0.5.0/CarlNX_Installer.exe` | `ed966eec598dd0f58a223d922989d2733707f8eb1bb2dd7670fc0b916a12859b` |
-| `switch/CarlNX/gta_sa.nro` | `8371a320c92071b831a77bb19f208a23fb66384091d10b05fe2c818f72473743` |
 
 ---
 
@@ -193,8 +194,8 @@ Binary keluaran: `build/switch/gta_sa.nro`. Lihat [`CONTRIBUTING.md`](CONTRIBUTI
 
 ### Aktif & Mendatang
 - **`v0.6.0 BETA` (Perombakan Cheat/Debug, Skin Changer, Dokumentasi & Forwarder)**
-  - [ ] **Menu Debug & Cheat** lengkap berkategori (`Player`, `Wanted`, `Weapons`, `Vehicles`, `World/Time/Weather`, `Ped/Traffic`, `Teleport/Mission`) + konfigurasi permanen di `settings.ini`
-  - [ ] **Ped Spawner & Player Skin Changer Aman** (dengan tombol wajib Restore CJ & pengaman *streaming*)
+  - [ ] **Menu Debug & Cheat** 2 kolom lengkap berkategori (`Player`, `Character`, `Wanted`, `Weapons`, `Vehicles`, `World`, `Ped/Traffic`, `Teleport`, `Settings`) + preferensi permanen di `settings.ini` *(PR #1 dalam QA)*
+  - [ ] **Ped Spawner & Player Skin Changer Aman** (dengan tombol wajib `RESTORE CJ`, pengaman *crash* *streaming*/pakaian & preset cepat) *(PR #1 dalam QA)*
   - [ ] Dukungan **Touchscreen** Handheld untuk menu (`hidGetTouchScreenStates()` di C11) & panduan pembuatan **NRO-to-NSP Forwarder** lokal oleh pengguna (murni BYO keys; tidak pernah didistribusikan di sini)
   - [ ] Pembaruan dokumentasi dwibahasa (`README.md` / `README_ID.md`) & panduan pengguna secara menyeluruh
 - **`v0.7.0 BETA` (Grafis & Frame Pacing)**
@@ -246,7 +247,7 @@ Kami menyambut **Beta Tester perangkat asli (real-hardware)** dan **Developer C+
 - **dr_mp3 (mackron)** — Dekoder MP3 single-header untuk User Tracks
 - **Kishishako Magi / Holymagi (MoeDev / Project Ganton)** — Lead developer, porting Nintendo Switch & pemeliharaan
 - **[FuraHan](https://github.com/FuraHan) (NS3DX+)** — Kontributor & pengujian beta (GInput, riset eksperimental ModLoader/CLEO)
-- **Beta Tester & Komunitas** — **Poro**, **multifucctional**, **StevensND** (referensi overlay homebrew SaltyNX), **Maulana Alif Ramadhan** (mod GXT Bahasa Indonesia yang diuji di CarlNX), serta komunitas NS3DX+ / CarlNX
+- **Beta Tester & Komunitas** — **Poro**, **multifucctional**, **TwinFauza**, **StevensND** (referensi overlay homebrew SaltyNX), **Maulana Alif Ramadhan** (mod GXT Bahasa Indonesia yang diuji di CarlNX), serta komunitas NS3DX+ / CarlNX
 - **Claude** — Kontributor AI (porting, arsitektur & bantuan kode)
 - **Gemini** — Kontributor AI (*debugging*, analisis log telemetri & dokumentasi)
 
