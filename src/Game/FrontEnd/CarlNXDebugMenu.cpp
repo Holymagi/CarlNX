@@ -1,0 +1,2679 @@
+// CarlNX (Switch port): the L3 + R3 Debug / Cheat Menu (v0.6.0). A 2-column master-detail overlay: a category sidebar
+// and an item pane, a compact telemetry header, an optional Action Log feed, a safe player skin changer and ped
+// spawner, and native CCheat hooks. Port-only code: nothing here is part of the original game.
+//
+// Pad.cpp owns the L3 + R3 toggle, the input-bleed suppression and the release latches; it calls
+// CarlNXDebugMenuOnToggle / CarlNXDebugMenuOnInput / CarlNXDebugMenuTickCheats. hud.cpp draws the menu and the
+// FPS / watermark overlay through the CarlNXHud* / CarlNXTelemetry* functions below.
+#ifdef __SWITCH__
+
+#include "hud.h"
+#include "../Control/cheat.h"
+#include "../Animation/CutsceneMgr.h"
+#include "../Audio/PC/GameAudioEvents.h"
+#include "../Audio/AudioEngine.h"
+#include "../Clothes/clothes.h"
+#include "../Collision/ColStore.h"
+#include "../Control/replay.h"
+#include "../Control/script.h"
+#include "../Core/Camera.h"
+#include "../Core/Clock.h"
+#include "../Core/Game.h"
+#include "../Core/General.h"
+#include "../Core/Pools.h"
+#include "../Core/Timer.h"
+#include "../Core/TimeCycle.h"
+#include "../Core/World.h"
+#include "../Core/player.h"
+#include "../ModelInfo/ModelInfo.h"
+#include "../ModelInfo/PedModelInfo.h"
+#include "../Peds/PedGroup.h"
+#include "../Peds/PedIntelligence.h"
+#include "../Peds/PedType.h"
+#include "../Peds/copped.h"
+#include "../Peds/PlayerPed.h"
+#include "../Peds/population.h"
+#include "../Renderer/Streaming.h"
+#include "../Renderer/font.h"
+#include "../Renderer/sprite2d.h"
+#include "../Renderer/weather.h"
+#include "../Task/Task.h"
+#include "../Vehicles/Vehicle.h"
+#include "../Weapons/WeaponInfo.h"
+#include "../Core/ModelIds.h"
+#include "Frontend.h"
+#include "Radar.h"
+#include <stdarg.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+LONG ReadRegistryValue(const char *name, void *data, DWORD *type, DWORD size);
+LONG WriteRegistryString(const char *name, const char *value);
+
+extern bool portRateTrace;  // osw_linux.cpp: on while ShowFPS or this menu is (SwitchTraceFrame)
+
+extern "C" {
+void PortSwitchLog(const char *format, ...) __attribute__((format(printf, 1, 2)));
+void PortSwitchQuerySysInfo(int *outAppletType, int *outDocked,
+                            double *outFreeMB, double *outUsedMB, double *outTotalMB);
+void PortSwitchQueryHwInfo(int *outCpuMHz, int *outGpuMHz, int *outTempC, int *outBatteryPct);
+void PortSwitchRumbleTrigger(int profile, float intensity, int durationMs);
+
+int g_carlNXDebugMenuOpen   = 0;
+int g_carlNXActiveCheatMask = 0;
+}
+
+namespace {
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Categories and items
+// ---------------------------------------------------------------------------------------------------------------------
+
+enum CarlNXDebugCategory
+{
+    CAT_PLAYER = 0,
+    CAT_CHARACTER,
+    CAT_WANTED,
+    CAT_WEAPONS,
+    CAT_VEHICLES,
+    CAT_WORLD,
+    CAT_PEDS,
+    CAT_TELEPORT,
+    CAT_SETTINGS,
+    CAT_COUNT
+};
+
+static const char *const kCategoryNames[CAT_COUNT] = {
+    "PLAYER", "CHARACTER", "WANTED", "WEAPONS", "VEHICLES", "WORLD", "PED / TRAFFIC", "TELEPORT", "SETTINGS",
+};
+
+enum CarlNXDebugCheatMask
+{
+    DBG_CHEAT_MASK_NEVER_WANTED = 1 << 0,
+    DBG_CHEAT_MASK_INF_AMMO     = 1 << 1,
+    DBG_CHEAT_MASK_GOD_MODE     = 1 << 2,
+    DBG_CHEAT_MASK_SKIN         = 1 << 3
+};
+
+enum CarlNXDebugItemKind
+{
+    IK_HEADER = 0,
+    IK_ITEM
+};
+
+enum CarlNXDebugItemId
+{
+    IT_NONE = 0,
+
+    // PLAYER
+    IT_HEAL_MONEY,
+    IT_HEAL,
+    IT_SUICIDE,
+    IT_GOD_MODE,
+    IT_INF_OXYGEN,
+    IT_NEVER_HUNGRY,
+    IT_MEGA_JUMP,
+    IT_MEGA_PUNCH,
+    IT_MAX_RESPECT,
+    IT_MAX_SEXAPPEAL,
+    IT_MAX_STAMINA,
+    IT_MAX_MUSCLE,
+    IT_FAT,
+    IT_SKINNY,
+
+    // CHARACTER
+    IT_RESTORE_CJ,
+    IT_TF_MODE,
+    IT_PED_ID,
+    IT_PED_APPLY,
+    IT_PED_SPAWN,
+    IT_PED_CLEAR,
+
+    // WANTED
+    IT_CLEAR_WANTED,
+    IT_WANTED_UP,
+    IT_WANTED_MAX,
+    IT_NEVER_WANTED,
+
+    // WEAPONS
+    IT_WEAP1,
+    IT_WEAP2,
+    IT_WEAP3,
+    IT_INF_AMMO,
+    IT_HITMAN,
+    IT_DRIVEBY,
+    IT_PARACHUTE,
+    IT_JETPACK,
+
+    // VEHICLES
+    IT_REPAIR,
+    IT_FLIP,
+    IT_DOORS,
+    IT_BLOWUP,
+    IT_NITRO,
+    IT_FLYING_CARS,
+    IT_DRIVE_WATER,
+    IT_INVISIBLE_CARS,
+    IT_SMASH_BOOM,
+    IT_INSANE_HANDLING,
+    IT_VEH_SKILLS,
+
+    // WORLD
+    IT_TIME,
+    IT_LOCK_MIDNIGHT,
+    IT_LOCK_DUSK,
+    IT_SPEED,
+    IT_WEATHER,
+
+    // PED / TRAFFIC
+    IT_RIOT,
+    IT_PEDS_ATTACK,
+    IT_PEDS_WEAPONS,
+    IT_MAYHEM,
+    IT_RECRUIT,
+    IT_RECRUIT_AK,
+    IT_RECRUIT_RPG,
+    IT_MAD_DRIVERS,
+    IT_GREEN_LIGHTS,
+    IT_PINK_TRAFFIC,
+    IT_BLACK_TRAFFIC,
+    IT_REDUCED_TRAFFIC,
+
+    // TELEPORT
+    IT_WAYPOINT,
+    IT_SKIP_CUTSCENE,
+    IT_SKIP_MISSION,
+
+    // SETTINGS
+    IT_ACTION_LOG,
+    IT_FPS,
+    IT_WATERMARK,
+    IT_RATE_TRACE,
+    IT_SAVE,
+    IT_DEFAULTS,
+    IT_CLEAR_CHEATS,
+
+    // ranges
+    IT_TF_BASE     = 100,  // + TwinFauza preset index
+    IT_SPAWN_BASE  = 200,  // + kVehicleSpawns index
+    IT_TP_BASE     = 300,  // + kTeleportPresets index
+    IT_WX_BASE     = 400   // + kWeatherPresets index
+};
+
+struct CarlNXDebugItem
+{
+    int         kind;
+    int         id;
+    const char *label;
+};
+
+#define DBG_H(label)      { IK_HEADER, IT_NONE, label }
+#define DBG_I(id, label)  { IK_ITEM, id, label }
+
+// ---- data tables ----------------------------------------------------------------------------------------------------
+
+struct CarlNXNamedModel
+{
+    const char *name;
+    int32       modelId;
+};
+
+// TwinFauza's replaced models/gta3.img ped skins (community tester pack)
+static const CarlNXNamedModel kTwinFauzaSkins[] = {
+    { "male01",   7 },  { "bfori",    9 },  { "bfyri",   12 }, { "bfyst",   13 },
+    { "bmori",   14 },  { "ballas1", 102 }, { "ballas2", 103 }, { "ballas3", 104 },
+    { "fam1",   105 },  { "fam2",    106 }, { "fam3",    107 },
+};
+static const int kTwinFauzaCount = (int)(sizeof(kTwinFauzaSkins) / sizeof(kTwinFauzaSkins[0]));
+
+static const CarlNXNamedModel kVehicleSpawns[] = {
+    // cars (0..11)
+    { "Infernus",   MODEL_INFERNUS }, { "Turismo",  MODEL_TURISMO },  { "Bullet",   MODEL_BULLET },
+    { "Cheetah",    MODEL_CHEETAH },  { "Banshee",  MODEL_BANSHEE },  { "Sultan",   MODEL_SULTAN },
+    { "Elegy",      MODEL_ELEGY },    { "Savanna",  MODEL_SAVANNA },  { "Hotring",  MODEL_HOTRING },
+    { "Sandking",   MODEL_SANDKING }, { "Patriot",  MODEL_PATRIOT },  { "Monster",  MODEL_MONSTER },
+    // bikes (12..18)
+    { "NRG-500",    MODEL_NRG500 },   { "FCR-900",  MODEL_FCR900 },   { "PCJ-600",  MODEL_PCJ600 },
+    { "Sanchez",    MODEL_SANCHEZ },  { "Freeway",  MODEL_FREEWAY },  { "BMX",      MODEL_BMX },
+    { "Quad",       MODEL_QUAD },
+    // air / sea (19..25)
+    { "Maverick",   MODEL_MAVERICK }, { "Sparrow",  MODEL_SPARROW },  { "Seasparrow", MODEL_SEASPAR },
+    { "Dodo",       MODEL_DODO },     { "Stuntplane", MODEL_STUNT },  { "Shamal",   MODEL_SHAMAL },
+    { "Jetmax",     MODEL_JETMAX },
+    // military (26..29)
+    { "Rhino",      MODEL_RHINO },    { "Hydra",    MODEL_HYDRA },    { "Hunter",   MODEL_HUNTER },
+    { "Vortex",     MODEL_VORTEX },
+};
+static const int kVehicleSpawnCount = (int)(sizeof(kVehicleSpawns) / sizeof(kVehicleSpawns[0]));
+
+struct CarlNXPresetLocation
+{
+    const char *label;
+    float x;
+    float y;
+    float z;
+    float headingDeg;
+};
+
+// z is a hint for the ground probe (ExecuteSafeTeleport keeps the hit within 25 m of it)
+static const CarlNXPresetLocation kTeleportPresets[] = {
+    { "Grove Street",        2495.0f, -1687.0f,  13.5f,   0.0f },
+    { "LS Airport",          1685.8f, -2241.5f,  13.5f, 180.0f },
+    { "Santa Maria Beach",    343.5f, -1798.5f,   4.7f, 180.0f },
+    { "Madd Dogg's Crib",    1267.8f,  -781.8f,  91.0f, 180.0f },
+    { "Mount Chiliad",      -2317.5f, -1637.5f, 483.7f,  30.0f },
+    { "San Fierro Garage",  -2026.5f,   156.5f,  28.8f, 270.0f },
+    { "SF Airport",         -1422.1f,  -287.4f,  14.1f, 135.0f },
+    { "Las Venturas Strip",  2037.2f,  1343.2f,  10.8f, 180.0f },
+    { "Four Dragons Casino", 2027.4f,  1008.2f,  10.8f, 270.0f },
+    { "LV Airport",          1705.2f,  1607.8f,  10.0f,  90.0f },
+    { "Area 69 Gate",         213.8f,  1866.0f,  13.1f, 180.0f },
+};
+static const int kTeleportPresetCount = (int)(sizeof(kTeleportPresets) / sizeof(kTeleportPresets[0]));
+
+struct CarlNXWeatherPreset
+{
+    const char  *label;
+    CheatFunction fn;
+};
+
+static const CarlNXWeatherPreset kWeatherPresets[] = {
+    { "Sunny",        CCheat::SunnyWeatherCheat },
+    { "Extra Sunny",  CCheat::ExtraSunnyWeatherCheat },
+    { "Cloudy",       CCheat::CloudyWeatherCheat },
+    { "Rainy",        CCheat::RainyWeatherCheat },
+    { "Foggy",        CCheat::FoggyWeatherCheat },
+    { "Thunderstorm", CCheat::StormCheat },
+    { "Sandstorm",    CCheat::SandstormCheat },
+};
+static const int kWeatherPresetCount = (int)(sizeof(kWeatherPresets) / sizeof(kWeatherPresets[0]));
+
+// the selector's names for weather types 0..WEATHER_SANDSTORM_DESERT (underwater / extra colours are left out)
+static const char *const kWeatherNames[] = {
+    "EXTRASUNNY LA", "SUNNY LA", "EXTRASUNNY SMOG LA", "SUNNY SMOG LA", "CLOUDY LA",
+    "SUNNY SF", "EXTRASUNNY SF", "CLOUDY SF", "RAINY SF", "FOGGY SF",
+    "SUNNY LV", "EXTRASUNNY LV", "CLOUDY LV",
+    "EXTRASUNNY COUNTRY", "SUNNY COUNTRY", "CLOUDY COUNTRY", "RAINY COUNTRY",
+    "EXTRASUNNY DESERT", "SUNNY DESERT", "SANDSTORM DESERT",
+};
+static const int kWeatherNameCount = (int)(sizeof(kWeatherNames) / sizeof(kWeatherNames[0]));
+
+// plain CCheat toggles: CCheat::ActivateCheat calls the cheat's function (which flips its own flag) or flips the flag
+struct CarlNXCheatToggle
+{
+    int         item;
+    int         cheat;
+    const char *logName;
+};
+
+static const CarlNXCheatToggle kCheatToggles[] = {
+    { IT_INF_OXYGEN,      CCheat::SCUBA_CHEAT,                  "INFINITE OXYGEN" },
+    { IT_NEVER_HUNGRY,    CCheat::NOFOOD_CHEAT,                 "NEVER HUNGRY" },
+    { IT_MEGA_JUMP,       CCheat::HIGHJUMP_CHEAT,               "MEGA JUMP" },
+    { IT_MEGA_PUNCH,      CCheat::SUPERPUNCH_CHEAT,             "MEGA PUNCH" },
+    { IT_MAX_RESPECT,     CCheat::RESPECT_CHEAT,                "MAX RESPECT" },
+    { IT_MAX_SEXAPPEAL,   CCheat::SEXAPPEAL_CHEAT,              "MAX SEX APPEAL" },
+    { IT_DRIVEBY,         CCheat::DRIVEBY_CHEAT,                "AIM WHILE DRIVING" },
+    { IT_NITRO,           CCheat::NITRO_CHEAT,                  "ALL CARS NITRO" },
+    { IT_FLYING_CARS,     CCheat::FLYINGCARS_CHEAT,             "FLYING CARS" },
+    { IT_DRIVE_WATER,     CCheat::BACKTOTHEFUTURE_CHEAT,        "DRIVE ON WATER" },
+    { IT_INVISIBLE_CARS,  CCheat::ONLYRENDERWHEELS_CHEAT,       "INVISIBLE CARS" },
+    { IT_SMASH_BOOM,      CCheat::VEHICLEOFDEATH_CHEAT,         "SMASH N BOOM" },
+    { IT_INSANE_HANDLING, CCheat::STRONGGRIP_CHEAT,             "INSANE HANDLING" },
+    { IT_LOCK_MIDNIGHT,   CCheat::MIDNIGHT_CHEAT,               "LOCK MIDNIGHT" },
+    { IT_LOCK_DUSK,       CCheat::DUSK_CHEAT,                   "LOCK ORANGE SKY" },
+    { IT_RIOT,            CCheat::RIOT_CHEAT,                   "RIOT MODE" },
+    { IT_PEDS_ATTACK,     CCheat::EVERYBODYATTACKSPLAYER_CHEAT, "PEDS ATTACK YOU" },
+    { IT_PEDS_WEAPONS,    CCheat::WEAPONSFORALL_CHEAT,          "PEDS HAVE WEAPONS" },
+    { IT_MAYHEM,          CCheat::MAYHEM_CHEAT,                 "PEDS ATTACK EACH OTHER" },
+    { IT_RECRUIT,         CCheat::RECRUITME_CHEAT,              "RECRUIT ANYONE 9MM" },
+    { IT_RECRUIT_AK,      CCheat::RECRUITME_AK47_CHEAT,         "RECRUIT ANYONE AK47" },
+    { IT_RECRUIT_RPG,     CCheat::RECRUITME_ROCKET_CHEAT,       "RECRUIT ANYONE ROCKETS" },
+    { IT_MAD_DRIVERS,     CCheat::MADDRIVERS_CHEAT,             "AGGRESSIVE DRIVERS" },
+    { IT_GREEN_LIGHTS,    CCheat::TRAFFICLIGHTS_CHEAT,          "ALL GREEN LIGHTS" },
+    { IT_PINK_TRAFFIC,    CCheat::PINKCARS_CHEAT,               "PINK TRAFFIC" },
+    { IT_BLACK_TRAFFIC,   CCheat::BLACKCARS_CHEAT,              "BLACK TRAFFIC" },
+    { IT_REDUCED_TRAFFIC, CCheat::WASTELAND_CHEAT,              "REDUCED TRAFFIC" },
+};
+static const int kCheatToggleCount = (int)(sizeof(kCheatToggles) / sizeof(kCheatToggles[0]));
+
+// ---- per-category item lists ----------------------------------------------------------------------------------------
+
+static const CarlNXDebugItem kItemsPlayer[] = {
+    DBG_H("ACTIONS"),
+    DBG_I(IT_HEAL_MONEY,    "Health + Armor + $250k"),
+    DBG_I(IT_HEAL,          "Heal Full"),
+    DBG_I(IT_SUICIDE,       "Suicide"),
+    DBG_H("TOGGLES"),
+    DBG_I(IT_GOD_MODE,      "God Mode (Invincible)"),
+    DBG_I(IT_INF_OXYGEN,    "Infinite Oxygen"),
+    DBG_I(IT_NEVER_HUNGRY,  "Never Hungry"),
+    DBG_I(IT_MEGA_JUMP,     "Mega Jump"),
+    DBG_I(IT_MEGA_PUNCH,    "Mega Punch"),
+    DBG_I(IT_MAX_RESPECT,   "Max Respect"),
+    DBG_I(IT_MAX_SEXAPPEAL, "Max Sex Appeal"),
+    DBG_H("STATS"),
+    DBG_I(IT_MAX_STAMINA,   "Max Stamina"),
+    DBG_I(IT_MAX_MUSCLE,    "Max Muscle"),
+    DBG_I(IT_FAT,           "Max Fat"),
+    DBG_I(IT_SKINNY,        "Skinny"),
+};
+
+static const CarlNXDebugItem kItemsCharacter[] = {
+    DBG_H("PLAYER SKIN"),
+    DBG_I(IT_RESTORE_CJ,    "RESTORE CJ"),
+    DBG_H("TWINFAUZA 11-SKIN PRESETS"),
+    DBG_I(IT_TF_MODE,       "Preset Action"),
+    DBG_I(IT_TF_BASE + 0,   NULL),
+    DBG_I(IT_TF_BASE + 1,   NULL),
+    DBG_I(IT_TF_BASE + 2,   NULL),
+    DBG_I(IT_TF_BASE + 3,   NULL),
+    DBG_I(IT_TF_BASE + 4,   NULL),
+    DBG_I(IT_TF_BASE + 5,   NULL),
+    DBG_I(IT_TF_BASE + 6,   NULL),
+    DBG_I(IT_TF_BASE + 7,   NULL),
+    DBG_I(IT_TF_BASE + 8,   NULL),
+    DBG_I(IT_TF_BASE + 9,   NULL),
+    DBG_I(IT_TF_BASE + 10,  NULL),
+    DBG_H("PED MODEL BROWSER"),
+    DBG_I(IT_PED_ID,        "Ped Model ID"),
+    DBG_I(IT_PED_APPLY,     "Apply Player Skin"),
+    DBG_I(IT_PED_SPAWN,     "Spawn Ped In Front"),
+    DBG_I(IT_PED_CLEAR,     "Remove Spawned Peds"),
+};
+
+static const CarlNXDebugItem kItemsWanted[] = {
+    DBG_H("WANTED LEVEL"),
+    DBG_I(IT_CLEAR_WANTED,  "Clear Wanted Level"),
+    DBG_I(IT_WANTED_UP,     "+2 Wanted Stars"),
+    DBG_I(IT_WANTED_MAX,    "6-Star Max Wanted"),
+    DBG_I(IT_NEVER_WANTED,  "Lock: Never Wanted"),
+};
+
+static const CarlNXDebugItem kItemsWeapons[] = {
+    DBG_H("WEAPON SETS"),
+    DBG_I(IT_WEAP1,         "Weapon Set 1"),
+    DBG_I(IT_WEAP2,         "Weapon Set 2"),
+    DBG_I(IT_WEAP3,         "Weapon Set 3"),
+    DBG_H("EXTRAS"),
+    DBG_I(IT_INF_AMMO,      "Infinite Ammo (No Reload)"),
+    DBG_I(IT_HITMAN,        "Hitman Level All Weapons"),
+    DBG_I(IT_DRIVEBY,       "Aim While Driving"),
+    DBG_I(IT_PARACHUTE,     "Give Parachute"),
+    DBG_I(IT_JETPACK,       "Spawn Jetpack"),
+};
+
+#define DBG_SPAWN(n) DBG_I(IT_SPAWN_BASE + (n), NULL)
+static const CarlNXDebugItem kItemsVehicles[] = {
+    DBG_H("ACTIONS"),
+    DBG_I(IT_REPAIR,          "Repair Current Vehicle"),
+    DBG_I(IT_FLIP,            "Flip Upright"),
+    DBG_I(IT_DOORS,           "Door Locks"),
+    DBG_I(IT_BLOWUP,          "Blow Up All Cars"),
+    DBG_H("VEHICLE CHEATS"),
+    DBG_I(IT_NITRO,           "All Cars Have Nitro"),
+    DBG_I(IT_FLYING_CARS,     "Flying Cars"),
+    DBG_I(IT_DRIVE_WATER,     "Drive On Water"),
+    DBG_I(IT_INVISIBLE_CARS,  "Invisible Cars"),
+    DBG_I(IT_SMASH_BOOM,      "Smash N Boom"),
+    DBG_I(IT_INSANE_HANDLING, "Insane Handling"),
+    DBG_I(IT_VEH_SKILLS,      "Max Driving Skills"),
+    DBG_H("SPAWN - CARS"),
+    DBG_SPAWN(0),  DBG_SPAWN(1),  DBG_SPAWN(2),  DBG_SPAWN(3),  DBG_SPAWN(4),  DBG_SPAWN(5),
+    DBG_SPAWN(6),  DBG_SPAWN(7),  DBG_SPAWN(8),  DBG_SPAWN(9),  DBG_SPAWN(10), DBG_SPAWN(11),
+    DBG_H("SPAWN - BIKES"),
+    DBG_SPAWN(12), DBG_SPAWN(13), DBG_SPAWN(14), DBG_SPAWN(15), DBG_SPAWN(16), DBG_SPAWN(17),
+    DBG_SPAWN(18),
+    DBG_H("SPAWN - AIRCRAFT / BOATS"),
+    DBG_SPAWN(19), DBG_SPAWN(20), DBG_SPAWN(21), DBG_SPAWN(22), DBG_SPAWN(23), DBG_SPAWN(24),
+    DBG_SPAWN(25),
+    DBG_H("SPAWN - MILITARY"),
+    DBG_SPAWN(26), DBG_SPAWN(27), DBG_SPAWN(28), DBG_SPAWN(29),
+};
+#undef DBG_SPAWN
+
+static const CarlNXDebugItem kItemsWorld[] = {
+    DBG_H("TIME"),
+    DBG_I(IT_TIME,          "Time Of Day"),
+    DBG_I(IT_LOCK_MIDNIGHT, "Lock: Always Midnight"),
+    DBG_I(IT_LOCK_DUSK,     "Lock: Orange Sky"),
+    DBG_H("GAME SPEED"),
+    DBG_I(IT_SPEED,         "Game Speed"),
+    DBG_H("WEATHER"),
+    DBG_I(IT_WEATHER,       "Weather"),
+    DBG_I(IT_WX_BASE + 0,   NULL),
+    DBG_I(IT_WX_BASE + 1,   NULL),
+    DBG_I(IT_WX_BASE + 2,   NULL),
+    DBG_I(IT_WX_BASE + 3,   NULL),
+    DBG_I(IT_WX_BASE + 4,   NULL),
+    DBG_I(IT_WX_BASE + 5,   NULL),
+    DBG_I(IT_WX_BASE + 6,   NULL),
+};
+
+static const CarlNXDebugItem kItemsPeds[] = {
+    DBG_H("PEDS"),
+    DBG_I(IT_RIOT,            "Riot Mode"),
+    DBG_I(IT_PEDS_ATTACK,     "Peds Attack You"),
+    DBG_I(IT_PEDS_WEAPONS,    "Peds Have Weapons"),
+    DBG_I(IT_MAYHEM,          "Peds Attack Each Other"),
+    DBG_I(IT_RECRUIT,         "Recruit Anyone (9mm)"),
+    DBG_I(IT_RECRUIT_AK,      "Recruit Anyone (AK-47)"),
+    DBG_I(IT_RECRUIT_RPG,     "Recruit Anyone (Rockets)"),
+    DBG_H("TRAFFIC"),
+    DBG_I(IT_MAD_DRIVERS,     "Aggressive Drivers"),
+    DBG_I(IT_GREEN_LIGHTS,    "All Green Lights"),
+    DBG_I(IT_PINK_TRAFFIC,    "Pink Traffic"),
+    DBG_I(IT_BLACK_TRAFFIC,   "Black Traffic"),
+    DBG_I(IT_REDUCED_TRAFFIC, "Reduced Traffic"),
+};
+
+static const CarlNXDebugItem kItemsTeleport[] = {
+    DBG_H("MAP"),
+    DBG_I(IT_WAYPOINT,      "Map Waypoint"),
+    DBG_H("LANDMARKS"),
+    DBG_I(IT_TP_BASE + 0,   NULL),
+    DBG_I(IT_TP_BASE + 1,   NULL),
+    DBG_I(IT_TP_BASE + 2,   NULL),
+    DBG_I(IT_TP_BASE + 3,   NULL),
+    DBG_I(IT_TP_BASE + 4,   NULL),
+    DBG_I(IT_TP_BASE + 5,   NULL),
+    DBG_I(IT_TP_BASE + 6,   NULL),
+    DBG_I(IT_TP_BASE + 7,   NULL),
+    DBG_I(IT_TP_BASE + 8,   NULL),
+    DBG_I(IT_TP_BASE + 9,   NULL),
+    DBG_I(IT_TP_BASE + 10,  NULL),
+    DBG_H("MISSION / CUTSCENE"),
+    DBG_I(IT_SKIP_CUTSCENE, "Skip Cutscene"),
+    DBG_I(IT_SKIP_MISSION,  "Skip Mission"),
+};
+
+static const CarlNXDebugItem kItemsSettings[] = {
+    DBG_H("OVERLAY"),
+    DBG_I(IT_ACTION_LOG,    "Action Log Overlay"),
+    DBG_I(IT_FPS,           "FPS Counter"),
+    DBG_I(IT_WATERMARK,     "Beta Watermark"),
+    DBG_I(IT_RATE_TRACE,    "Port Rate Trace"),
+    DBG_H("PREFERENCES"),
+    DBG_I(IT_SAVE,          "Save Settings"),
+    DBG_I(IT_DEFAULTS,      "Restore Defaults"),
+    DBG_H("CHEATS"),
+    DBG_I(IT_CLEAR_CHEATS,  "Disable All Cheats"),
+};
+
+#undef DBG_H
+#undef DBG_I
+
+static const CarlNXDebugItem *GetCategoryItems(int cat, int *outCount)
+{
+#define DBG_RET(arr)                                                         \
+    do                                                                       \
+    {                                                                        \
+        *outCount = (int)(sizeof(arr) / sizeof(arr[0]));                     \
+        return arr;                                                          \
+    } while (0)
+    switch (cat)
+    {
+    case CAT_PLAYER:    DBG_RET(kItemsPlayer);
+    case CAT_CHARACTER: DBG_RET(kItemsCharacter);
+    case CAT_WANTED:    DBG_RET(kItemsWanted);
+    case CAT_WEAPONS:   DBG_RET(kItemsWeapons);
+    case CAT_VEHICLES:  DBG_RET(kItemsVehicles);
+    case CAT_WORLD:     DBG_RET(kItemsWorld);
+    case CAT_PEDS:      DBG_RET(kItemsPeds);
+    case CAT_TELEPORT:  DBG_RET(kItemsTeleport);
+    default:            DBG_RET(kItemsSettings);
+    }
+#undef DBG_RET
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// State
+// ---------------------------------------------------------------------------------------------------------------------
+
+static bool s_hudPrefsLoaded = false;
+static bool s_showFps        = true;
+static bool s_showWatermark  = true;
+static bool s_showActionLog  = true;
+static bool s_neverWanted    = false;
+static bool s_infAmmo        = false;
+static bool s_godMode        = false;
+
+static CPlayerPed *s_godSavedPed        = NULL;
+static bool        s_godSavedBullets    = false;
+static bool        s_godSavedFlames     = false;
+static bool        s_godSavedCollisions = false;
+static bool        s_godSavedMelee      = false;
+static bool        s_godSavedExplosions = false;
+
+static int   s_category              = CAT_PLAYER;
+static int   s_focusItems            = 0;   // 0 = sidebar, 1 = item pane
+static int   s_selected[CAT_COUNT];         // selected item index per category (always an IK_ITEM)
+static float s_scrollPos[CAT_COUNT];        // eased first visible row
+static int   s_scrollTarget[CAT_COUNT];
+static bool  s_selectionInit         = false;
+static int   s_horizRepeatCount      = 0;
+
+// CHARACTER
+static int   s_skinHeldModel = -1;  // the non-CJ ped model the player wears (mission-required ref held), or -1
+static int   s_pedBrowseId   = 7;
+static int   s_tfSpawnMode   = 0;   // TwinFauza presets: 0 = apply as player skin, 1 = spawn as ped
+static DWORD s_skinAutoRestoreNextMs = 0;
+enum { kMaxSpawnedPeds = 8, kMinFreePedSlots = 8, kMaxPedModelId = 320 };
+static int32 s_spawnedPedRefs[kMaxSpawnedPeds];
+static int   s_spawnedPedNext = 0;
+
+// WORLD
+static int   s_weatherSel = -1;  // -1 = CYCLE [RELEASE]
+
+// Throttled telemetry cache (0.75s interval; NEVER polled when both Debug Menu and ShowFPS are off)
+static const DWORD  kTelemetryIntervalMs = 750;
+static DWORD        s_telemLastPollMs    = 0;
+static unsigned int s_telemFrameAccum    = 0;
+static unsigned int s_telemCachedFps     = 0;
+static int          s_telemCachedDocked  = 0;
+static double       s_telemFreeMB        = 0.0;
+static double       s_telemUsedMB        = 0.0;
+static double       s_telemTotalMB       = 0.0;
+static bool         s_telemHasMemSample  = false;
+static int          s_telemCpuMHz        = -1;
+static int          s_telemGpuMHz        = -1;
+static int          s_telemTempC         = -1;
+static int          s_telemBatteryPct    = -1;
+static char         s_fpsOverlayText[24] = "FPS --";
+static char         s_telemLine1[128]    = "FPS --";
+
+static char  s_statusMsg[64] = "";
+static bool  s_statusIsError = false;
+static DWORD s_statusUntilMs = 0;
+
+// Action Log feed (newest last)
+enum { kActionLogLines = 6, kActionLogLen = 48 };
+static const DWORD kActionLogLifeMs = 8000;
+static char  s_actionLog[kActionLogLines][kActionLogLen];
+static DWORD s_actionLogMs[kActionLogLines];
+static int   s_actionLogCount = 0;
+
+// PR3 (2168-0002): rapid teleports stack LoadScene's mass RwObject delete + recreate faster than the render thread
+// and Mesa/nouveau can retire the freed GPU buffers (deferred until their fences signal), exhausting
+// nouveau_heap_alloc. Require wall time AND rendered frames between teleports so the queue drains in between.
+static const DWORD  kTeleportCooldownMs     = 1500;
+static const UInt32 kTeleportMinFrames      = 30;
+static const int    kTeleportMaxModelEvicts = 256;
+static DWORD  s_lastTeleportMs    = 0;
+static UInt32 s_lastTeleportFrame = 0;
+static bool   s_hasTeleported     = false;
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Preferences, status and Action Log
+// ---------------------------------------------------------------------------------------------------------------------
+
+static bool ReadIniBool(const char *key, bool defaultVal)
+{
+    char value[16];
+    DWORD type = 0;
+    memset(value, 0, sizeof(value));
+    if (ReadRegistryValue(key, value, &type, sizeof(value) - 1) != 0)
+        return defaultVal;
+    return type == 4 ? (*(DWORD *)value != 0) : (atoi(value) != 0);
+}
+
+static int ReadIniInt(const char *key, int defaultVal)
+{
+    char value[16];
+    DWORD type = 0;
+    memset(value, 0, sizeof(value));
+    if (ReadRegistryValue(key, value, &type, sizeof(value) - 1) != 0)
+        return defaultVal;
+    return type == 4 ? (int)*(DWORD *)value : atoi(value);
+}
+
+static void EnsureDebugPrefsLoaded()
+{
+    if (s_hudPrefsLoaded)
+        return;
+    s_hudPrefsLoaded = true;
+    s_showFps        = ReadIniBool("ShowFPS", true);
+    s_showWatermark  = ReadIniBool("ShowWatermark", true);
+    s_showActionLog  = ReadIniBool("DbgActionLog", true);
+    int cat          = ReadIniInt("DbgLastCategory", CAT_PLAYER);
+    s_category       = (cat >= 0 && cat < CAT_COUNT) ? cat : CAT_PLAYER;
+}
+
+static void SaveDebugHudPrefs()
+{
+    WriteRegistryString("ShowFPS",       s_showFps ? "1" : "0");
+    WriteRegistryString("ShowWatermark", s_showWatermark ? "1" : "0");
+}
+
+static void SaveAllDebugPrefs()
+{
+    char cat[8];
+    snprintf(cat, sizeof(cat), "%d", s_category);
+    SaveDebugHudPrefs();
+    WriteRegistryString("DbgActionLog",    s_showActionLog ? "1" : "0");
+    WriteRegistryString("DbgLastCategory", cat);
+}
+
+static void SetDebugStatus(const char *msg, bool isError)
+{
+    strncpy(s_statusMsg, msg, sizeof(s_statusMsg) - 1);
+    s_statusMsg[sizeof(s_statusMsg) - 1] = '\0';
+    s_statusIsError = isError;
+    s_statusUntilMs = GetTickCount() + 2600;
+}
+
+static void DebugMenuOk(const char *msg)
+{
+    SetDebugStatus(msg, false);
+    AudioEngine.ReportFrontendAudioEvent(AUDIO_EVENT_FRONTEND_SELECT, 0.0f, 1.0f);
+}
+
+static void DebugMenuError(const char *msg)
+{
+    SetDebugStatus(msg, true);
+    AudioEngine.ReportFrontendAudioEvent(AUDIO_EVENT_FRONTEND_ERROR, 0.0f, 1.0f);
+}
+
+static void ActionLog(const char *format, ...) __attribute__((format(printf, 1, 2)));
+static void ActionLog(const char *format, ...)
+{
+    if (s_actionLogCount == kActionLogLines)
+    {
+        for (int i = 1; i < kActionLogLines; i++)
+        {
+            memcpy(s_actionLog[i - 1], s_actionLog[i], kActionLogLen);
+            s_actionLogMs[i - 1] = s_actionLogMs[i];
+        }
+        s_actionLogCount--;
+    }
+    va_list args;
+    va_start(args, format);
+    vsnprintf(s_actionLog[s_actionLogCount], kActionLogLen, format, args);
+    va_end(args);
+    s_actionLogMs[s_actionLogCount] = GetTickCount();
+    s_actionLogCount++;
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Cheat state helpers
+// ---------------------------------------------------------------------------------------------------------------------
+
+static void SyncActiveCheatMask()
+{
+    int mask = 0;
+    if (s_neverWanted)        mask |= DBG_CHEAT_MASK_NEVER_WANTED;
+    if (s_infAmmo)            mask |= DBG_CHEAT_MASK_INF_AMMO;
+    if (s_godMode)            mask |= DBG_CHEAT_MASK_GOD_MODE;
+    if (s_skinHeldModel > 0)  mask |= DBG_CHEAT_MASK_SKIN;
+    g_carlNXActiveCheatMask = mask;
+}
+
+static void ApplyGodModeFlags(CPlayerPed *pPed)
+{
+    pPed->m_nPhysicalFlags.bNotDamagedByBullets    = 1;
+    pPed->m_nPhysicalFlags.bNotDamagedByFlames     = 1;
+    pPed->m_nPhysicalFlags.bNotDamagedByCollisions = 1;
+    pPed->m_nPhysicalFlags.bNotDamagedByMelee      = 1;
+    pPed->m_nPhysicalFlags.bIgnoresExplosions      = 1;
+    const float maxHealth = (float)CWorld::Players[0].MaxHealth;
+    if (pPed->m_nHealth < maxHealth)
+        pPed->m_nHealth = maxHealth;
+}
+
+static void SetGodMode(bool enable)
+{
+    CPlayerPed *pPed = FindPlayerPed();
+    if (enable)
+    {
+        if (pPed)
+        {
+            s_godSavedPed        = pPed;
+            s_godSavedBullets    = pPed->m_nPhysicalFlags.bNotDamagedByBullets != 0;
+            s_godSavedFlames     = pPed->m_nPhysicalFlags.bNotDamagedByFlames != 0;
+            s_godSavedCollisions = pPed->m_nPhysicalFlags.bNotDamagedByCollisions != 0;
+            s_godSavedMelee      = pPed->m_nPhysicalFlags.bNotDamagedByMelee != 0;
+            s_godSavedExplosions = pPed->m_nPhysicalFlags.bIgnoresExplosions != 0;
+            ApplyGodModeFlags(pPed);
+        }
+    }
+    else if (pPed)
+    {
+        const bool samePed = (pPed == s_godSavedPed);
+        pPed->m_nPhysicalFlags.bNotDamagedByBullets    = (samePed && s_godSavedBullets) ? 1 : 0;
+        pPed->m_nPhysicalFlags.bNotDamagedByFlames     = (samePed && s_godSavedFlames) ? 1 : 0;
+        pPed->m_nPhysicalFlags.bNotDamagedByCollisions = (samePed && s_godSavedCollisions) ? 1 : 0;
+        pPed->m_nPhysicalFlags.bNotDamagedByMelee      = (samePed && s_godSavedMelee) ? 1 : 0;
+        pPed->m_nPhysicalFlags.bIgnoresExplosions      = (samePed && s_godSavedExplosions) ? 1 : 0;
+    }
+    if (!enable)
+        s_godSavedPed = NULL;
+    s_godMode = enable;
+    CCheat::SetCheatActive(CCheat::BULLETPROOF_CHEAT, enable);
+    SyncActiveCheatMask();
+}
+
+static const CarlNXCheatToggle *FindCheatToggle(int item)
+{
+    for (int i = 0; i < kCheatToggleCount; i++)
+    {
+        if (kCheatToggles[i].item == item)
+            return &kCheatToggles[i];
+    }
+    return NULL;
+}
+
+static void ToggleNativeCheat(const CarlNXCheatToggle &t)
+{
+    // the two clock locks fight each other: switch the other one off first
+    if (t.cheat == CCheat::MIDNIGHT_CHEAT && !CCheat::IsCheatActive(CCheat::MIDNIGHT_CHEAT) &&
+        CCheat::IsCheatActive(CCheat::DUSK_CHEAT))
+        CCheat::ActivateCheat(CCheat::DUSK_CHEAT);
+    if (t.cheat == CCheat::DUSK_CHEAT && !CCheat::IsCheatActive(CCheat::DUSK_CHEAT) &&
+        CCheat::IsCheatActive(CCheat::MIDNIGHT_CHEAT))
+        CCheat::ActivateCheat(CCheat::MIDNIGHT_CHEAT);
+
+    CCheat::ActivateCheat(t.cheat);
+    const bool on = CCheat::IsCheatActive(t.cheat) != 0;
+    char msg[64];
+    snprintf(msg, sizeof(msg), "%s: %s", t.logName, on ? "ON" : "OFF");
+    DebugMenuOk(msg);
+    ActionLog("%s -> %s", t.logName, on ? "ON" : "OFF");
+}
+
+static void DisableAllMenuCheats()
+{
+    for (int i = 0; i < kCheatToggleCount; i++)
+    {
+        if (CCheat::IsCheatActive(kCheatToggles[i].cheat))
+            CCheat::ActivateCheat(kCheatToggles[i].cheat);
+    }
+    if (s_godMode)
+        SetGodMode(false);
+    s_neverWanted = false;
+    s_infAmmo     = false;
+    CCheat::SetCheatActive(CCheat::NOTWANTED_CHEAT, false);
+    CCheat::SetCheatActive(CCheat::AMMO_CHEAT, false);
+    CWeather::ReleaseWeather();
+    s_weatherSel = -1;
+    CTimer::SetTimeScale(1.0f);
+    SyncActiveCheatMask();
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Teleport, vehicle spawn, mission / cutscene skip
+// ---------------------------------------------------------------------------------------------------------------------
+
+static bool GetActiveMapWaypoint(float *outX, float *outY)
+{
+    if (FrontEndMenuManager.m_field2c != 0)
+    {
+        int32 idx = CRadar::GetActualBlipArrayIndex(FrontEndMenuManager.m_field2c);
+        if (idx >= 0 && idx < NUM_RADAR_TRACES &&
+            CRadar::ms_RadarTrace[idx].BlipType != BLIPTYPE_UNUSED)
+        {
+            if (outX) *outX = CRadar::ms_RadarTrace[idx].position.x;
+            if (outY) *outY = CRadar::ms_RadarTrace[idx].position.y;
+            return true;
+        }
+    }
+    for (int32 i = 0; i < NUM_RADAR_TRACES; i++)
+    {
+        if (CRadar::ms_RadarTrace[i].BlipType != BLIPTYPE_UNUSED &&
+            CRadar::ms_RadarTrace[i].nBlipSprite == RADAR_SPRITE_WAYPOINT)
+        {
+            if (outX) *outX = CRadar::ms_RadarTrace[i].position.x;
+            if (outY) *outY = CRadar::ms_RadarTrace[i].position.y;
+            return true;
+        }
+    }
+    return false;
+}
+
+static void ExecuteSafeTeleport(const char *label, float targetX, float targetY, float hintZ, bool hasHintZ, float headingDeg)
+{
+    CPlayerPed *pPed = FindPlayerPed();
+    if (!pPed)
+        return;
+
+    // Cooldown gate: only reached on a Debug Menu A-press, so normal gameplay never pays for it
+    DWORD nowMs = GetTickCount();
+    if (s_hasTeleported &&
+        ((DWORD)(nowMs - s_lastTeleportMs) < kTeleportCooldownMs ||
+         (UInt32)(CTimer::m_FrameCounter - s_lastTeleportFrame) < kTeleportMinFrames))
+    {
+        DebugMenuError("Teleport cooling down...");
+        return;
+    }
+
+    if (targetX < -2990.0f) targetX = -2990.0f;
+    if (targetX >  2990.0f) targetX =  2990.0f;
+    if (targetY < -2990.0f) targetY = -2990.0f;
+    if (targetY >  2990.0f) targetY =  2990.0f;
+
+    CVehicle *pVehicle = (pPed->m_nPedFlags.bInVehicle && pPed->m_pMyVehicle) ? pPed->m_pMyVehicle : FindPlayerVehicle();
+
+    CTimer::Stop();
+
+    // If teleporting from inside an interior (e.g., CJ's house), switch back to the main exterior world first
+    if (CGame::currArea != AREA_MAIN_MAP || pPed->GetAreaCode() != AREA_MAIN_MAP)
+    {
+        CGame::currArea = AREA_MAIN_MAP;
+        pPed->SetAreaCode(AREA_MAIN_MAP);
+        if (pVehicle)
+            pVehicle->SetAreaCode(AREA_MAIN_MAP);
+        CTimeCycle::StopExtraColour(false);
+        CStreaming::RemoveBuildingsNotInArea(AREA_MAIN_MAP);
+    }
+
+    // Flush pending async streaming requests from the old area, release distant world RwObjects so their model/TXD
+    // refcounts drop to 0, and evict unreferenced models/TXDs before LoadScene allocates the destination scene.
+    // Their rqVertexBufferDelete/rqIndexBufferDelete/rqDeleteTexture queue ahead of new creates to bound peak BOs.
+    const uint32 kKeepFlags = STRFLAG_DONTDELETE | STRFLAG_MISSION_REQUIRED | STRFLAG_FORCE_LOAD |
+                              STRFLAG_PRIORITY_LOAD | STRFLAG_LOADSCENE;
+    CStreaming::FlushRequestList();
+    CStreaming::DeleteAllRwObjects();
+    for (int i = 0; i < kTeleportMaxModelEvicts; i++)
+    {
+        if (!CStreaming::RemoveLeastUsedModel(kKeepFlags))
+            break;
+    }
+
+    // Stream collision, IPLs, and scene models around the destination before querying ground Z
+    CVector probePos(targetX, targetY, hasHintZ ? hintZ : 50.0f);
+    CColStore::RequestCollision(probePos, AREA_MAIN_MAP);
+    CStreaming::LoadSceneCollision(probePos);
+    CStreaming::LoadScene(probePos);
+
+    float groundZ = hasHintZ ? hintZ : 20.0f;
+    bool foundGround = false;
+    CEntity *hitEntity = NULL;
+
+    if (hasHintZ)
+    {
+        float hitZ = CWorld::FindGroundZFor3DCoord(targetX, targetY, hintZ + 18.0f, &foundGround, &hitEntity);
+        if (foundGround && CMaths::Abs(hitZ - hintZ) < 25.0f)
+            groundZ = hitZ;
+        else
+            groundZ = hintZ;
+    }
+    else
+    {
+        float hitZ = CWorld::FindGroundZFor3DCoord(targetX, targetY, WORLD_LINE_TEST_TOP_Z, &foundGround, &hitEntity);
+        if (!foundGround)
+        {
+            // Retry streaming at elevated Z in case destination is high terrain (e.g., Mount Chiliad / Tierra Robada)
+            CVector highProbe(targetX, targetY, 500.0f);
+            CColStore::RequestCollision(highProbe, AREA_MAIN_MAP);
+            CStreaming::LoadSceneCollision(highProbe);
+            hitZ = CWorld::FindGroundZFor3DCoord(targetX, targetY, WORLD_LINE_TEST_TOP_Z, &foundGround, &hitEntity);
+        }
+        if (foundGround)
+            groundZ = hitZ;
+        else
+            groundZ = CWorld::FindGroundZForCoord(targetX, targetY);
+        // Keep player above water surface if waypoint was placed over open ocean/rivers
+        if (groundZ < 0.5f)
+            groundZ = 0.5f;
+    }
+
+    if (pVehicle)
+    {
+        float finalZ = groundZ + pVehicle->GetDistanceFromCentreOfMassToBaseOfModel() + 0.40f;
+        pVehicle->m_vecMoveSpeed = CVector(0.0f, 0.0f, 0.0f);
+        pVehicle->m_vecTurnSpeed = CVector(0.0f, 0.0f, 0.0f);
+        pVehicle->Teleport(CVector(targetX, targetY, finalZ), false);
+        if (headingDeg >= 0.0f)
+        {
+            pVehicle->SetHeading(DEGTORAD(headingDeg));
+            pVehicle->UpdateRwMatrix();
+        }
+        CTheScripts::ClearSpaceForMissionEntity(CVector(targetX, targetY, finalZ), pVehicle);
+    }
+    else
+    {
+        float finalZ = groundZ + pPed->GetDistanceFromCentreOfMassToBaseOfModel() + 0.25f;
+        pPed->m_vecMoveSpeed = CVector(0.0f, 0.0f, 0.0f);
+        pPed->Teleport(CVector(targetX, targetY, finalZ), false);
+        if (headingDeg >= 0.0f)
+        {
+            float rad = DEGTORAD(headingDeg);
+            pPed->m_fCurrentHeading = rad;
+            pPed->m_fDesiredHeading = rad;
+            pPed->SetHeading(rad);
+            pPed->UpdateRwMatrix();
+        }
+        CTheScripts::ClearSpaceForMissionEntity(CVector(targetX, targetY, finalZ), pPed);
+    }
+
+    TheCamera.SetCameraDirectlyBehindForFollowPed_CamOnAString();
+    TheCamera.RestoreWithJumpCut();
+    CTimer::Update();
+
+    // Stamp after the (synchronous) load so the cooldown measures settle time, not load time
+    s_hasTeleported     = true;
+    s_lastTeleportMs    = GetTickCount();
+    s_lastTeleportFrame = CTimer::m_FrameCounter;
+
+    AudioEngine.ReportFrontendAudioEvent(AUDIO_EVENT_FRONTEND_SELECT, 0.0f, 1.0f);
+    if (FrontEndMenuManager.m_PrefsUseVibration && !g_carlNXDebugMenuOpen)
+        PortSwitchRumbleTrigger(0, 0.45f, 95);
+
+    char msg[64];
+    snprintf(msg, sizeof(msg), "Teleported: %s", label);
+    SetDebugStatus(msg, false);
+    ActionLog("TP -> %s", label);
+    PortSwitchLog("[DebugMenu] Teleported to '%s' (%.1f, %.1f, %.1f) in_vehicle=%d",
+                  label, targetX, targetY, groundZ, pVehicle ? 1 : 0);
+}
+
+static void SpawnPresetVehicle(int32 modelId, const char *name)
+{
+    CPlayerPed *pPed = FindPlayerPed();
+    if (!pPed)
+        return;
+    if (CGame::currArea != AREA_MAIN_MAP || pPed->GetAreaCode() != AREA_MAIN_MAP)
+    {
+        DebugMenuError("Can't spawn vehicles indoors!");
+        return;
+    }
+    if (!CModelInfo::GetModelInfo(modelId))
+    {
+        DebugMenuError("Vehicle model unavailable!");
+        return;
+    }
+    if (CCheat::VehicleCheat(modelId))
+    {
+        char msg[64];
+        snprintf(msg, sizeof(msg), "Spawned: %s", name);
+        DebugMenuOk(msg);
+        ActionLog("CAR -> %s (%d)", name, (int)modelId);
+        PortSwitchLog("[DebugMenu] Spawned vehicle model=%d (%s)", (int)modelId, name);
+    }
+    else
+    {
+        DebugMenuError("Spawn failed (pool full)!");
+    }
+}
+
+static CRunningScript *FindSkippableMissionScript()
+{
+    for (CRunningScript *pScript = CTheScripts::pActiveScripts; pScript; pScript = pScript->pNext)
+    {
+        if (pScript->IsThisAMissionScript && pScript->ThisMustBeTheOnlyMissionRunning && pScript->StackDepth >= 1)
+            return pScript;
+    }
+    return NULL;
+}
+
+static int TrySkipActiveCutscene()
+{
+    if (!CCutsceneMgr::IsCutsceneRunning())
+    {
+        DebugMenuError("No active cutscene!");
+        return 0;
+    }
+    if (!CCutsceneMgr::IsCutsceneLoaded() ||
+        TheCamera.Cams[TheCamera.ActiveCam].Mode != CCam::MODE_FLYBY)
+    {
+        DebugMenuError("Cutscene still loading...");
+        return 0;
+    }
+    if (CCutsceneMgr::WasCutsceneSkipped())
+    {
+        DebugMenuError("Cutscene already ending...");
+        return 0;
+    }
+    // Request a single native skip press so CCutsceneMgr::Update_overlay()'s own IsCutsceneSkipButtonBeingPressed()
+    // path calls SkipCutscene() with all camera/finale guards intact and never soft-locks waiting scripts.
+    DebugMenuOk("Skipping active cutscene...");
+    ActionLog("SKIP -> CUTSCENE");
+    PortSwitchLog("[DebugMenu] Active cutscene skip triggered");
+    return 1;
+}
+
+static void TrySkipCurrentMission()
+{
+    if (!CTheScripts::IsPlayerOnAMission())
+    {
+        DebugMenuError("Not on a mission (free roam)");
+        return;
+    }
+    if (CCutsceneMgr::IsCutsceneRunning())
+    {
+        DebugMenuError("Skip active cutscene first!");
+        return;
+    }
+    if (CTheScripts::FailCurrentMission != 0)
+    {
+        DebugMenuError("Mission skip already pending...");
+        return;
+    }
+    CRunningScript *pMission = FindSkippableMissionScript();
+    if (!pMission)
+    {
+        DebugMenuError("Mission cannot be skipped now");
+        return;
+    }
+    pMission->EndOfScriptedCutscenePC = 0;
+    pMission->ActivateTime            = 0;
+    CTheScripts::FailCurrentMission   = 2;
+    DebugMenuOk("Mission skipped (cleaned up)!");
+    ActionLog("SKIP -> MISSION %.8s", pMission->ScriptName);
+    PortSwitchLog("[DebugMenu] Mission skip triggered for script=%.8s", pMission->ScriptName);
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// CHARACTER: safe player skin changer and ped spawner
+//
+// APPLY follows the engine's own COMMAND_SET_PLAYER_MODEL (script13.cpp); RESTORE CJ follows SET_PLAYER_MODEL 0 +
+// COMMAND_BUILD_PLAYER_MODEL (script10.cpp), which the original missions use. clothes.cpp refuses to rebuild CJ's
+// clothes onto a non-CJ model, which covers the engine paths that rebuild the player behind our back.
+// ---------------------------------------------------------------------------------------------------------------------
+
+static bool IsSkinnablePedModel(int32 id)
+{
+    if (id <= MODEL_CSPLAY || id >= kMaxPedModelId)
+        return false;
+    if (id >= 290 && id <= 299)  // special-actor slots: empty unless a script loads them
+        return false;
+    CBaseModelInfo *pModelInfo = CModelInfo::GetModelInfo(id);
+    if (!pModelInfo || pModelInfo->GetModelType() != MI_TYPE_PED)
+        return false;
+    // a slot with no img entry can never stream
+    if (CStreaming::ms_aInfoForModel[id].GetCdSize() == 0)
+        return false;
+    return true;
+}
+
+static int StepPedBrowseId(int from, int dir)
+{
+    int id = from;
+    for (int i = 0; i < kMaxPedModelId; i++)
+    {
+        id += dir;
+        if (id >= kMaxPedModelId)
+            id = MODEL_CSPLAY + 1;
+        if (id <= MODEL_CSPLAY)
+            id = kMaxPedModelId - 1;
+        if (IsSkinnablePedModel(id))
+            return id;
+    }
+    return from;
+}
+
+static bool StreamPedModel(int32 id)
+{
+    CStreaming::RequestModel(id, STRFLAG_MISSION_REQUIRED);
+    CStreaming::LoadAllRequestedModels(false);
+    CBaseModelInfo *pModelInfo = CModelInfo::GetModelInfo(id);
+    if (!CStreaming::HasModelLoaded(id) || !pModelInfo || pModelInfo->GetRwObject() == NULL)
+    {
+        CStreaming::SetMissionDoesntRequireModel(id);
+        return false;
+    }
+    return true;
+}
+
+static void ReleasePedModel(int32 id)
+{
+    if (id > MODEL_CSPLAY && id < kMaxPedModelId)
+        CStreaming::SetMissionDoesntRequireModel(id);
+}
+
+static const char *GetSkinGuardError(CPlayerPed *pPed, bool forApply)
+{
+    if (!pPed)
+        return "No player!";
+    if (CCutsceneMgr::IsCutsceneRunning())
+        return "Unavailable during cutscene!";
+    if (CWorld::Players[0].PlayerState != CPlayerInfo::PLAYERSTATE_PLAYING || !pPed->IsAlive())
+        return "Player is wasted / busted!";
+    if (pPed->m_nPedFlags.bInVehicle || pPed->GetPedState() == PED_DRIVING || FindPlayerVehicle())
+        return "Exit vehicle first";
+    if (pPed->GetPedIntelligence()->GetTaskJetPack())
+        return "Drop Jetpack first";
+    if (forApply && CTheScripts::IsPlayerOnAMission())
+        return "Unavailable on a mission";
+    return NULL;
+}
+
+static int32 GetHeldWeaponModelId(CPlayerPed *pPed)
+{
+    eWeaponType type = pPed->GetWeapon()->m_eWeaponType;
+    if (type == WEAPONTYPE_UNARMED)
+        return -1;
+    CWeaponInfo *pInfo = CWeaponInfo::GetWeaponInfo(type, WEAPONSKILL_STD);
+    return pInfo ? pInfo->GetModelId() : -1;
+}
+
+// the shared core of both swaps: no task, weapon object or IK chain may keep pointing into the old clump
+static void SwapPlayerClump(CPlayerPed *pPed, int32 newModelId)
+{
+    CTask *pIK = pPed->GetPedIntelligence()->GetTaskSecondaryIK();
+    if (pIK)
+        pIK->MakeAbortable(pPed, CTask::ABORT_PRIORITY_IMMEDIATE, NULL);
+
+    const AssocGroupId animGroup = pPed->m_motionAnimGroup;
+
+    pPed->RemoveWeaponModel(-1);
+    CWorld::Remove(pPed);
+    pPed->DeleteRwObject();
+    pPed->m_nModelIndex = -1;
+    pPed->SetModelIndex(newModelId);
+    pPed->m_motionAnimGroup = animGroup;
+    CWorld::Add(pPed);
+}
+
+static void ReattachHeldWeapon(CPlayerPed *pPed, int32 weaponModelId)
+{
+    if (weaponModelId > 0 && CStreaming::HasModelLoaded(weaponModelId))
+        pPed->AddWeaponModel(weaponModelId);
+}
+
+static void ApplyPlayerSkin(int32 id, const char *name)
+{
+    CPlayerPed *pPed = FindPlayerPed();
+    const char *err = GetSkinGuardError(pPed, true);
+    if (err)
+    {
+        DebugMenuError(err);
+        return;
+    }
+    if (!IsSkinnablePedModel(id))
+    {
+        DebugMenuError("Not a valid ped model!");
+        return;
+    }
+    if ((int)pPed->GetModelIndex() == id)
+    {
+        DebugMenuError("Already wearing this skin");
+        return;
+    }
+    if (!StreamPedModel(id))
+    {
+        DebugMenuError("Ped model failed to stream!");
+        PortSwitchLog("[DebugMenu] Skin model=%d failed to stream", (int)id);
+        return;
+    }
+
+    const float health = pPed->m_nHealth;
+    const float armour = pPed->m_nArmour;
+    const int32 weaponModel = GetHeldWeaponModelId(pPed);
+    const int   oldHeld = s_skinHeldModel;
+
+    SwapPlayerClump(pPed, id);
+    pPed->m_nHealth = health;
+    pPed->m_nArmour = armour;
+    ReattachHeldWeapon(pPed, weaponModel);
+    pPed->ReApplyMoveAnims();
+
+    if (oldHeld > 0 && oldHeld != id)
+        ReleasePedModel(oldHeld);
+    s_skinHeldModel = id;
+    SyncActiveCheatMask();
+
+    char msg[64];
+    snprintf(msg, sizeof(msg), "Skin: %s (%d)", name, (int)id);
+    DebugMenuOk(msg);
+    ActionLog("SKIN -> %s (%d)", name, (int)id);
+    PortSwitchLog("[DebugMenu] Player skin -> model=%d (%s)", (int)id, name);
+}
+
+static bool RestorePlayerCJ(const char *reason)
+{
+    CPlayerPed *pPed = FindPlayerPed();
+    const char *err = GetSkinGuardError(pPed, false);
+    if (err)
+    {
+        if (!reason)
+            DebugMenuError(err);
+        return false;
+    }
+    if ((int)pPed->GetModelIndex() == MODEL_NULL)
+    {
+        if (s_skinHeldModel > 0)
+            ReleasePedModel(s_skinHeldModel);
+        s_skinHeldModel = -1;
+        SyncActiveCheatMask();
+        if (!reason)
+            DebugMenuOk("Already CJ");
+        return true;
+    }
+
+    const float health = pPed->m_nHealth;
+    const float armour = pPed->m_nArmour;
+    const int32 weaponModel = GetHeldWeaponModelId(pPed);
+
+    // SET_PLAYER_MODEL 0: a valid model-0 clump first, so RebuildPlayer never reads a NULL RwObject
+    SwapPlayerClump(pPed, MODEL_NULL);
+    // BUILD_PLAYER_MODEL: CJ's clothes, re-dress and animation transfer (Remove / Add balanced inside)
+    CClothes::RebuildPlayer(pPed, false);
+    CReplay::Init();
+    pPed->m_motionAnimGroup = CClothes::GetDefaultPlayerMotionGroup();
+    pPed->ReApplyMoveAnims();
+    pPed->m_nHealth = health;
+    pPed->m_nArmour = armour;
+    ReattachHeldWeapon(pPed, weaponModel);
+
+    if (s_skinHeldModel > 0)
+        ReleasePedModel(s_skinHeldModel);
+    s_skinHeldModel = -1;
+    SyncActiveCheatMask();
+
+    if (reason)
+        SetDebugStatus("Skin: CJ restored", false);
+    else
+        DebugMenuOk("Skin: CJ restored");
+    if (reason)
+        ActionLog("SKIN -> CJ (%s)", reason);
+    else
+        ActionLog("SKIN -> CJ (0)");
+    PortSwitchLog("[DebugMenu] Player skin -> CJ%s%s", reason ? " reason=" : "", reason ? reason : "");
+    return true;
+}
+
+static ePedType GetSafeAddPedType(int32 id)
+{
+    CPedModelInfo *pModelInfo = (CPedModelInfo *)CModelInfo::GetModelInfo(id);
+    ePedType type = pModelInfo->GetDefaultPedType();
+    switch (type)
+    {
+    // the CPopulation::AddPed cases that take the model id as their occupation
+    case PEDTYPE_CIVMALE:
+    case PEDTYPE_CIVFEMALE:
+    case PEDTYPE_MEDIC:
+    case PEDTYPE_FIRE:
+    case PEDTYPE_GANG1:
+    case PEDTYPE_GANG2:
+    case PEDTYPE_GANG3:
+    case PEDTYPE_GANG4:
+    case PEDTYPE_GANG5:
+    case PEDTYPE_GANG6:
+    case PEDTYPE_GANG7:
+    case PEDTYPE_GANG8:
+    case PEDTYPE_GANG9:
+    case PEDTYPE_GANG10:
+    case PEDTYPE_DEALER:
+    case PEDTYPE_CRIMINAL:
+    case PEDTYPE_PROSTITUTE:
+    case PEDTYPE_SPECIAL:
+        return type;
+    // COP reads the occupation as an eCopType, and AddPed has no case for BUM / the player types (it would use an
+    // unset pointer): spawn those as plain civilians
+    default:
+        return CPedType::IsFemaleType(type) ? PEDTYPE_CIVFEMALE : PEDTYPE_CIVMALE;
+    }
+}
+
+static bool IsRemovableSpawnedPed(CPed *pPed)
+{
+    return pPed && !pPed->IsPlayer() && !pPed->m_nPedFlags.bInVehicle &&
+           pPed->GetCharCreatedBy() == RANDOM_CHAR && !CPedGroups::IsInPlayersGroup(pPed);
+}
+
+static void TrackSpawnedPed(CPed *pPed)
+{
+    int32 &slot = s_spawnedPedRefs[s_spawnedPedNext];
+    if (slot != 0)
+    {
+        CPed *pOld = CPools::GetPed(slot);
+        if (pOld && pOld != pPed && IsRemovableSpawnedPed(pOld))
+            CPopulation::RemovePed(pOld);
+    }
+    slot = CPools::GetPedRef(pPed);
+    s_spawnedPedNext = (s_spawnedPedNext + 1) % kMaxSpawnedPeds;
+}
+
+static int RemoveSpawnedPeds()
+{
+    int removed = 0;
+    for (int i = 0; i < kMaxSpawnedPeds; i++)
+    {
+        if (s_spawnedPedRefs[i] == 0)
+            continue;
+        CPed *pPed = CPools::GetPed(s_spawnedPedRefs[i]);
+        if (IsRemovableSpawnedPed(pPed))
+        {
+            CPopulation::RemovePed(pPed);
+            removed++;
+        }
+        s_spawnedPedRefs[i] = 0;
+    }
+    s_spawnedPedNext = 0;
+    return removed;
+}
+
+static void SpawnPedInFront(int32 id, const char *name)
+{
+    CPlayerPed *pPed = FindPlayerPed();
+    if (!pPed)
+        return;
+    if (CCutsceneMgr::IsCutsceneRunning())
+    {
+        DebugMenuError("Unavailable during cutscene!");
+        return;
+    }
+    if (CWorld::Players[0].PlayerState != CPlayerInfo::PLAYERSTATE_PLAYING || !pPed->IsAlive())
+    {
+        DebugMenuError("Player is wasted / busted!");
+        return;
+    }
+    if (!IsSkinnablePedModel(id))
+    {
+        DebugMenuError("Not a valid ped model!");
+        return;
+    }
+    if (CPools::GetPedPool().GetNoOfFreeSpaces() < kMinFreePedSlots)
+    {
+        DebugMenuError("Ped pool full!");
+        return;
+    }
+    if (!StreamPedModel(id))
+    {
+        DebugMenuError("Ped model failed to stream!");
+        PortSwitchLog("[DebugMenu] Spawn model=%d failed to stream", (int)id);
+        return;
+    }
+
+    CVehicle *pVehicle = FindPlayerVehicle();
+    CEntity  *pAnchor  = pVehicle ? (CEntity *)pVehicle : (CEntity *)pPed;
+    const CVector anchorPos = pAnchor->GetPosition();
+    const CVector forward   = pAnchor->GetForward();
+    const float   dist      = pVehicle ? 5.0f : 3.0f;
+
+    CVector pos(anchorPos.x + forward.x * dist, anchorPos.y + forward.y * dist, anchorPos.z);
+    bool foundGround = false;
+    CEntity *hitEntity = NULL;
+    float groundZ = CWorld::FindGroundZFor3DCoord(pos.x, pos.y, pos.z + 2.0f, &foundGround, &hitEntity);
+    pos.z = foundGround ? groundZ + 1.0f : pos.z + 0.5f;
+
+    CPed *pNew = CPopulation::AddPed(GetSafeAddPedType(id), (UInt32)id, pos, true);
+    if (!pNew)
+    {
+        if (id != s_skinHeldModel)
+            ReleasePedModel(id);
+        DebugMenuError("Spawn failed!");
+        return;
+    }
+
+    // face the player
+    const float heading = CGeneral::GetATanOfXY(anchorPos.x - pos.x, anchorPos.y - pos.y) - 1.5707964f;
+    pNew->m_fCurrentHeading = heading;
+    pNew->m_fDesiredHeading = heading;
+    pNew->SetHeading(heading);
+    pNew->UpdateRwMatrix();
+
+    TrackSpawnedPed(pNew);
+
+    // the live ped holds its own model ref: let the model go once it's gone, unless the player wears it
+    if (id != s_skinHeldModel)
+        ReleasePedModel(id);
+
+    char msg[64];
+    snprintf(msg, sizeof(msg), "Spawned ped: %s (%d)", name, (int)id);
+    DebugMenuOk(msg);
+    ActionLog("SPAWN -> %s (%d)", name, (int)id);
+    PortSwitchLog("[DebugMenu] Spawned ped model=%d (%s) type=%d", (int)id, name, (int)pNew->GetPedType());
+}
+
+static const char *GetPedDisplayName(int32 id, char *buf, int bufSize)
+{
+    for (int i = 0; i < kTwinFauzaCount; i++)
+    {
+        if (kTwinFauzaSkins[i].modelId == id)
+            return kTwinFauzaSkins[i].name;
+    }
+    snprintf(buf, bufSize, "PED %d", (int)id);
+    return buf;
+}
+
+// Every frame (from Pad.cpp's tick) while a skin is worn: keep s_skinHeldModel in step with the player's real model
+// and put CJ back before a mission can rebuild his clothes
+static void TickSkinState(CPlayerPed *pPed)
+{
+    if (s_skinHeldModel <= 0)
+        return;
+
+    const int current = (int)pPed->GetModelIndex();
+    if (current != s_skinHeldModel)
+    {
+        // a savegame load (model 0 again) or a script's SET_PLAYER_MODEL: our skin is gone, release its ref
+        ReleasePedModel(s_skinHeldModel);
+        s_skinHeldModel = -1;
+        SyncActiveCheatMask();
+        PortSwitchLog("[DebugMenu] Skin state reset (player model is now %d)", current);
+        return;
+    }
+
+    if (CTheScripts::IsPlayerOnAMission())
+    {
+        DWORD nowMs = GetTickCount();
+        if ((Int32)(nowMs - s_skinAutoRestoreNextMs) < 0)
+            return;
+        s_skinAutoRestoreNextMs = nowMs + 500;
+        RestorePlayerCJ("mission start");  // retried every 500 ms until the guards pass (vehicle, jetpack...)
+    }
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Item actions
+// ---------------------------------------------------------------------------------------------------------------------
+
+static bool IsCJOnly(int item)
+{
+    return item == IT_MAX_MUSCLE || item == IT_FAT || item == IT_SKINNY;
+}
+
+static bool IsAdjustableItem(int item)
+{
+    if (item >= IT_TF_BASE && item < IT_TF_BASE + kTwinFauzaCount)
+        return true;
+    switch (item)
+    {
+    case IT_TF_MODE:
+    case IT_PED_ID:
+    case IT_TIME:
+    case IT_SPEED:
+    case IT_WEATHER:
+        return true;
+    default:
+        return false;
+    }
+}
+
+static bool IsCutsceneAllowedItem(int item)
+{
+    switch (item)
+    {
+    case IT_FPS:
+    case IT_WATERMARK:
+    case IT_ACTION_LOG:
+    case IT_RATE_TRACE:
+    case IT_SAVE:
+    case IT_DEFAULTS:
+    case IT_CLEAR_WANTED:
+    case IT_NEVER_WANTED:
+    case IT_GOD_MODE:
+    case IT_INF_AMMO:
+    case IT_SKIP_CUTSCENE:
+    case IT_TF_MODE:
+    case IT_PED_ID:
+        return true;
+    default:
+        return false;
+    }
+}
+
+static int GetSpeedIndex()
+{
+    const float scale = CTimer::GetTimeScale();
+    if (scale < 0.75f)
+        return 0;
+    if (scale > 1.5f)
+        return 2;
+    return 1;
+}
+
+static void SetSpeedIndex(int idx)
+{
+    static const float kScales[3] = { 0.5f, 1.0f, 2.0f };
+    static const char *const kNames[3] = { "SLOW-MO", "NORMAL", "FAST-MO" };
+    if (idx < 0) idx = 2;
+    if (idx > 2) idx = 0;
+    CTimer::SetTimeScale(kScales[idx]);
+    char msg[48];
+    snprintf(msg, sizeof(msg), "Game Speed: %s", kNames[idx]);
+    SetDebugStatus(msg, false);
+    ActionLog("SPEED -> %s", kNames[idx]);
+}
+
+static void AdjustClockHours(int delta)
+{
+    int h = ((int)CClock::ms_nGameClockHours + delta) % 24;
+    if (h < 0)
+        h += 24;
+    CClock::ms_nGameClockHours   = (uint8)h;
+    CClock::ms_nGameClockSeconds = 0;
+    char msg[32];
+    snprintf(msg, sizeof(msg), "Time: %02d:%02d", h, (int)CClock::ms_nGameClockMinutes);
+    SetDebugStatus(msg, false);
+    ActionLog("TIME -> %02d:%02d", h, (int)CClock::ms_nGameClockMinutes);
+}
+
+static void AdjustItemValue(int item, int dir)
+{
+    if (item == IT_TF_MODE || (item >= IT_TF_BASE && item < IT_TF_BASE + kTwinFauzaCount))
+    {
+        s_tfSpawnMode = s_tfSpawnMode ? 0 : 1;
+        SetDebugStatus(s_tfSpawnMode ? "Presets: SPAWN AS PED" : "Presets: APPLY AS PLAYER SKIN", false);
+    }
+    else if (item == IT_PED_ID)
+    {
+        const int step = (s_horizRepeatCount > 12) ? 5 : 1;
+        for (int i = 0; i < step; i++)
+            s_pedBrowseId = StepPedBrowseId(s_pedBrowseId, dir);
+    }
+    else if (item == IT_TIME)
+    {
+        AdjustClockHours(dir);
+    }
+    else if (item == IT_SPEED)
+    {
+        SetSpeedIndex(GetSpeedIndex() + dir);
+    }
+    else if (item == IT_WEATHER)
+    {
+        s_weatherSel += dir;
+        if (s_weatherSel < -1)
+            s_weatherSel = kWeatherNameCount - 1;
+        if (s_weatherSel >= kWeatherNameCount)
+            s_weatherSel = -1;
+    }
+    AudioEngine.ReportFrontendAudioEvent(AUDIO_EVENT_FRONTEND_HIGHLIGHT, 0.0f, 1.0f);
+}
+
+static void RunOneShotCheat(CheatFunction fn, const char *okMsg, const char *logText)
+{
+    fn();
+    DebugMenuOk(okMsg);
+    ActionLog("%s", logText);
+}
+
+static int ExecuteItem(int item)
+{
+    CPlayerPed *pPed = FindPlayerPed();
+    if (!pPed)
+        return 0;
+
+    if (CCutsceneMgr::IsCutsceneRunning() && !IsCutsceneAllowedItem(item))
+    {
+        DebugMenuError("Unavailable during cutscene!");
+        return 0;
+    }
+    if (IsCJOnly(item) && (int)pPed->GetModelIndex() != MODEL_NULL)
+    {
+        DebugMenuError("CJ only: RESTORE CJ first");
+        return 0;
+    }
+
+    const CarlNXCheatToggle *toggle = FindCheatToggle(item);
+    if (toggle)
+    {
+        ToggleNativeCheat(*toggle);
+        return 0;
+    }
+
+    if (item >= IT_TF_BASE && item < IT_TF_BASE + kTwinFauzaCount)
+    {
+        const CarlNXNamedModel &skin = kTwinFauzaSkins[item - IT_TF_BASE];
+        s_pedBrowseId = skin.modelId;
+        if (s_tfSpawnMode)
+            SpawnPedInFront(skin.modelId, skin.name);
+        else
+            ApplyPlayerSkin(skin.modelId, skin.name);
+        return 0;
+    }
+    if (item >= IT_SPAWN_BASE && item < IT_SPAWN_BASE + kVehicleSpawnCount)
+    {
+        const CarlNXNamedModel &veh = kVehicleSpawns[item - IT_SPAWN_BASE];
+        SpawnPresetVehicle(veh.modelId, veh.name);
+        return 0;
+    }
+    if (item >= IT_TP_BASE && item < IT_TP_BASE + kTeleportPresetCount)
+    {
+        const CarlNXPresetLocation &preset = kTeleportPresets[item - IT_TP_BASE];
+        ExecuteSafeTeleport(preset.label, preset.x, preset.y, preset.z, true, preset.headingDeg);
+        return 0;
+    }
+    if (item >= IT_WX_BASE && item < IT_WX_BASE + kWeatherPresetCount)
+    {
+        const CarlNXWeatherPreset &wx = kWeatherPresets[item - IT_WX_BASE];
+        wx.fn();
+        s_weatherSel = (CWeather::ForcedWeatherType >= 0 && CWeather::ForcedWeatherType < kWeatherNameCount) ? CWeather::ForcedWeatherType : -1;
+        char msg[48];
+        snprintf(msg, sizeof(msg), "Weather: %s", wx.label);
+        DebugMenuOk(msg);
+        ActionLog("WEATHER -> %s", wx.label);
+        return 0;
+    }
+
+    char nameBuf[16];
+    switch (item)
+    {
+    // PLAYER
+    case IT_HEAL_MONEY:
+        RunOneShotCheat(CCheat::MoneyArmourHealthCheat, "Health + Armor + $250k!", "HEALTH+ARMOR+$250K");
+        break;
+    case IT_HEAL:
+        pPed->m_nHealth = (float)CWorld::Players[0].MaxHealth;
+        DebugMenuOk("Health restored!");
+        ActionLog("HEAL -> FULL");
+        break;
+    case IT_SUICIDE:
+        if (s_godMode)
+            SetGodMode(false);
+        RunOneShotCheat(CCheat::SuicideCheat, "Goodbye cruel world...", "SUICIDE");
+        break;
+    case IT_GOD_MODE:
+        SetGodMode(!s_godMode);
+        DebugMenuOk(s_godMode ? "God Mode: ON" : "God Mode: OFF");
+        ActionLog("GOD MODE -> %s", s_godMode ? "ON" : "OFF");
+        break;
+    case IT_MAX_STAMINA:
+        RunOneShotCheat(CCheat::StaminaCheat, "Max Stamina!", "MAX STAMINA");
+        break;
+    case IT_MAX_MUSCLE:
+        RunOneShotCheat(CCheat::MuscleCheat, "Max Muscle!", "MAX MUSCLE");
+        break;
+    case IT_FAT:
+        RunOneShotCheat(CCheat::FatCheat, "Max Fat!", "MAX FAT");
+        break;
+    case IT_SKINNY:
+        RunOneShotCheat(CCheat::SkinnyCheat, "Skinny!", "SKINNY");
+        break;
+
+    // CHARACTER
+    case IT_RESTORE_CJ:
+        RestorePlayerCJ(NULL);
+        break;
+    case IT_TF_MODE:
+        AdjustItemValue(IT_TF_MODE, 1);
+        break;
+    case IT_PED_ID:
+        AdjustItemValue(IT_PED_ID, 1);
+        break;
+    case IT_PED_APPLY:
+        ApplyPlayerSkin(s_pedBrowseId, GetPedDisplayName(s_pedBrowseId, nameBuf, (int)sizeof(nameBuf)));
+        break;
+    case IT_PED_SPAWN:
+        SpawnPedInFront(s_pedBrowseId, GetPedDisplayName(s_pedBrowseId, nameBuf, (int)sizeof(nameBuf)));
+        break;
+    case IT_PED_CLEAR:
+    {
+        const int removed = RemoveSpawnedPeds();
+        char msg[48];
+        snprintf(msg, sizeof(msg), "Removed %d spawned ped(s)", removed);
+        DebugMenuOk(msg);
+        ActionLog("SPAWN -> CLEARED %d", removed);
+        break;
+    }
+
+    // WANTED
+    case IT_CLEAR_WANTED:
+        pPed->CheatWantedLevel(WANTED_CLEAN);
+        DebugMenuOk("Wanted level cleared!");
+        ActionLog("WANTED -> CLEAR");
+        break;
+    case IT_WANTED_UP:
+        RunOneShotCheat(CCheat::WantedLevelUpCheat, "+2 Wanted Stars!", "WANTED -> +2");
+        break;
+    case IT_WANTED_MAX:
+        if (s_neverWanted)
+        {
+            DebugMenuError("Turn off Never Wanted first");
+            break;
+        }
+        RunOneShotCheat(CCheat::WantedCheat, "6-Star Wanted!", "WANTED -> 6 STARS");
+        break;
+    case IT_NEVER_WANTED:
+        s_neverWanted = !s_neverWanted;
+        CCheat::SetCheatActive(CCheat::NOTWANTED_CHEAT, s_neverWanted);
+        if (s_neverWanted)
+            pPed->CheatWantedLevel(WANTED_CLEAN);
+        SyncActiveCheatMask();
+        DebugMenuOk(s_neverWanted ? "Never Wanted: ON" : "Never Wanted: OFF");
+        ActionLog("NEVER WANTED -> %s", s_neverWanted ? "ON" : "OFF");
+        break;
+
+    // WEAPONS
+    case IT_WEAP1:
+        RunOneShotCheat(CCheat::WeaponCheat1, "Weapon Set 1 equipped!", "WEAPONS -> SET 1");
+        break;
+    case IT_WEAP2:
+        RunOneShotCheat(CCheat::WeaponCheat2, "Weapon Set 2 equipped!", "WEAPONS -> SET 2");
+        break;
+    case IT_WEAP3:
+        RunOneShotCheat(CCheat::WeaponCheat3, "Weapon Set 3 equipped!", "WEAPONS -> SET 3");
+        break;
+    case IT_INF_AMMO:
+        s_infAmmo = !s_infAmmo;
+        CCheat::SetCheatActive(CCheat::AMMO_CHEAT, s_infAmmo);
+        SyncActiveCheatMask();
+        DebugMenuOk(s_infAmmo ? "Infinite Ammo: ON" : "Infinite Ammo: OFF");
+        ActionLog("INFINITE AMMO -> %s", s_infAmmo ? "ON" : "OFF");
+        break;
+    case IT_HITMAN:
+        RunOneShotCheat(CCheat::WeaponSkillsCheat, "Hitman level: all weapons!", "HITMAN -> ALL WEAPONS");
+        break;
+    case IT_PARACHUTE:
+        RunOneShotCheat(CCheat::ParachuteCheat, "Parachute given!", "WEAPON -> PARACHUTE");
+        break;
+    case IT_JETPACK:
+        if (FindPlayerVehicle())
+        {
+            DebugMenuError("Exit vehicle first");
+            break;
+        }
+        RunOneShotCheat(CCheat::JetpackCheat, "Jetpack!", "JETPACK");
+        break;
+
+    // VEHICLES
+    case IT_REPAIR:
+        if (!FindPlayerVehicle())
+        {
+            DebugMenuError("Not in a vehicle!");
+        }
+        else
+        {
+            float savedHealth = pPed->m_nHealth;
+            CCheat::HealthCheat();
+            if (!s_godMode)
+                pPed->m_nHealth = savedHealth;
+            DebugMenuOk("Current vehicle repaired!");
+            ActionLog("VEHICLE -> REPAIRED");
+        }
+        break;
+    case IT_FLIP:
+    {
+        CVehicle *pVehicle = FindPlayerVehicle();
+        if (!pVehicle)
+        {
+            DebugMenuError("Not in a vehicle!");
+            break;
+        }
+        const float heading = pVehicle->GetHeading();
+        CVector pos = pVehicle->GetPosition();
+        pVehicle->m_vecMoveSpeed = CVector(0.0f, 0.0f, 0.0f);
+        pVehicle->m_vecTurnSpeed = CVector(0.0f, 0.0f, 0.0f);
+        pVehicle->SetHeading(heading);
+        pVehicle->SetPosition(pos.x, pos.y, pos.z + 1.0f);
+        pVehicle->UpdateRwMatrix();
+        DebugMenuOk("Vehicle flipped upright!");
+        ActionLog("VEHICLE -> FLIPPED");
+        break;
+    }
+    case IT_DOORS:
+    {
+        CVehicle *pVehicle = FindPlayerVehicle();
+        if (!pVehicle)
+        {
+            DebugMenuError("Not in a vehicle!");
+            break;
+        }
+        const bool lock = pVehicle->m_eDoorLockState != CARLOCK_LOCKED;
+        pVehicle->SetCarDoorLocks(lock ? CARLOCK_LOCKED : CARLOCK_UNLOCKED);
+        DebugMenuOk(lock ? "Doors: LOCKED" : "Doors: UNLOCKED");
+        ActionLog("DOORS -> %s", lock ? "LOCKED" : "UNLOCKED");
+        break;
+    }
+    case IT_BLOWUP:
+        RunOneShotCheat(CCheat::BlowUpCarsCheat, "Boom!", "BLOW UP ALL CARS");
+        break;
+    case IT_VEH_SKILLS:
+        RunOneShotCheat(CCheat::VehicleSkillsCheat, "Max driving skills!", "MAX DRIVING SKILLS");
+        break;
+
+    // WORLD
+    case IT_TIME:
+        AdjustClockHours(1);
+        break;
+    case IT_SPEED:
+        SetSpeedIndex(GetSpeedIndex() + 1);
+        break;
+    case IT_WEATHER:
+        if (s_weatherSel < 0)
+        {
+            CWeather::ReleaseWeather();
+            DebugMenuOk("Weather: CYCLE (released)");
+            ActionLog("WEATHER -> CYCLE");
+        }
+        else
+        {
+            CWeather::ForceWeatherNow((Int16)s_weatherSel);
+            char msg[48];
+            snprintf(msg, sizeof(msg), "Weather: %s", kWeatherNames[s_weatherSel]);
+            DebugMenuOk(msg);
+            ActionLog("WEATHER -> %s", kWeatherNames[s_weatherSel]);
+        }
+        break;
+
+    // TELEPORT
+    case IT_WAYPOINT:
+    {
+        float wx = 0.0f, wy = 0.0f;
+        if (GetActiveMapWaypoint(&wx, &wy))
+            ExecuteSafeTeleport("Map Waypoint", wx, wy, 0.0f, false, -1.0f);
+        else
+            DebugMenuError("No Map Waypoint set!");
+        break;
+    }
+    case IT_SKIP_CUTSCENE:
+        return TrySkipActiveCutscene();
+    case IT_SKIP_MISSION:
+        TrySkipCurrentMission();
+        break;
+
+    // SETTINGS
+    case IT_ACTION_LOG:
+        s_showActionLog = !s_showActionLog;
+        DebugMenuOk(s_showActionLog ? "Action Log: ON" : "Action Log: OFF");
+        break;
+    case IT_FPS:
+        s_showFps = !s_showFps;
+        SaveDebugHudPrefs();
+        DebugMenuOk(s_showFps ? "FPS Counter: ON" : "FPS Counter: OFF");
+        break;
+    case IT_WATERMARK:
+        s_showWatermark = !s_showWatermark;
+        SaveDebugHudPrefs();
+        DebugMenuOk(s_showWatermark ? "Beta Watermark: ON" : "Beta Watermark: OFF");
+        break;
+    case IT_RATE_TRACE:
+        DebugMenuOk("Rate trace is automatic (menu / FPS on)");
+        break;
+    case IT_SAVE:
+        SaveAllDebugPrefs();
+        DebugMenuOk("Settings saved to settings.ini");
+        ActionLog("SETTINGS -> SAVED");
+        break;
+    case IT_DEFAULTS:
+        s_showFps       = true;
+        s_showWatermark = true;
+        s_showActionLog = true;
+        s_category      = CAT_PLAYER;
+        SaveAllDebugPrefs();
+        DebugMenuOk("Settings restored to defaults");
+        ActionLog("SETTINGS -> DEFAULTS");
+        break;
+    case IT_CLEAR_CHEATS:
+        DisableAllMenuCheats();
+        DebugMenuOk("All cheats disabled");
+        ActionLog("CHEATS -> ALL OFF");
+        break;
+    default:
+        break;
+    }
+    return 0;
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Telemetry
+// ---------------------------------------------------------------------------------------------------------------------
+
+static void FormatTelemetryLine1()
+{
+    char cpu[16], gpu[16], temp[16], bat[16], fps[32];
+    if (s_telemCpuMHz > 0) snprintf(cpu, sizeof(cpu), "%d", s_telemCpuMHz); else strcpy(cpu, "--");
+    if (s_telemGpuMHz > 0) snprintf(gpu, sizeof(gpu), "%d", s_telemGpuMHz); else strcpy(gpu, "--");
+    if (s_telemTempC >= 0) snprintf(temp, sizeof(temp), "%dC", s_telemTempC); else strcpy(temp, "--");
+    if (s_telemBatteryPct >= 0) snprintf(bat, sizeof(bat), "%d%%", s_telemBatteryPct); else strcpy(bat, "--");
+    if (s_telemCachedFps > 0)
+        snprintf(fps, sizeof(fps), "FPS %u (%.1f MS)", s_telemCachedFps, 1000.0 / (double)s_telemCachedFps);
+    else
+        strcpy(fps, "FPS --");
+    snprintf(s_telemLine1, sizeof(s_telemLine1), "%s   CPU %s   GPU %s   TEMP %s   BAT %s   %s",
+             fps, cpu, gpu, temp, bat, s_telemCachedDocked ? "DOCKED" : "HANDHELD");
+}
+
+static void QueryTelemetry()
+{
+    PortSwitchQuerySysInfo(NULL, &s_telemCachedDocked, &s_telemFreeMB, &s_telemUsedMB, &s_telemTotalMB);
+    s_telemHasMemSample = true;
+    // clocks / temperature / battery are only of use in the menu's header
+    if (g_carlNXDebugMenuOpen)
+        PortSwitchQueryHwInfo(&s_telemCpuMHz, &s_telemGpuMHz, &s_telemTempC, &s_telemBatteryPct);
+}
+
+// Shared throttled telemetry poller (750ms). NEVER runs when both Debug Menu and ShowFPS are off.
+static void PollCarlNXTelemetryImpl(bool countFrame)
+{
+    if (!g_carlNXDebugMenuOpen && !s_showFps)
+        return;
+
+    if (countFrame)
+        s_telemFrameAccum++;
+
+    DWORD nowMs = GetTickCount();
+    if (s_telemLastPollMs == 0)
+    {
+        s_telemLastPollMs = nowMs;
+        if (g_carlNXDebugMenuOpen)
+        {
+            QueryTelemetry();
+            FormatTelemetryLine1();
+        }
+        return;
+    }
+
+    DWORD elapsedMs = nowMs - s_telemLastPollMs;
+    if (elapsedMs < kTelemetryIntervalMs)
+        return;
+
+    s_telemCachedFps  = (s_telemFrameAccum * 1000u + elapsedMs / 2u) / elapsedMs;
+    s_telemFrameAccum = 0;
+    s_telemLastPollMs = nowMs;
+
+    snprintf(s_fpsOverlayText, sizeof(s_fpsOverlayText), "FPS %u", s_telemCachedFps);
+
+    QueryTelemetry();
+    FormatTelemetryLine1();
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Selection
+// ---------------------------------------------------------------------------------------------------------------------
+
+static int FirstSelectable(const CarlNXDebugItem *items, int count)
+{
+    for (int i = 0; i < count; i++)
+    {
+        if (items[i].kind == IK_ITEM)
+            return i;
+    }
+    return 0;
+}
+
+static void EnsureSelectionInit()
+{
+    if (s_selectionInit)
+        return;
+    s_selectionInit = true;
+    for (int c = 0; c < CAT_COUNT; c++)
+    {
+        int count = 0;
+        const CarlNXDebugItem *items = GetCategoryItems(c, &count);
+        s_selected[c]     = FirstSelectable(items, count);
+        s_scrollPos[c]    = 0.0f;
+        s_scrollTarget[c] = 0;
+    }
+    for (int i = 0; i < kMaxSpawnedPeds; i++)
+        s_spawnedPedRefs[i] = 0;
+}
+
+static void MoveSelection(int dir)
+{
+    int count = 0;
+    const CarlNXDebugItem *items = GetCategoryItems(s_category, &count);
+    int sel = s_selected[s_category];
+    for (int n = 0; n < count; n++)
+    {
+        sel = (sel + dir + count) % count;
+        if (items[sel].kind == IK_ITEM)
+            break;
+    }
+    s_selected[s_category] = sel;
+}
+
+static void SelectableIndex(const CarlNXDebugItem *items, int count, int sel, int *outIndex, int *outTotal)
+{
+    int idx = 0, total = 0;
+    for (int i = 0; i < count; i++)
+    {
+        if (items[i].kind != IK_ITEM)
+            continue;
+        total++;
+        if (i <= sel)
+            idx = total;
+    }
+    *outIndex = idx;
+    *outTotal = total;
+}
+
+static void ChangeCategory(int delta)
+{
+    s_category = (s_category + delta + CAT_COUNT) % CAT_COUNT;
+    AudioEngine.ReportFrontendAudioEvent(AUDIO_EVENT_FRONTEND_HIGHLIGHT, 0.0f, 1.0f);
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Rendering
+// ---------------------------------------------------------------------------------------------------------------------
+
+// HUD space (640 x 448): the panel takes ~70% of the width, the right ~30% stays clear (Action Log at its bottom)
+static const float kPanelX       = 8.0f;
+static const float kPanelY       = 8.0f;
+static const float kPanelW       = 440.0f;
+static const float kPanelH       = 432.0f;
+static const float kSidebarX     = kPanelX + 4.0f;
+static const float kSidebarW     = 118.0f;
+static const float kItemsX       = kSidebarX + kSidebarW + 4.0f;
+static const float kItemsW       = kPanelX + kPanelW - 4.0f - kItemsX;
+static const float kListTop      = kPanelY + 58.0f;
+static const float kRowH         = 13.0f;
+static const int   kVisibleRows  = 25;
+static const float kListBottom   = kListTop + kRowH * kVisibleRows;
+static const float kLogX         = 456.0f;
+static const float kLogW         = 176.0f;
+
+static const CRGBA kColTeal(0, 168, 150, 235);
+static const CRGBA kColTealDim(0, 110, 100, 170);
+static const CRGBA kColGold(255, 200, 60, 255);
+static const CRGBA kColOn(95, 235, 115, 255);
+static const CRGBA kColOff(235, 235, 235, 235);
+static const CRGBA kColDim(130, 135, 145, 200);
+static const CRGBA kColGo(200, 225, 255, 255);
+static const CRGBA kColWarn(255, 150, 90, 255);
+
+static void DbgRect(float x0, float y0, float x1, float y1, const CRGBA &col)
+{
+    CSprite2d::DrawRect(CRect(SCALE_HUD_X(x0), SCALE_HUD_Y(y0), SCALE_HUD_X(x1), SCALE_HUD_Y(y1)), col);
+}
+
+static void DbgText(float x, float y, const char *text, const CRGBA &col, float sx, float sy, bool right, bool spaceAge)
+{
+    CFont::SetFontStyle(spaceAge ? FO_FONT_STYLE_SPACEAGE : FO_FONT_STYLE_STANDARD);
+    CFont::SetScale(sx * HUD_MULT_X, sy * HUD_MULT_Y);
+    CFont::SetOrientation(right ? FO_RIGHT : FO_LEFT);
+    CFont::SetColor(col);
+    CFont::PrintString(SCALE_HUD_X(x), SCALE_HUD_Y(y), (char *)text);
+}
+
+struct CarlNXDebugContext
+{
+    bool inCutscene;
+    bool onMission;
+    bool hasWaypoint;
+    bool inVehicle;
+    bool isCJ;
+    int  playerModel;
+};
+
+static const char *OnOff(bool on, CRGBA *outCol)
+{
+    *outCol = on ? kColOn : kColOff;
+    return on ? "ON" : "OFF";
+}
+
+static void GetItemDisplay(int item, const char *tableLabel, bool sel, const CarlNXDebugContext &ctx,
+                           const char **outLabel, const char **outRight, CRGBA *outCol, bool *outDim)
+{
+    static char labelBuf[48];
+    static char rightBuf[48];
+    const char *label = tableLabel ? tableLabel : "";
+    const char *right = sel ? "GO" : NULL;
+    CRGBA col = kColGo;
+    bool dim = false;
+
+    const CarlNXCheatToggle *toggle = FindCheatToggle(item);
+    if (toggle)
+    {
+        right = OnOff(CCheat::IsCheatActive(toggle->cheat) != 0, &col);
+    }
+    else if (item >= IT_TF_BASE && item < IT_TF_BASE + kTwinFauzaCount)
+    {
+        const CarlNXNamedModel &skin = kTwinFauzaSkins[item - IT_TF_BASE];
+        snprintf(labelBuf, sizeof(labelBuf), "%s (%d)", skin.name, (int)skin.modelId);
+        label = labelBuf;
+        if (sel)
+        {
+            right = s_tfSpawnMode ? "~<~ SPAWN ~>~" : "~<~ SKIN ~>~";
+            col   = s_tfSpawnMode ? kColGold : kColOn;
+        }
+        else if (ctx.playerModel == skin.modelId)
+        {
+            right = "WORN";
+            col   = kColOn;
+        }
+        else
+        {
+            right = NULL;
+        }
+    }
+    else if (item >= IT_SPAWN_BASE && item < IT_SPAWN_BASE + kVehicleSpawnCount)
+    {
+        label = kVehicleSpawns[item - IT_SPAWN_BASE].name;
+        right = sel ? "SPAWN" : NULL;
+    }
+    else if (item >= IT_TP_BASE && item < IT_TP_BASE + kTeleportPresetCount)
+    {
+        label = kTeleportPresets[item - IT_TP_BASE].label;
+        right = sel ? "GO" : NULL;
+    }
+    else if (item >= IT_WX_BASE && item < IT_WX_BASE + kWeatherPresetCount)
+    {
+        label = kWeatherPresets[item - IT_WX_BASE].label;
+        right = sel ? "SET" : NULL;
+    }
+    else
+    {
+        switch (item)
+        {
+        case IT_GOD_MODE:     right = OnOff(s_godMode, &col); break;
+        case IT_NEVER_WANTED: right = OnOff(s_neverWanted, &col); break;
+        case IT_INF_AMMO:     right = OnOff(s_infAmmo, &col); break;
+        case IT_ACTION_LOG:   right = OnOff(s_showActionLog, &col); break;
+        case IT_FPS:          right = OnOff(s_showFps, &col); break;
+        case IT_WATERMARK:    right = OnOff(s_showWatermark, &col); break;
+        case IT_RATE_TRACE:
+            right = portRateTrace ? "AUTO ON" : "AUTO OFF";
+            col   = kColDim;
+            break;
+        case IT_RESTORE_CJ:
+            if (ctx.isCJ)
+            {
+                right = "CJ";
+                col   = kColOn;
+            }
+            else
+            {
+                right = sel ? "RESTORE" : "SKINNED";
+                col   = kColGold;
+            }
+            break;
+        case IT_TF_MODE:
+            right = s_tfSpawnMode ? "~<~ SPAWN AS PED ~>~" : "~<~ APPLY AS SKIN ~>~";
+            col   = s_tfSpawnMode ? kColGold : kColOn;
+            break;
+        case IT_PED_ID:
+        {
+            char nameBuf[16];
+            const char *name = GetPedDisplayName(s_pedBrowseId, nameBuf, (int)sizeof(nameBuf));
+            if (name == nameBuf)
+                snprintf(rightBuf, sizeof(rightBuf), "~<~ %d ~>~", s_pedBrowseId);
+            else
+                snprintf(rightBuf, sizeof(rightBuf), "~<~ %d %s ~>~", s_pedBrowseId, name);
+            right = rightBuf;
+            col   = kColGold;
+            break;
+        }
+        case IT_PED_APPLY:
+        case IT_PED_SPAWN:
+            snprintf(rightBuf, sizeof(rightBuf), "%d", s_pedBrowseId);
+            right = sel ? "GO" : rightBuf;
+            break;
+        case IT_DOORS:
+            if (ctx.inVehicle)
+            {
+                CVehicle *pVehicle = FindPlayerVehicle();
+                const bool locked = pVehicle && pVehicle->m_eDoorLockState == CARLOCK_LOCKED;
+                right = locked ? "LOCKED" : "UNLOCKED";
+                col   = locked ? kColGold : kColOff;
+            }
+            else
+            {
+                right = "ON FOOT";
+                col   = kColDim;
+                dim   = true;
+            }
+            break;
+        case IT_REPAIR:
+        case IT_FLIP:
+            if (!ctx.inVehicle)
+            {
+                right = "ON FOOT";
+                col   = kColDim;
+                dim   = true;
+            }
+            break;
+        case IT_TIME:
+            snprintf(rightBuf, sizeof(rightBuf), "~<~ %02d:%02d ~>~", (int)CClock::ms_nGameClockHours,
+                     (int)CClock::ms_nGameClockMinutes);
+            right = rightBuf;
+            col   = kColGold;
+            break;
+        case IT_SPEED:
+        {
+            static const char *const kNames[3] = { "~<~ SLOW-MO ~>~", "~<~ NORMAL ~>~", "~<~ FAST-MO ~>~" };
+            right = kNames[GetSpeedIndex()];
+            col   = kColGold;
+            break;
+        }
+        case IT_WEATHER:
+            if (s_weatherSel < 0)
+                snprintf(rightBuf, sizeof(rightBuf), "~<~ CYCLE [RELEASE] ~>~");
+            else
+                snprintf(rightBuf, sizeof(rightBuf), "~<~ %s ~>~", kWeatherNames[s_weatherSel]);
+            right = rightBuf;
+            col   = kColGold;
+            break;
+        case IT_WAYPOINT:
+            right = ctx.hasWaypoint ? (sel ? "GO" : "READY") : "NONE";
+            col   = ctx.hasWaypoint ? kColGold : kColDim;
+            break;
+        case IT_SKIP_CUTSCENE:
+            right = ctx.inCutscene ? (sel ? "SKIP" : "ACTIVE") : "NONE";
+            col   = ctx.inCutscene ? kColGold : kColDim;
+            dim   = !ctx.inCutscene;
+            break;
+        case IT_SKIP_MISSION:
+            right = ctx.onMission ? (sel ? "SKIP" : "ACTIVE") : "FREE ROAM";
+            col   = ctx.onMission ? kColWarn : kColDim;
+            dim   = !ctx.onMission;
+            break;
+        default:
+            break;
+        }
+    }
+
+    if (IsCJOnly(item) && !ctx.isCJ)
+    {
+        right = "CJ ONLY";
+        col   = kColDim;
+        dim   = true;
+    }
+    if (ctx.inCutscene && !IsCutsceneAllowedItem(item))
+    {
+        right = "N/A";
+        col   = kColDim;
+        dim   = true;
+    }
+
+    *outLabel = label;
+    *outRight = right;
+    *outCol   = col;
+    *outDim   = dim;
+}
+
+static void DrawActionLog(DWORD nowMs)
+{
+    if (!s_showActionLog || s_actionLogCount == 0)
+        return;
+
+    int visible = 0;
+    for (int i = 0; i < s_actionLogCount; i++)
+    {
+        if ((DWORD)(nowMs - s_actionLogMs[i]) < kActionLogLifeMs)
+            visible++;
+    }
+    if (visible == 0)
+        return;
+
+    const float lineH  = 11.0f;
+    const float bottom = kPanelY + kPanelH;
+    const float top    = bottom - 16.0f - lineH * visible;
+    DbgRect(kLogX, top, kLogX + kLogW, bottom, CRGBA(10, 14, 20, 170));
+    DbgRect(kLogX, top, kLogX + 2.0f, bottom, kColTeal);
+    DbgText(kLogX + 6.0f, top + 2.0f, "ACTION LOG", kColGold, 0.22f, 0.44f, false, true);
+
+    float y = top + 14.0f;
+    for (int i = 0; i < s_actionLogCount; i++)
+    {
+        const DWORD age = nowMs - s_actionLogMs[i];
+        if (age >= kActionLogLifeMs)
+            continue;
+        // fade over the last 1.5 s
+        int alpha = 245;
+        if (age > kActionLogLifeMs - 1500)
+            alpha = (int)(245 * (kActionLogLifeMs - age) / 1500);
+        DbgText(kLogX + 6.0f, y, s_actionLog[i], CRGBA(215, 235, 230, (UInt8)alpha), 0.24f, 0.46f, false, false);
+        y += lineH;
+    }
+}
+
+static void DrawCarlNXDebugMenuImpl()
+{
+    if (!g_carlNXDebugMenuOpen)
+        return;
+
+    EnsureSelectionInit();
+    PollCarlNXTelemetryImpl(false);
+
+    RwRenderStateSet(rwRENDERSTATEZTESTENABLE, (void *)FALSE);
+    RwRenderStateSet(rwRENDERSTATEZWRITEENABLE, (void *)FALSE);
+    RwRenderStateSet(rwRENDERSTATEVERTEXALPHAENABLE, (void *)TRUE);
+    RwRenderStateSet(rwRENDERSTATESRCBLEND, (void *)rwBLENDSRCALPHA);
+    RwRenderStateSet(rwRENDERSTATEDESTBLEND, (void *)rwBLENDINVSRCALPHA);
+    RwRenderStateSet(rwRENDERSTATETEXTURERASTER, NULL);
+
+    static DWORD s_lastDrawMs = 0;
+    const DWORD nowMs = GetTickCount();
+    float dt = s_lastDrawMs ? (float)(nowMs - s_lastDrawMs) / 1000.0f : 0.0f;
+    if (dt > 0.1f)
+        dt = 0.1f;
+    s_lastDrawMs = nowMs;
+
+    const bool hasStatus = (s_statusMsg[0] != '\0' && (Int32)(s_statusUntilMs - nowMs) > 0);
+
+    CPlayerPed *pPed = FindPlayerPed();
+    CarlNXDebugContext ctx;
+    ctx.inCutscene  = CCutsceneMgr::IsCutsceneRunning();
+    ctx.onMission   = CTheScripts::IsPlayerOnAMission() != 0;
+    ctx.hasWaypoint = GetActiveMapWaypoint(NULL, NULL);
+    ctx.inVehicle   = FindPlayerVehicle() != NULL;
+    ctx.playerModel = pPed ? (int)pPed->GetModelIndex() : -1;
+    ctx.isCJ        = ctx.playerModel == MODEL_NULL;
+
+    int count = 0;
+    const CarlNXDebugItem *items = GetCategoryItems(s_category, &count);
+    int &sel = s_selected[s_category];
+    if (sel < 0 || sel >= count || items[sel].kind != IK_ITEM)
+        sel = FirstSelectable(items, count);
+
+    // keep the selection inside the window (one row of context above it shows its subheader)
+    int &target = s_scrollTarget[s_category];
+    if (sel - 1 < target)
+        target = sel - 1;
+    if (sel + 1 >= target + kVisibleRows)
+        target = sel + 2 - kVisibleRows;
+    if (target > count - kVisibleRows)
+        target = count - kVisibleRows;
+    if (target < 0)
+        target = 0;
+    float &scroll = s_scrollPos[s_category];
+    float ease = dt * 14.0f;
+    if (ease > 1.0f)
+        ease = 1.0f;
+    scroll += ((float)target - scroll) * ease;
+    if (CMaths::Abs(scroll - (float)target) < 0.01f)
+        scroll = (float)target;
+
+    // ---- panel background ----
+    DbgRect(kPanelX - 1.0f, kPanelY - 1.0f, kPanelX + kPanelW + 1.0f, kPanelY + kPanelH + 1.0f, CRGBA(40, 70, 70, 170));
+    DbgRect(kPanelX, kPanelY, kPanelX + kPanelW, kPanelY + kPanelH, CRGBA(8, 12, 16, 205));
+    DbgRect(kPanelX, kPanelY, kPanelX + kPanelW, kPanelY + 20.0f, CRGBA(16, 26, 30, 235));
+    DbgRect(kPanelX, kPanelY, kPanelX + kPanelW, kPanelY + 2.0f, kColTeal);
+    DbgRect(kPanelX + 4.0f, kPanelY + 22.0f, kPanelX + kPanelW - 4.0f, kPanelY + 47.0f, CRGBA(14, 20, 26, 230));
+
+    // sidebar / item pane backgrounds
+    DbgRect(kSidebarX, kListTop - 4.0f, kSidebarX + kSidebarW, kListBottom + 16.0f, CRGBA(16, 22, 28, 215));
+    DbgRect(kItemsX, kListTop - 4.0f, kItemsX + kItemsW, kListBottom + 16.0f, CRGBA(12, 17, 22, 215));
+
+    // sidebar highlight
+    const float catY = kListTop + kRowH * s_category;
+    DbgRect(kSidebarX + 2.0f, catY - 1.5f, kSidebarX + kSidebarW - 2.0f, catY + kRowH - 1.0f,
+            s_focusItems ? kColTealDim : kColTeal);
+
+    // item highlight
+    {
+        const float hy = kListTop + kRowH * ((float)sel - scroll);
+        if (hy >= kListTop - 2.0f && hy < kListBottom)
+            DbgRect(kItemsX + 2.0f, hy - 1.5f, kItemsX + kItemsW - 2.0f, hy + kRowH - 1.0f,
+                    s_focusItems ? kColTeal : kColTealDim);
+    }
+
+    // scrollbar
+    if (count > kVisibleRows)
+    {
+        const float trackH = kListBottom - kListTop;
+        const float thumbH = trackH * (float)kVisibleRows / (float)count;
+        const float thumbY = kListTop + (trackH - thumbH) * (scroll / (float)(count - kVisibleRows));
+        DbgRect(kItemsX + kItemsW - 3.0f, kListTop, kItemsX + kItemsW - 1.0f, kListBottom, CRGBA(40, 50, 60, 160));
+        DbgRect(kItemsX + kItemsW - 3.0f, thumbY, kItemsX + kItemsW - 1.0f, thumbY + thumbH, kColTeal);
+    }
+
+    // footer separator
+    const float footerY = kPanelY + kPanelH - 15.0f;
+    DbgRect(kPanelX + 6.0f, footerY, kPanelX + kPanelW - 6.0f, footerY + 1.0f, CRGBA(60, 90, 90, 150));
+
+    CFont::SetBackground(false, false);
+    CFont::SetProportional(true);
+    CFont::SetEdge(1);
+    CFont::SetDropColor(CRGBA(0, 0, 0, 235));
+    CFont::SetWrapx(SCALE_HUD_X(640.0f));
+    CFont::SetRightJustifyWrap(0.0f);
+
+    // ---- header ----
+    DbgText(kPanelX + 8.0f, kPanelY + 3.5f, "DEBUG MENU", CRGBA(255, 255, 255, 255), 0.36f, 0.64f, false, true);
+#ifdef GTASA_NRO_VERSION_STR
+    DbgText(kPanelX + 102.0f, kPanelY + 6.0f, "CARLNX v" GTASA_NRO_VERSION_STR, CRGBA(150, 200, 195, 220), 0.22f, 0.44f,
+            false, true);
+#endif
+    DbgText(kPanelX + kPanelW - 8.0f, kPanelY + 5.5f, "~a~+~c~ / ~o~ CLOSE   ~x~ SELECT   L/R PANE",
+            CRGBA(195, 210, 215, 235), 0.22f, 0.44f, true, true);
+
+    DbgText(kPanelX + 8.0f, kPanelY + 23.5f, s_telemLine1, CRGBA(175, 225, 215, 245), 0.24f, 0.46f, false, false);
+    {
+        char line2[128];
+        if (pPed)
+        {
+            const CVector &p = pPed->GetPosition();
+            snprintf(line2, sizeof(line2), "POS %.1f %.1f %.1f   TIME %02d:%02d   RAM %.0f / %.0f MB   FREE %.0f MB",
+                     p.x, p.y, p.z, (int)CClock::ms_nGameClockHours, (int)CClock::ms_nGameClockMinutes,
+                     s_telemUsedMB, s_telemTotalMB, s_telemFreeMB);
+        }
+        else
+        {
+            snprintf(line2, sizeof(line2), "TIME %02d:%02d", (int)CClock::ms_nGameClockHours,
+                     (int)CClock::ms_nGameClockMinutes);
+        }
+        DbgText(kPanelX + 8.0f, kPanelY + 35.0f, line2, CRGBA(175, 225, 215, 245), 0.24f, 0.46f, false, false);
+    }
+
+    // ---- sidebar ----
+    for (int c = 0; c < CAT_COUNT; c++)
+    {
+        const bool active = (c == s_category);
+        DbgText(kSidebarX + 6.0f, kListTop + kRowH * c, kCategoryNames[c],
+                active ? CRGBA(255, 255, 255, 255) : CRGBA(170, 185, 190, 225), 0.25f, 0.50f, false, true);
+    }
+    {
+        char counter[16];
+        snprintf(counter, sizeof(counter), "%d/%d", s_category + 1, (int)CAT_COUNT);
+        DbgText(kSidebarX + kSidebarW - 5.0f, kListBottom + 2.5f, counter, kColDim, 0.22f, 0.44f, true, true);
+    }
+
+    // ---- item pane ----
+    for (int i = 0; i < count; i++)
+    {
+        const float y = kListTop + kRowH * ((float)i - scroll);
+        if (y < kListTop - 2.0f || y > kListBottom - kRowH + 2.0f)
+            continue;
+
+        if (items[i].kind == IK_HEADER)
+        {
+            DbgText(kItemsX + 5.0f, y + 1.0f, items[i].label, kColGold, 0.24f, 0.46f, false, true);
+            continue;
+        }
+
+        const bool isSel = (i == sel);
+        const char *label = "";
+        const char *right = NULL;
+        CRGBA rightCol = kColGo;
+        bool dim = false;
+        GetItemDisplay(items[i].id, items[i].label, isSel && s_focusItems, ctx, &label, &right, &rightCol, &dim);
+
+        CRGBA labelCol = dim ? (isSel ? CRGBA(165, 170, 178, 225) : CRGBA(120, 125, 135, 195))
+                             : (isSel ? CRGBA(255, 255, 255, 255) : CRGBA(208, 215, 222, 240));
+        if (isSel && s_focusItems)
+        {
+            DbgText(kItemsX + 5.0f, y, ">", kColGold, 0.30f, 0.55f, false, false);
+            DbgText(kItemsX + 14.0f, y, label, labelCol, 0.30f, 0.55f, false, false);
+        }
+        else
+        {
+            DbgText(kItemsX + 10.0f, y, label, labelCol, 0.30f, 0.55f, false, false);
+        }
+        if (right)
+            DbgText(kItemsX + kItemsW - 7.0f, y + 1.0f, right, rightCol, 0.23f, 0.46f, true, true);
+    }
+    {
+        int idx = 0, total = 0;
+        SelectableIndex(items, count, sel, &idx, &total);
+        char counter[16];
+        snprintf(counter, sizeof(counter), "%d/%d", idx, total);
+        DbgText(kItemsX + kItemsW - 7.0f, kListBottom + 2.5f, counter, kColDim, 0.22f, 0.44f, true, true);
+        DbgText(kItemsX + 6.0f, kListBottom + 2.5f, kCategoryNames[s_category], kColTeal, 0.22f, 0.44f, false, true);
+    }
+
+    // ---- footer ----
+    if (hasStatus)
+        DbgText(kPanelX + 8.0f, footerY + 3.0f, s_statusMsg,
+                s_statusIsError ? CRGBA(255, 110, 100, 255) : CRGBA(110, 240, 130, 255), 0.27f, 0.50f, false, false);
+    else
+        DbgText(kPanelX + 8.0f, footerY + 3.0f,
+                "~^~ MOVE   ~<~/~>~ PANE / VALUE   ~k~/~j~ CATEGORY   ~x~ SELECT   ~o~ CLOSE",
+                CRGBA(195, 205, 215, 235), 0.22f, 0.44f, false, true);
+
+    DrawActionLog(nowMs);
+
+    CFont::SetEdge(0);
+    CFont::RenderFontBuffer();
+}
+
+} // namespace
+
+// ---------------------------------------------------------------------------------------------------------------------
+// hud.cpp API
+// ---------------------------------------------------------------------------------------------------------------------
+
+void CarlNXHudEnsurePrefs()
+{
+    EnsureDebugPrefsLoaded();
+}
+
+bool CarlNXHudShowFps()
+{
+    return s_showFps;
+}
+
+bool CarlNXHudShowWatermark()
+{
+    return s_showWatermark;
+}
+
+void CarlNXTelemetryPoll(bool countFrame)
+{
+    PollCarlNXTelemetryImpl(countFrame);
+}
+
+const char *CarlNXTelemetryFpsText()
+{
+    return s_fpsOverlayText;
+}
+
+bool CarlNXTelemetryGetMem(double *outFreeMB, double *outUsedMB, double *outTotalMB)
+{
+    if (!s_telemHasMemSample)
+        return false;
+    *outFreeMB  = s_telemFreeMB;
+    *outUsedMB  = s_telemUsedMB;
+    *outTotalMB = s_telemTotalMB;
+    return true;
+}
+
+void CarlNXDebugMenuDraw()
+{
+    DrawCarlNXDebugMenuImpl();
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Pad.cpp API
+// ---------------------------------------------------------------------------------------------------------------------
+
+extern "C" void CarlNXDebugMenuOnToggle(int open)
+{
+    EnsureDebugPrefsLoaded();
+    EnsureSelectionInit();
+    if (open)
+    {
+        // Trigger an immediate fresh telemetry sample on the next rendered frame if ShowFPS wasn't already polling
+        if (!s_showFps)
+        {
+            s_telemLastPollMs = 0;
+            s_telemFrameAccum = 0;
+        }
+        s_focusItems = 0;
+        AudioEngine.ReportFrontendAudioEvent(AUDIO_EVENT_FRONTEND_SELECT, 0.0f, 1.0f);
+    }
+    else
+    {
+        AudioEngine.ReportFrontendAudioEvent(AUDIO_EVENT_FRONTEND_BACK, 0.0f, 1.0f);
+    }
+}
+
+// catDelta: L / R shoulders (category from either pane). rowDelta: D-Pad Up / Down (with repeat). horizDelta: D-Pad
+// Left / Right (with repeat; horizRepeat marks a repeat, which only adjusts values). confirm: A.
+// Returns 1 when the caller should inject the native cutscene skip press.
+extern "C" int CarlNXDebugMenuOnInput(int catDelta, int rowDelta, int horizDelta, int horizRepeat, int confirm)
+{
+    if (!g_carlNXDebugMenuOpen)
+        return 0;
+
+    EnsureDebugPrefsLoaded();
+    EnsureSelectionInit();
+
+    if (catDelta != 0)
+        ChangeCategory(catDelta > 0 ? 1 : -1);
+
+    int count = 0;
+    const CarlNXDebugItem *items = GetCategoryItems(s_category, &count);
+    const int item = items[s_selected[s_category]].kind == IK_ITEM ? items[s_selected[s_category]].id : IT_NONE;
+
+    if (horizDelta != 0)
+    {
+        s_horizRepeatCount = horizRepeat ? s_horizRepeatCount + 1 : 0;
+        if (!s_focusItems)
+        {
+            if (horizDelta > 0 && !horizRepeat)
+            {
+                s_focusItems = 1;
+                AudioEngine.ReportFrontendAudioEvent(AUDIO_EVENT_FRONTEND_HIGHLIGHT, 0.0f, 1.0f);
+            }
+        }
+        else if (IsAdjustableItem(item))
+        {
+            // the preset action toggle has two values: no repeat
+            const bool binary = item == IT_TF_MODE || (item >= IT_TF_BASE && item < IT_TF_BASE + kTwinFauzaCount);
+            if (!(binary && horizRepeat))
+                AdjustItemValue(item, horizDelta > 0 ? 1 : -1);
+        }
+        else if (horizDelta < 0 && !horizRepeat)
+        {
+            s_focusItems = 0;
+            AudioEngine.ReportFrontendAudioEvent(AUDIO_EVENT_FRONTEND_HIGHLIGHT, 0.0f, 1.0f);
+        }
+    }
+
+    if (rowDelta != 0)
+    {
+        if (s_focusItems)
+            MoveSelection(rowDelta > 0 ? 1 : -1);
+        else
+            s_category = (s_category + (rowDelta > 0 ? 1 : CAT_COUNT - 1)) % CAT_COUNT;
+        AudioEngine.ReportFrontendAudioEvent(AUDIO_EVENT_FRONTEND_HIGHLIGHT, 0.0f, 1.0f);
+    }
+
+    if (confirm)
+    {
+        if (!s_focusItems)
+        {
+            s_focusItems = 1;
+            AudioEngine.ReportFrontendAudioEvent(AUDIO_EVENT_FRONTEND_HIGHLIGHT, 0.0f, 1.0f);
+            return 0;
+        }
+        const CarlNXDebugItem &cur = items[s_selected[s_category]];
+        if (cur.kind == IK_ITEM)
+            return ExecuteItem(cur.id);
+    }
+    return 0;
+}
+
+extern "C" void CarlNXDebugMenuTickCheats(void)
+{
+    if (!g_carlNXActiveCheatMask)
+        return;
+
+    if (CTimer::m_UserPause || CTimer::m_CodePause)
+        return;
+
+    CPlayerPed *pPed = FindPlayerPed();
+    if (!pPed)
+        return;
+
+    if (s_neverWanted)
+    {
+        CCheat::SetCheatActive(CCheat::NOTWANTED_CHEAT, true);
+        if (pPed->GetWantedLevel() != WANTED_CLEAN)
+            pPed->CheatWantedLevel(WANTED_CLEAN);
+    }
+    if (s_infAmmo)
+    {
+        CCheat::SetCheatActive(CCheat::AMMO_CHEAT, true);
+    }
+    if (s_godMode)
+    {
+        ApplyGodModeFlags(pPed);
+    }
+    TickSkinState(pPed);
+}
+
+// the long-frame tracer's gate (port/linux/platform/osw_linux.cpp): it writes to carlnx.log only while the telemetry
+// line does, with ShowFPS or the Debug Menu on
+extern "C" int CarlNXTelemetryEnabled()
+{
+    EnsureDebugPrefsLoaded();
+    return (g_carlNXDebugMenuOpen || s_showFps) ? 1 : 0;
+}
+
+#endif  // __SWITCH__

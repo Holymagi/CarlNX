@@ -435,6 +435,148 @@ void PortSwitchQuerySysInfo(int *outAppletType, int *outDocked,
         *outTotalMB = (double)totalMem / (1024.0 * 1024.0);
 }
 
+// Debug Menu header (CarlNXDebugMenu.cpp): CPU / GPU clocks, SoC temperature and battery. Each service is opened once,
+// on the menu's first poll; one that fails (emulators, missing permissions) is never retried, and its value reads -1.
+// Everything opened here is closed at exit.
+enum { kHwSvcUntried = 0, kHwSvcReady = 1, kHwSvcFailed = -1 };
+static int s_hwClockState = kHwSvcUntried;
+static int s_hwTempState  = kHwSvcUntried;
+static int s_hwPsmState   = kHwSvcUntried;
+static int s_hwUseClkrst  = 0;
+static int s_hwUseTsSession = 0;
+static int s_hwAtexitRegistered = 0;
+static ClkrstSession s_hwCpuSession;
+static ClkrstSession s_hwGpuSession;
+static TsSession     s_hwTsSession;
+
+static void PortSwitchHwInfoExit(void)
+{
+    if (s_hwClockState == kHwSvcReady)
+    {
+        if (s_hwUseClkrst)
+        {
+            clkrstCloseSession(&s_hwGpuSession);
+            clkrstCloseSession(&s_hwCpuSession);
+            clkrstExit();
+        }
+        else
+        {
+            pcvExit();
+        }
+    }
+    if (s_hwTempState == kHwSvcReady)
+    {
+        if (s_hwUseTsSession)
+            tsSessionClose(&s_hwTsSession);
+        tsExit();
+    }
+    if (s_hwPsmState == kHwSvcReady)
+        psmExit();
+    s_hwClockState = s_hwTempState = s_hwPsmState = kHwSvcFailed;
+}
+
+static void PortSwitchHwInfoInit(void)
+{
+    if (!s_hwAtexitRegistered)
+    {
+        s_hwAtexitRegistered = 1;
+        atexit(PortSwitchHwInfoExit);
+    }
+
+    if (s_hwClockState == kHwSvcUntried)
+    {
+        s_hwClockState = kHwSvcFailed;
+        if (hosversionAtLeast(8, 0, 0))
+        {
+            // pcv's clock calls are gone on 8.0.0+: clkrst sessions per module
+            if (R_SUCCEEDED(clkrstInitialize()))
+            {
+                if (R_SUCCEEDED(clkrstOpenSession(&s_hwCpuSession, PcvModuleId_CpuBus, 3)))
+                {
+                    if (R_SUCCEEDED(clkrstOpenSession(&s_hwGpuSession, PcvModuleId_GPU, 3)))
+                    {
+                        s_hwUseClkrst  = 1;
+                        s_hwClockState = kHwSvcReady;
+                    }
+                    else
+                    {
+                        clkrstCloseSession(&s_hwCpuSession);
+                    }
+                }
+                if (s_hwClockState != kHwSvcReady)
+                    clkrstExit();
+            }
+        }
+        else if (R_SUCCEEDED(pcvInitialize()))
+        {
+            s_hwUseClkrst  = 0;
+            s_hwClockState = kHwSvcReady;
+        }
+    }
+
+    if (s_hwTempState == kHwSvcUntried)
+    {
+        s_hwTempState = kHwSvcFailed;
+        if (R_SUCCEEDED(tsInitialize()))
+        {
+            s_hwTempState = kHwSvcReady;
+            // tsSessionGetTemperature is 10.0.0+; older firmware keeps the location API
+            if (hosversionAtLeast(10, 0, 0))
+                s_hwUseTsSession = R_SUCCEEDED(tsOpenSession(&s_hwTsSession, TsDeviceCode_LocationExternal)) ? 1 : 0;
+        }
+    }
+
+    if (s_hwPsmState == kHwSvcUntried)
+        s_hwPsmState = R_SUCCEEDED(psmInitialize()) ? kHwSvcReady : kHwSvcFailed;
+}
+
+void PortSwitchQueryHwInfo(int *outCpuMHz, int *outGpuMHz, int *outTempC, int *outBatteryPct)
+{
+    u32 hz = 0;
+    PortSwitchHwInfoInit();
+
+    if (outCpuMHz)
+    {
+        *outCpuMHz = -1;
+        if (s_hwClockState == kHwSvcReady &&
+            R_SUCCEEDED(s_hwUseClkrst ? clkrstGetClockRate(&s_hwCpuSession, &hz) : pcvGetClockRate(PcvModule_CpuBus, &hz)))
+            *outCpuMHz = (int)(hz / 1000000u);
+    }
+    if (outGpuMHz)
+    {
+        *outGpuMHz = -1;
+        if (s_hwClockState == kHwSvcReady &&
+            R_SUCCEEDED(s_hwUseClkrst ? clkrstGetClockRate(&s_hwGpuSession, &hz) : pcvGetClockRate(PcvModule_GPU, &hz)))
+            *outGpuMHz = (int)(hz / 1000000u);
+    }
+    if (outTempC)
+    {
+        *outTempC = -1;
+        if (s_hwTempState == kHwSvcReady)
+        {
+            if (s_hwUseTsSession)
+            {
+                float t = 0.0f;
+                if (R_SUCCEEDED(tsSessionGetTemperature(&s_hwTsSession, &t)))
+                    *outTempC = (int)(t + 0.5f);
+            }
+            else
+            {
+                s32 t = 0;
+                if (R_SUCCEEDED(tsGetTemperature(TsLocation_External, &t)))
+                    *outTempC = (int)t;
+            }
+        }
+    }
+    if (outBatteryPct)
+    {
+        u32 pct = 0;
+        *outBatteryPct = -1;
+        if (s_hwPsmState == kHwSvcReady && R_SUCCEEDED(psmGetBatteryChargePercentage(&pct)))
+            *outBatteryPct = (int)pct;
+    }
+}
+
 // Compact 8x8 ASCII bitmap font (32..126), MSB = left pixel
 static const unsigned char kFont8x8[95][8] = {
     {0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00}, // ' '

@@ -409,6 +409,12 @@ void CClothes::RebuildCutscenePlayer(CPlayerPed *pPlayer, int32 modelId)
 
 void CClothes::RebuildPlayer(CPlayerPed *pPlayer, bool bForReplay)
 {
+#ifdef __SWITCH__
+    // CarlNX: the Debug Menu's skin changer can put the player on a plain ped model. Building CJ's clothes onto it
+    // (entry exits, respawn, cutscenes, the stat and gang cheats) would corrupt that clump: only model 0 has clothes
+    if (pPlayer->GetModelIndex() != 0)
+        return;
+#endif
     CAnimBlendAssociation *pAnims = RpAnimBlendClumpExtractAssociations((RpClump *)pPlayer->GetRwObject());
 
     CTask *pTask = pPlayer->GetPedIntelligence()->GetTaskSecondaryIK();
@@ -432,6 +438,10 @@ void CClothes::RebuildPlayer(CPlayerPed *pPlayer, bool bForReplay)
 
 void CClothes::RebuildPlayerIfNeeded(CPlayerPed *pPlayer)
 {
+#ifdef __SWITCH__
+    if (pPlayer->GetModelIndex() != 0)  // see RebuildPlayer
+        return;
+#endif
     if (pPlayer->GetPlayerData()->m_pClothes->GetFatStat() != CStats::GetStatValue(STAT_FAT) ||
         pPlayer->GetPlayerData()->m_pClothes->GetStrengthStat() != CStats::GetStatValue(STAT_MUSCLE))
         RebuildPlayer(pPlayer, false);
