@@ -489,6 +489,55 @@ extern "C" {
 void PortSwitchRumbleTrigger(int profile, float intensity, int durationMs);
 void PortSwitchRumbleUpdate(int allowVibration);
 void PortSwitchRumbleStop(void);
+int  CarlNXGetSwitchControlLayout(void);
+void CarlNXSetSwitchControlLayout(int layout);
+int  CarlNXGetSwitchStickDeadzonePercent(void);
+void CarlNXSetSwitchStickDeadzonePercent(int pct);
+int  CarlNXIsInGameMenuActive(void);
+void CarlNXRefreshHelpMessageForMenuState(int menuActive);
+}
+
+static void RefreshSwitchCachedHudHelpMessage()
+{
+    const int inMenu = CarlNXIsInGameMenuActive();
+    CarlNXRefreshHelpMessageForMenuState(inMenu ? 0 : 1);
+    CarlNXRefreshHelpMessageForMenuState(inMenu ? 1 : 0);
+}
+
+static void ApplyAndSaveSwitchControlLayout(int layout)
+{
+    const int norm = (layout != 0) ? 1 : 0;
+    CarlNXSetSwitchControlLayout(norm);
+    WriteRegistryString("ControllerLayout", norm ? "1" : "0");
+    WriteRegistryString("SwitchAppliedLayout", norm ? "1" : "0");
+    ControlsManager.InitDefaultControlConfigJoyPad(16);
+    RefreshSwitchCachedHudHelpMessage();
+}
+
+static void CycleSwitchStickDeadzone(int step)
+{
+    static const int kPresets[] = {10, 14, 18, 22};
+    const int count = (int)(sizeof(kPresets) / sizeof(kPresets[0]));
+    const int cur = CarlNXGetSwitchStickDeadzonePercent();
+    int bestIdx = 1;
+    int bestDiff = 1000;
+    for (int i = 0; i < count; i++)
+    {
+        int diff = cur - kPresets[i];
+        if (diff < 0)
+            diff = -diff;
+        if (diff < bestDiff)
+        {
+            bestDiff = diff;
+            bestIdx = i;
+        }
+    }
+    int nextIdx = (bestIdx + (step < 0 ? -1 : 1) + count) % count;
+    int nextPct = kPresets[nextIdx];
+    CarlNXSetSwitchStickDeadzonePercent(nextPct);
+    char buf[16];
+    sprintf(buf, "%d", nextPct);
+    WriteRegistryString("StickDeadzone", buf);
 }
 
 bool8 GetSwitchVibrationSetting()
@@ -601,6 +650,14 @@ bool8 CMenuManager::ProcessPCMenuOptions(int8 LeftRight, bool8 EnterMenuOption)
             PortSwitchRumbleTrigger(0, 0.45f, 90);
             PortSwitchRumbleUpdate(1);
         }
+        break;
+    case MENUOPT_SWITCH_CONTROL_LAYOUT:
+        ApplyAndSaveSwitchControlLayout(CarlNXGetSwitchControlLayout() == 0 ? 1 : 0);
+        SaveSettings();
+        break;
+    case MENUOPT_SWITCH_STICK_DEADZONE:
+        CycleSwitchStickDeadzone(LeftRight < 0 ? -1 : 1);
+        SaveSettings();
         break;
 #endif
     case MENUOPT_MOUSE_STEERING:
@@ -749,9 +806,17 @@ bool8 CMenuManager::ProcessPCMenuOptions(int8 LeftRight, bool8 EnterMenuOption)
             CSettings__SetCurrentVideoMode(m_PrefsResolution);
             break;
         case SCR_CONTROLLER_CONFIG_PC:
+#ifdef __SWITCH__
+            CarlNXSetSwitchControlLayout(0);
+            WriteRegistryString("ControllerLayout", "0");
+            WriteRegistryString("SwitchAppliedLayout", "0");
+            CarlNXSetSwitchStickDeadzonePercent(14);
+            WriteRegistryString("StickDeadzone", "14");
+            SetSwitchVibrationSetting(true);
+#endif
             ControlsManager.ReinitControls();
 #ifdef __SWITCH__
-            SetSwitchVibrationSetting(true);
+            RefreshSwitchCachedHudHelpMessage();
 #endif
             break;
         }
@@ -2137,7 +2202,7 @@ void CMenuManager::DrawControllerBound(uint16 StartingYPos, bool bOppositeScreen
                     swLabel = "~(~ L-Stick (Tilt)";
                     break;
                 case PED_CENTER_CAMERA_BEHIND_PLAYER:
-                    swLabel = "~m~ ZL";
+                    swLabel = (CarlNXGetSwitchControlLayout() == 1) ? "~k~ L" : "~m~ ZL";
                     break;
                 default:
                     break;
@@ -2814,8 +2879,15 @@ void CMenuManager::UserInput()
     // the original calls GetPad(0) twice for the walk input, as calling the static GetPad through a pad does.
     // Android calls LIB_KeyboardIsDown for the arrow keys here. Both arrows are read through GetPad(0), as
     // ControllerConfig.cpp reads the keys: the original has no copy of an inline CPad::GetLeftArrow (#3901, #811)
+#ifdef __SWITCH__
+    if (CPad::GetPad(0)->NewKeyState.kLEFT ||
+        (CPad::GetPad(0)->GetPedWalkLeftRight() < -64 &&
+         ABS(CPad::GetPad(0)->GetPedWalkLeftRight()) > ABS(CPad::GetPad(0)->GetPedWalkUpDown())) ||
+        CPad::GetPad(0)->DPadLeftDown())
+#else
     if (CPad::GetPad(0)->NewKeyState.kLEFT || CPad::GetPad(0)->GetPad(0)->GetPedWalkLeftRight() < 0 ||
         CPad::GetPad(0)->DPadLeftDown())
+#endif
     {
         static UInt32 LastKeyPress;
 
@@ -2835,8 +2907,15 @@ void CMenuManager::UserInput()
             LastKeyPress = GETTIMEINMILLISECONDS();
         }
     }
+#ifdef __SWITCH__
+    else if (CPad::GetPad(0)->NewKeyState.kRIGHT ||
+             (CPad::GetPad(0)->GetPedWalkLeftRight() > 64 &&
+              ABS(CPad::GetPad(0)->GetPedWalkLeftRight()) > ABS(CPad::GetPad(0)->GetPedWalkUpDown())) ||
+             CPad::GetPad(0)->DPadRightDown())
+#else
     else if (CPad::GetPad(0)->NewKeyState.kRIGHT || CPad::GetPad(0)->GetPad(0)->GetPedWalkLeftRight() > 0 ||
              CPad::GetPad(0)->DPadRightDown())
+#endif
     {
         static UInt32 LastKeyPress;
 
@@ -2884,7 +2963,11 @@ void CMenuManager::UserInput()
     {
         if (CurrentScreen == SCR_AUDIO || CurrentScreen == SCR_AUDIO_MP3 || CurrentScreen == SCR_DISPLAY ||
             CurrentScreen == SCR_DISPLAY_ADVANCED || CurrentScreen == SCR_CONTROLLER_CONFIG_PC ||
-            CurrentScreen == SCR_CONTROLLER_MOUSESETTINGS)
+            CurrentScreen == SCR_CONTROLLER_MOUSESETTINGS
+#ifdef __SWITCH__
+            || CurrentScreen == SCR_CONTROLLER_JOYPADSETTINGS
+#endif
+        )
         {
             switch (aScreens[CurrentScreen].m_aEntries[CurrentOption].m_nAction)
             {
