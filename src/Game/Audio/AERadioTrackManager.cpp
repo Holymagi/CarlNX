@@ -111,6 +111,9 @@ enum eTalkRadioShows
 // PC only, not in Android: the user track player. 4f3250 picks the next user track by the play mode, 4f3330 returns the
 // play mode (FrontEndMenuManager.m_PrefsPlayMode) and 4f3340 takes the track playing now.
 #include "AEUserRadioTrackManager.h"
+#ifdef __SWITCH__
+#include "CarlNXWalkman.h"
+#endif
 
 // the talk shows' lengths and each station's restricted adverts and news, from Android: the original's .data has them
 // after RadioLookup.h's tables
@@ -854,8 +857,13 @@ void CAERadioTrackManager::DisplayRadioStationName()
     char *pStationName;
 
     // PC tests the replay where Android tests the vehicle for a BMX or a train
+#ifdef __SWITCH__
+    if (TIMER_NOT_PAUSED && !TheCamera.m_WideScreenOn && (FindPlayerVehicle() || CarlNXWalkmanIsActive()) &&
+        CReplay::Mode != REPLAY_MODE_PLAYBACK)
+#else
     if (TIMER_NOT_PAUSED && !TheCamera.m_WideScreenOn && FindPlayerVehicle() &&
         CReplay::Mode != REPLAY_MODE_PLAYBACK)
+#endif
     {
         if (m_bDisplayNewStationName && IsVehicleRadioActive())
         {
