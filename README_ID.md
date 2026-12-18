@@ -9,13 +9,16 @@
 </p>
 
 <p>
-  <b>Port Native Tidak Resmi Nintendo Switch (HorizonOS / ARM64) untuk Grand Theft Auto: San Andreas (PC v1.0)</b><br>
-  Dibangun dengan C++, <code>libnx</code>, <code>OpenGL ES 3.2 (Mesa)</code>, dan <code>OpenAL Soft</code> — berbasis dekompilasi matching <a href="https://github.com/Almamu/sa_modern">Almamu/sa_modern</a>.
+  <b>Port Platform Native Open-Source Nintendo Switch (HorizonOS / ARM64) untuk Grand Theft Auto: San Andreas (PC v1.0)</b><br>
+  Dibangun dengan C++98 / C11 (<code>libnx</code>), <code>OpenGL ES 3.2 (Mesa)</code>, dan <code>OpenAL Soft</code> — berbasis dekompilasi matching <a href="https://github.com/Almamu/sa_modern">Almamu/sa_modern</a>.
 </p>
 
 <p>
   <a href="https://github.com/Holymagi/CarlNX/releases/tag/v0.4.1-beta">
     <img src="https://img.shields.io/badge/Release-v0.4.1%20BETA-brightgreen?style=for-the-badge&logo=github" alt="v0.4.1 BETA">
+  </a>
+  <a href="LICENSE">
+    <img src="https://img.shields.io/badge/License-GPL--3.0--or--later-orange?style=for-the-badge" alt="GPL-3.0-or-later">
   </a>
   <img src="https://img.shields.io/badge/Platform-Nintendo%20Switch-E60012?style=for-the-badge&logo=nintendoswitch&logoColor=white" alt="Nintendo Switch">
   <img src="https://img.shields.io/badge/Policy-100%25%20Gratis%20%7C%20BYOA-blue?style=for-the-badge" alt="Gratis & BYOA">
@@ -27,11 +30,12 @@
 <p>
   <a href="#-unduh--pemasangan">Unduh & Pemasangan</a> •
   <a href="#-status-saat-ini-v041-beta">Status</a> •
+  <a href="#-arsitektur--build-dari-source">Build dari Source</a> •
   <a href="#-faq-dukungan-mod">FAQ Mod</a> •
   <a href="#-pemberitahuan-antivirus--checksum-sha-256">SHA-256</a> •
-  <a href="#-masalah-yang-diketahui">Masalah Diketahui</a> •
   <a href="#-roadmap">Roadmap</a> •
-  <a href="#-komunitas--kredit">Kredit</a>
+  <a href="#-komunitas--kredit">Kredit</a> •
+  <a href="#-lisensi">Lisensi</a>
 </p>
 
 </div>
@@ -40,8 +44,8 @@
 
 > [!WARNING]
 > **Disclaimer, BYOA & Kebijakan Anti-Pembajakan**
-> - **100% GRATIS, Non-Komersial & Open-Source:** Jangan pernah membayar untuk CarlNX atau mendistribusikannya di balik *paywall* / *shortlink*.
-> - **Wajib BYOA (Bring Your Own Assets):** Tidak ada aset game berhak cipta milik Rockstar, paket `.nsp`, atau `prod.keys` yang disertakan di repositori ini maupun di GitHub Releases. Kamu wajib menyediakan sendiri file **GTA: San Andreas PC v1.0** yang diperoleh secara legal.
+> - **100% GRATIS, Non-Komersial & Open-Source (`GPL-3.0-or-later`):** Jangan pernah membayar untuk CarlNX atau mendistribusikannya di balik *paywall* / *shortlink*.
+> - **Wajib BYOA (Bring Your Own Assets):** Tidak ada aset game berhak cipta milik Rockstar Games / Take-Two Interactive, berkas eksekusi asli, paket `.nsp`, atau `prod.keys` yang disimpan di repositori ini maupun di GitHub Releases. Kamu wajib menyediakan sendiri file **GTA: San Andreas PC v1.0** yang diperoleh secara legal.
 > - **Batasan Dukungan:** Bantuan *troubleshooting* hanya diberikan untuk instalasi PC v1.0 bersih yang terverifikasi. Salinan bajakan atau yang sudah dimodifikasi berat bersifat **DWYOR** (*Do With Your Own Risk*).
 > - *"NX"* merujuk sepenuhnya pada **Nintendo Switch** (nama kode konsol dari Nintendo) dan tidak berafiliasi dengan grup mana pun.
 
@@ -53,7 +57,7 @@
 ## ✨ Fitur Utama (`v0.4.1 BETA`)
 - **Perbaikan Kontrol & Pertarungan:** Memulihkan tembakan *scope* Rocket Launcher / Sniper Rifle (`ZL` + `ZR`), *lock-on* Heat-Seeker, dan audio *quick-fire*; memperbaiki *input bleed* pada Debug Menu (`L3 + R3`); memisahkan Look Right (`R`) dan Handbrake (`A`) pada kendaraan dengan migrasi otomatis; serta menyelaraskan tombol dan *prompt* di Barbershop, Wardrobe/Gym, Mod Shop, dan Wager.
 - **Splash Intro Native & QR Komunitas (100% BYOA):** PC Installer `v0.4.1` otomatis mem-patch `models/txd/loadscs.txd` di folder target (`1024×1024` uncompressed BGRA via `carlnx_txd_patcher.py`) sehingga watermark CarlNX dan QR Komunitas 1:1 tampil tajam secara native melalui RenderWare tanpa konflik *blackscreen* OpenGL.
-- **PC GUI Installer Lebih Bersih (`v0.4.1`):** Installer Windows dwibahasa (**EN / ID**) yang dibangun tanpa UPX (`--noupx`) untuk menekan *false positive* antivirus, dengan validasi audio/pembajakan yang diperhalus (`>= 2.4 GB`, pengecekan *word-boundary*, `unins000` dihapus) agar instalasi bersih Steam/downgrade lolos tanpa salah deteksi.
+- **PC GUI Installer Lebih Bersih (`v0.4.1`):** Installer Windows *open-source* dwibahasa (**EN / ID**) yang dibangun tanpa UPX (`--noupx`) untuk menekan *false positive* antivirus, dengan validasi audio/pembajakan yang diperhalus (`>= 2.4 GB`, pengecekan *word-boundary*, `unins000` dihapus) agar instalasi bersih Steam/downgrade lolos tanpa salah deteksi.
 - **Telemetri `v0.4.1` Terpadu & Logging Aman-Crash:** Banner *startup* tersinkronisasi (`CarlNX v0.4.1 BETA`) dengan rotasi otomatis `carlnx.log` → `carlnx.prev.log`.
 - **58–60 FPS** di mode Handheld (OC ringan) / rata-rata **46–52 FPS** di *stock clock* dengan **stabilitas uji ketahanan 8+ jam**, 338 User Tracks MP3 (`dr_mp3`), opsi **PS2 Visual Effects** (tanpa penurunan FPS), **HD Rumble** native `libnx`, dan ikon Switch **Kenney CC0**.
 
@@ -125,6 +129,31 @@ sdmc:/switch/CarlNX/
 
 ---
 
+## 🏗️ Arsitektur & Build dari Source
+
+CarlNX menjaga kompatibilitas desktop upstream sembari mengisolasi kode khusus Nintendo Switch (`#ifdef __SWITCH__`) ke dalam lapisan platform yang bersih:
+- **Inti Engine & Game (`src/Game/`)**: Dikompilasi ketat menggunakan `-std=gnu++98` (menyamai `sa_modern`).
+- **Isolasi C11 HorizonOS (`port/linux/platform/switch_boot.c`)**: Mengisolasi header `libnx`, kueri sistem, dan HD Rumble (`HidVibrationDeviceHandle`) di balik *hook* `extern "C"` untuk menghindari konflik ABI C++98/C11.
+- **Grafis, Streaming & Audio (`port/linux/`)**: SDL2 + Mesa `libdrm_nouveau` OpenGL ES 3.2 (RWMBR), `cdstream` asinkron (`pread` + mutex), OpenAL Soft 1.21.1 + Vorbis + User Tracks `dr_mp3`.
+- **Tooling BYOA Open-Source (`tools/installer/`)**: Installer Python (`CustomTkinter` + `Pillow`) dan patcher *splash* RenderWare `.txd` yang sepenuhnya terbuka untuk diaudit.
+
+### Cross-Compile `.nro` dengan devkitPro (`devkitA64`)
+Pasang **devkitPro** (`switch-dev`, `switch-sdl2`, `switch-mesa`, `switch-openal`, `switch-libvorbis`, `switch-libpng`, `switch-libjpeg-turbo`, `switch-zlib`), lalu jalankan:
+
+```bash
+cmake -S port/linux -B build/switch \
+  -DCMAKE_TOOLCHAIN_FILE=/opt/devkitpro/cmake/devkitA64.cmake \
+  -DGTASA_PORT_AUDIO=openal \
+  -DGTASA_PORT_USERTRACKS=drmp3 \
+  -DCARLNX_BETA_BUILD=ON
+
+cmake --build build/switch --target gta_sa_nro -j$(nproc)
+```
+
+File hasil build: `build/switch/gta_sa.nro`. Lihat [`CONTRIBUTING.md`](CONTRIBUTING.md) untuk gaya kode, alur *branch*, dan panduan Pull Request.
+
+---
+
 ## 🧩 FAQ Dukungan Mod
 - **Apakah mod pengganti file manual bisa berjalan?**
   **Bisa.** Penggantian skin/kendaraan di `models/gta3.img`, edit tekstur, penyesuaian file data, dan paket bahasa `.gxt` kustom dapat berjalan bila diterapkan langsung ke file PC v1.0 sebelum disalin ke Switch. *(Setup mod berat bersifat DWYOR dan umumnya berjalan di kisaran 38–45 FPS.)*
@@ -159,14 +188,14 @@ sdmc:/switch/CarlNX/
 ### Aktif & Mendatang
 - **`v0.5.0 BETA` (Kontrol, Audio, Stabilitas Interior & Overlay)**
   - [ ] Investigasi & perbaiki *stall* ~2,8 detik di interior sunyi (rumah CJ); haluskan transisi *sample-rate* `48000Hz` OpenAL / `dr_mp3` User Tracks
-  - [ ] Kalibrasi penuh *deadzone* analog Joy-Con / Pro Controller & evaluasi opsi tata letak PS2 vs. Modern
+  - [ ] Kalibrasi penuh *deadzone* radial 2D Joy-Con / Pro Controller & opsi tata letak PS2 vs. Modern
   - [ ] Kompatibilitas overlay **SaltyNX** (telemetri FPS / resolusi / frame untuk Status Monitor & Ultrahand)
   - [ ] Mitigasi *false-positive* AV installer (`--onedir` / Nuitka) & evaluasi pemutaran `movies/`
 - **`v0.6.0 BETA` (Perombakan Debug & Alur Forwarder)**
   - [ ] Debug & Cheat Menu berkategori + **Ped Spawner / Player Skin Changer** + penyimpanan konfigurasi permanen
-  - [ ] Dokumentasi pembuatan **NRO-to-NSP Forwarder** mandiri secara lokal (wajib BYO keys; tidak pernah didistribusikan di sini)
+  - [ ] Dukungan layar sentuh Handheld untuk menu & dokumentasi pembuatan **NRO-to-NSP Forwarder** mandiri secara lokal (wajib BYO keys; tidak pernah didistribusikan di sini)
 - **`v0.7.0 BETA` (Grafis & Frame Pacing)**
-  - [ ] Penyetelan *frame-pacing* Handheld (720p) & Docked (1080p) serta performa *stock clock*
+  - [ ] Penyetelan *frame-pacing* Handheld (720p) & Docked (1080p), pengurangan *stall* *render-queue*, serta performa *stock clock*
 - **`v0.8.0 – v1.0.0` (Feature Freeze, RC & Stabil)**
   - [ ] Pengujian menyeluruh misi cerita utama, *remapping* tombol kustom, evaluasi opsi **Gyro Aiming** (`libnx` six-axis)
 - **`v1.0.1` (Dukungan CJK / Multi-Bahasa)**
@@ -200,18 +229,33 @@ Saat membuka *issue* untuk crash, freeze, atau bug audio, mohon sertakan:
 
 Kami menyambut **Beta Tester perangkat asli (real-hardware)** dan **Developer C++ / Switch Homebrew**! Silakan baca [`CONTRIBUTING.md`](CONTRIBUTING.md) sebelum membuka Pull Request.
 
-- **Discord** *(NS3DX+ / CarlNX)*: https://discord.gg/zmZqHVWUhZ
-- **WhatsApp Channel**: https://whatsapp.com/channel/0029VbEK9YIJJhzdSMyR4B3L
-- **WhatsApp Group**: https://chat.whatsapp.com/LQ6Cns1es4vDcpIZIrSj9H
+- **Discord** *(NS3DX+ / CarlNX)*: [https://discord.gg/zmZqHVWUhZ](https://discord.gg/zmZqHVWUhZ)
+- **WhatsApp Channel**: [https://whatsapp.com/channel/0029VbEK9YIJJhzdSMyR4B3L](https://whatsapp.com/channel/0029VbEK9YIJJhzdSMyR4B3L)
+- **WhatsApp Group**: [https://chat.whatsapp.com/LQ6Cns1es4vDcpIZIrSj9H](https://chat.whatsapp.com/LQ6Cns1es4vDcpIZIrSj9H)
 
 ### Kredit
-- **[Almamu/sa_modern](https://github.com/Almamu/sa_modern)** — Dekompilasi matching C++ untuk GTA: San Andreas PC v1.0
+- **[Almamu/sa_modern](https://github.com/Almamu/sa_modern)** — Dekompilasi matching C++ upstream untuk GTA: San Andreas PC v1.0
 - **devkitPro / libnx** — Toolchain homebrew Nintendo Switch
 - **OpenAL Soft** — Backend pemutaran audio
-- **[Kenney](https://kenney.nl/assets/input-prompts)** — Ikon prompt input Nintendo Switch (CC0)
+- **[Kenney](https://kenney.nl/assets/input-prompts)** — Ikon prompt input Nintendo Switch (`CC0`)
 - **dr_mp3 (mackron)** — Dekoder MP3 single-header untuk User Tracks
-- **Kishishako Magi / Holymagi (MoeDev / Project Ganton)** — Developer utama, port Switch & pemeliharaan
+- **Kishishako Magi / Holymagi (MoeDev / Project Ganton)** — Developer utama, port Nintendo Switch & pemeliharaan
 - **[FuraHan](https://github.com/FuraHan) (NS3DX+)** — Kontributor & beta testing (GInput, riset eksperimental ModLoader/CLEO)
 - **Beta Tester & Komunitas** — **Poro**, **multifucctional**, **StevensND** (tips SaltyNX), **Maulana Alif Ramadhan** (mod GXT Bahasa Indonesia yang diuji di CarlNX), dan komunitas NS3DX+ / CarlNX
 - **Claude** — Kontributor AI (porting, arsitektur & bantuan kode)
 - **Gemini** — Kontributor AI (debugging, analisis log telemetri & dokumentasi)
+
+---
+
+## 📄 Lisensi
+
+- **CarlNX (Project Ganton)** — lapisan platform Nintendo Switch (`port/linux/`), skrip build, installer BYOA (`tools/installer/`), dan dokumentasi:
+  **Copyright © 2026 Kishishako Magi / Holymagi (Project Ganton)**
+- **Basis Engine Upstream (`sa_modern`)**:
+  Dibangun di atas **[Almamu/sa_modern](https://github.com/Almamu/sa_modern)** beserta para kontributornya.
+
+Seluruh kode sumber dan *tooling* asli dalam repositori ini merupakan perangkat lunak bebas di bawah lisensi **GNU General Public License v3.0 atau lebih baru (`GPL-3.0-or-later`)** — lihat file [LICENSE](LICENSE) untuk teks lengkapnya.
+
+Lisensi ini **tidak** mencakup dan tidak memberikan hak atas:
+- **Grand Theft Auto: San Andreas**: Seluruh berkas eksekusi, data, audio, dan aset asli game adalah milik Rockstar Games dan Take-Two Interactive. Tidak ada file game berhak cipta atau ROM di dalam repositori ini — **wajib BYOA**.
+- **Pustaka & aset pihak ketiga**: Pustaka di `thirdparty/` (`zlib`, `libpng`, `libjpeg`, `dr_mp3`, dll.), `devkitPro`/`libnx`, `OpenAL Soft`, serta ikon tombol Switch dari **Kenney** (`CC0`) tetap tunduk pada lisensinya masing-masing.
