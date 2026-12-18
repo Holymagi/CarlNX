@@ -177,7 +177,7 @@ Output binary: `build/switch/gta_sa.nro`. See [`CONTRIBUTING.md`](CONTRIBUTING.m
 | :--- | :--- |
 | `CarlNX_Installer_v0.5.0_win64.zip` | `7b86d9bfe1715c50e1dc94078d23861667e7451cefba24d29a4729fb518580c2` |
 | `CarlNX_Installer_v0.5.0/CarlNX_Installer.exe` | `ed966eec598dd0f58a223d922989d2733707f8eb1bb2dd7670fc0b916a12859b` |
-| `switch/CarlNX/gta_sa.nro` | `<UPDATE_WITH_FINAL_MERGED_V0.5.0_SHA256>` |
+| `switch/CarlNX/gta_sa.nro` | `8371a320c92071b831a77bb19f208a23fb66384091d10b05fe2c818f72473743` |
 
 ---
 
