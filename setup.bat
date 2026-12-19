@@ -11,10 +11,8 @@ echo   CarlNX v0.3.0 BETA - Nintendo Switch Setup ^& Validator
 echo ==============================================================
 echo.
 
-:: Urutan deteksi NRO: release\v0.3.0 -> release\v0.2.0 -> build\switch -> root
+:: Urutan deteksi NRO: build\switch -> root
 set "NRO_FILE="
-if not defined NRO_FILE if exist "%~dp0release\v0.3.0\gta_sa.nro" set "NRO_FILE=%~dp0release\v0.3.0\gta_sa.nro"
-if not defined NRO_FILE if exist "%~dp0release\v0.2.0\gta_sa.nro" set "NRO_FILE=%~dp0release\v0.2.0\gta_sa.nro"
 if not defined NRO_FILE if exist "%~dp0build\switch\gta_sa.nro" set "NRO_FILE=%~dp0build\switch\gta_sa.nro"
 if not defined NRO_FILE if exist "%~dp0gta_sa.nro" set "NRO_FILE=%~dp0gta_sa.nro"
 
@@ -184,9 +182,10 @@ exit /b 0
 :err_no_nro
 echo [ERROR] Binary gta_sa.nro belum ditemukan!
 echo Script sudah mengecek lokasi berikut:
-echo   1. "%~dp0release\v0.3.0\gta_sa.nro"
-echo   2. "%~dp0build\switch\gta_sa.nro"
-echo   3. "%~dp0gta_sa.nro"
+echo   1. "%~dp0build\switch\gta_sa.nro"
+echo   2. "%~dp0gta_sa.nro"
+echo Build dari source, atau unduh gta_sa.nro dari GitHub Releases lalu taruh di folder script ini:
+echo   https://github.com/Holymagi/CarlNX/releases
 echo.
 pause
 exit /b 1
