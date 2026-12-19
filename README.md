@@ -14,7 +14,7 @@
 </p>
 
 <p>
-  <a href="https://github.com/Holymagi/CarlNX/releases/tag/v0.6.0-beta">
+  <a href="https://github.com/Holymagi/CarlNX/releases">
     <img src="https://img.shields.io/badge/Release-v0.6.0%20BETA-brightgreen?style=for-the-badge&logo=github" alt="v0.6.0 BETA">
   </a>
   <a href="LICENSE">
@@ -58,9 +58,9 @@
 - **2-Column Debug, Cheat & Skin Changer Overhaul (`L3 + R3`):** Rebuilt master-detail overlay with live world/skin preview, categorized native `CCheat` coverage (`PLAYER`, `CHARACTER`, `WANTED`, `WEAPONS`, `VEHICLES`, `WORLD`, `PED / TRAFFIC`, `TELEPORT`, `AUDIO`, `SETTINGS`), **Ped Spawner & Safe Player Skin Changer** (with mandatory `RESTORE CJ` & crash guards), and persistent `settings.ini` preferences.
 - **On-Foot Radio ("Walkman Mode") & User Tracks Hardening:** Listen to any radio station or custom MP3 User Tracks while on foot via the **`AUDIO`** Debug Menu tab without allocating extra OpenAL sources or breaking interior/outdoor ambience. Includes vehicle enter/exit station carryover (`RS_POLICE_BAND` fallback), decoder-ready skip guards (Debug Menu & vehicle skip button), and fixes for the `GetBeatInfo` User Track FPS cap/crash plus audio decoder edge cases.
 - **Native Handheld Touchscreen Navigation:** Dedicated C11 `libnx` touch input (`hidGetTouchScreenStates()`) routed cleanly through `CarlNXTouch.cpp` for Pause/Main menus (taps & sliders), Pause Map (drag pan, 2-finger pinch zoom, long-press waypoint), Debug Menu (tabs, two-tap actions, scroll, value stepping), and intro skip. Strictly ignored during normal gameplay and Docked mode, with the PC frontend mouse cursor hidden on Switch.
-- **Critical Render-Queue Heap Corruption Fix:** Resolved an intermittent memory overwrite in `ES2Shader::Select()` where newly compiled shaders queued 1,316 bytes of PC uniform constants into a legacy 1,024-byte Android reservation—now safely reserved at 2,048 bytes with dynamic queue growth for large uploads and `[RenderQueue] OVERRUN` safety logging.
+- **Critical Render-Queue Heap Corruption Fix:** Resolved an intermittent memory overwrite in `ES2Shader::Select()` where newly compiled shaders queued 1,316 bytes of PC uniform constants into a legacy 1,024-byte Android reservation—now safely reserved at 2,048 bytes with dynamic queue growth for large uploads and `[RenderQueue] OVERRUN` safety logging (verified across a **3h 43m real-Switch Handheld soak test** with zero crashes/overruns and 459 User Tracks running at 51–60 FPS).
 - **Local NRO-to-NSP Forwarder Guide & Repo Hygiene:** Added a concise, legal-safe, local-only bring-your-own-keys guide ([`docs/nro-to-nsp-forwarder.md`](docs/nro-to-nsp-forwarder.md)) and removed the legacy `release/v0.3.0/gta_sa.nro` binary from git tracking.
-- **Proven Foundation (`v0.5.0` Retained):** Silent interior audio fix, true `48000 Hz` OpenAL (`alsoft.ini`), 2D radial deadzone + `MODERN`/`PS2 CLASSIC` layout toggle, native C11 **SaltyNX / Status Monitor** live FPS & resolution telemetry, **58–60 FPS** Handheld (light OC) / **46–52 FPS avg** (stock), HD Rumble, and **Kenney CC0** Switch icons.
+- **Proven Foundation (`v0.5.0` Retained):** Silent interior audio fix, `alsoft.ini` OpenAL configuration, 2D radial deadzone + `MODERN`/`PS2 CLASSIC` layout toggle, native C11 **SaltyNX / Status Monitor** live FPS & resolution telemetry, **58–60 FPS** Handheld (light OC) / **46–52 FPS avg** (stock), HD Rumble, and **Kenney CC0** Switch icons.
 
 ---
 
@@ -70,7 +70,7 @@
 | :--- | :---: | :--- |
 | **Boot & Display** | ✅ | Boots cleanly via Title Takeover; auto-scales **720p Handheld / 1080p Docked**; native RenderWare intro splashes |
 | **In-Game / Free Roam** | ✅ | Stable `cdstream` (`pread` + mutex); render-queue shader uniform heap overrun fixed; 58–60 FPS (light OC) / 46–52 FPS avg (stock) |
-| **Audio (SFX, Dialogue & Radio)** | ✅ | **OpenAL Soft 1.21.1** (true `48000 Hz` via auto-`alsoft.ini`) + **Vorbis** using original PC v1.0 `audio/` files; silent interior stalls fixed |
+| **Audio (SFX, Dialogue & Radio)** | ✅ | **OpenAL Soft 1.21.1** + **Vorbis** using original PC v1.0 `audio/` files; silent interior stalls fixed |
 | **Walkman Mode (On-Foot Radio)** | ✅ | Reuses native radio stream on foot (`AUDIO` tab in Debug Menu), interior ambience yield, vehicle carryover & `settings.ini` persistence |
 | **User Track Player** | ✅ | `.mp3` (`dr_mp3` + seek table), `.ogg`, `.wav` in `user/User Tracks/`; guarded rapid skip & `GetBeatInfo` FPS/crash fix |
 | **Handheld Touchscreen** | ✅ | Native C11 `libnx` touch for Pause/Main menus, Map (pan/pinch/waypoint) & Debug Menu; hidden PC cursor; no-op in gameplay & Docked |
@@ -81,9 +81,9 @@
 | **PC GUI Installer** | ✅ | Bilingual **EN / ID** Windows `--onedir` `.zip` (`19.13 MiB`), PE metadata, PC v1.0 & 16-stream (`>= 2.4 GB`) checks, BYOA `loadscs.txd` patcher |
 | **PS2 Visual Effects** | ✅ | Optional pure-asset pack (`timecyc.dat`, `SEABED.IPL`, `effects.fxp`, `effectsPC.txd`) — zero FPS hit |
 | **Manual Mods & GXT** | ✅ | Direct file-replacement mods (`gta3.img`, textures, data, `.gxt`) supported |
-| **CLEO & ModLoader (`.asi`)** | ❌ | Not yet supported on Switch (targeted for `v0.8.0–v1.0.0` research & community collaboration) |
-| **Diagnostic Logger & Exit** | ✅ | Crash-safe `user/carlnx.log` (`carlnx.prev.log` rotation) & clean exit to `hbmenu` / HOME Menu *(full error/crash overhaul planned in `v0.7.0`)* |
-| **Intro / Cutscene Videos** | ⏸️ | Skipped by default (scheduled for dedicated fix in `v0.7.x`) |
+| **CLEO & ModLoader (`.asi`)** | ❌ | Not yet supported on Switch (**CLEO `.cs`** targeted for **`v1.0.0-RC1`** after vanilla feature freeze; ModLoader long-term research) |
+| **Diagnostic Logger & Exit** | ✅ | Crash-safe `user/carlnx.log` (`carlnx.prev.log` rotation) & clean exit to `hbmenu` / HOME Menu *(full error/crash overhaul in `v0.7.0`)* |
+| **Intro / Cutscene Videos** | ⏸️ | Skipped by default (scheduled for dedicated fix in **`v0.7.0`**) |
 
 ---
 
@@ -97,7 +97,7 @@
 - Official releases distribute **`.nro` only** (firmware-independent, no keygen lock). If you want a HOME Menu shortcut, follow our local-only, bring-your-own-keys guide in [`docs/nro-to-nsp-forwarder.md`](docs/nro-to-nsp-forwarder.md).
 
 ### Option 1: PC GUI Installer (Recommended — Windows)
-1. Download **`CarlNX_v0.6.0_BETA.zip`** and the latest **`CarlNX_Installer_*_win64.zip`** from the [**v0.6.0 BETA GitHub Release**](https://github.com/Holymagi/CarlNX/releases/tag/v0.6.0-beta) and extract both archives.
+1. Download the latest **`CarlNX_v0.6.0_BETA.zip`** and **`CarlNX_Installer_*_win64.zip`** from [**GitHub Releases**](https://github.com/Holymagi/CarlNX/releases) and extract both archives.
    - *Important:* Keep the `_internal/` folder alongside `CarlNX_Installer.exe` (do not move the `.exe` out by itself).
 2. Run **`CarlNX_Installer.exe`** (supports live **EN / ID** language toggle; auto-detects `gta_sa.nro` if placed beside the folder or in `switch/CarlNX/`).
 3. Select your original **GTA: San Andreas PC v1.0** folder and your Switch SD target folder (`sdmc:/switch/CarlNX/`).
@@ -115,11 +115,11 @@ sdmc:/switch/CarlNX/
 ├── audio/                   # [Required] CONFIG, SFX, streams from PC v1.0
 ├── data/                    # [Required] From PC v1.0
 ├── models/                  # [Required] From PC v1.0
-├── movies/                  # [Optional] Skipped by default
+├── movies/                  # [Optional] Skipped by default (restoration planned in v0.7.0)
 ├── text/                    # [Required] From PC v1.0 (GXT language mods go here)
 └── user/
     ├── User Tracks/         # Custom .mp3 / .ogg / .wav music
-    ├── alsoft.ini           # Auto-created (frequency=48000) for OpenAL Soft
+    ├── alsoft.ini           # Auto-created OpenAL Soft config
     ├── settings.ini         # Auto-generated (Controls, Deadzone, SaltyNX, Walkman, Debug Menu)
     ├── carlnx.log           # Runtime diagnostic log (rotates to carlnx.prev.log)
     ├── carlnx_install.log   # Generated by CarlNX Installer
@@ -142,7 +142,7 @@ sdmc:/switch/CarlNX/
 CarlNX preserves upstream desktop compatibility while isolating Nintendo Switch (`#ifdef __SWITCH__`) code into clean platform layers:
 - **Engine & Game Core (`src/Game/`)**: Compiles strictly under `-std=gnu++98` (matching `sa_modern`), including `CarlNXDebugMenu`, `CarlNXWalkman`, and `CarlNXTouch`.
 - **HorizonOS C11 Isolation (`port/linux/platform/switch_boot.c`, `switch_saltynx.c`)**: Isolates `libnx` headers, system queries, `HidVibrationDeviceHandle` HD Rumble, `hidGetTouchScreenStates()` touchscreen polling, and SaltyNX IPC/shared-memory telemetry behind `extern "C"` hooks to avoid C++98/C11 ABI conflicts.
-- **Graphics, Streaming & Audio (`port/linux/`)**: SDL2 + Mesa `libdrm_nouveau` OpenGL ES 3.2 (RWMBR with hardened uniform queue reservations & dynamic growth), `pread` + mutex async `cdstream`, OpenAL Soft 1.21.1 (`48000 Hz` via `ALSOFT_CONF`) + Vorbis + `dr_mp3` User Tracks.
+- **Graphics, Streaming & Audio (`port/linux/`)**: SDL2 + Mesa `libdrm_nouveau` OpenGL ES 3.2 (RWMBR with hardened uniform queue reservations & dynamic growth), `pread` + mutex async `cdstream`, OpenAL Soft 1.21.1 (`ALSOFT_CONF`) + Vorbis + `dr_mp3` User Tracks.
 - **Open-Source BYOA Tooling (`tools/installer/`)**: Cross-auditable Python (`CustomTkinter` + `Pillow`) `--onedir` installer (`build_public.ps1`, `version_info.txt`) and RenderWare `.txd` splash patcher (`carlnx_txd_patcher.py`).
 
 ### Cross-Compiling `.nro` with devkitPro (`devkitA64`)
@@ -167,7 +167,7 @@ Output binary: `build/switch/gta_sa.nro`. See [`CONTRIBUTING.md`](CONTRIBUTING.m
 - **Do manual file-replacement mods work?**
   **Yes.** Skin/vehicle replacements in `models/gta3.img`, texture edits, data tweaks, and custom `.gxt` language packs work when applied directly to your PC v1.0 files before copying to your Switch. *(Heavy modded setups are DWYOR and typically run around 38–45 FPS.)*
 - **Are CLEO and ModLoader (`.asi`) supported?**
-  **Not yet.** `.asi` plugins are compiled for Windows x86, so native Switch support requires dedicated porting work (planned for `v0.8.0–v1.0.0` research & community collaboration).
+  **Not yet.** `.asi` plugins are compiled for Windows x86, so native Switch support requires dedicated ARM64 porting work — native **CLEO `.cs`** support is scheduled for **`v1.0.0-RC1`** (built on top of the frozen `v0.8.0` vanilla baseline in collaboration with **FuraHan**), while ModLoader remains long-term research.
 
 ---
 
@@ -177,7 +177,7 @@ Output binary: `build/switch/gta_sa.nro`. See [`CONTRIBUTING.md`](CONTRIBUTING.m
 > **`CarlNX_Installer` False-Positive Info:** Starting in `v0.5.0`, the Windows installer is packaged with **PyInstaller `--onedir --noupx`** inside a clean `.zip` archive with populated PE `FileVersionInfo` metadata and pruned native modules. Because it is an open-source build without a paid code-signing certificate, a couple of aggressive heuristic engines on VirusTotal may still flag `CarlNX_Installer.exe`—while **SentinelOne Static ML** and major antivirus vendors (`BitDefender`, `CrowdStrike`, `Avast`, `AVG`, `Windows Defender`, `ClamAV`, etc.) report **Undetected**.
 > You can always inspect or run the open-source Python source directly: [`tools/installer/carlnx_installer.py`](tools/installer/carlnx_installer.py) and [`tools/installer/carlnx_txd_patcher.py`](tools/installer/carlnx_txd_patcher.py).
 
-| File (`v0.6.0 BETA`) | SHA-256 |
+| File (`v0.6.0 BETA` — Release Checksums) | SHA-256 |
 | :--- | :--- |
 | `CarlNX_v0.6.0_BETA.zip` | `TBD (filled upon final v0.6.0-beta tag)` |
 | `switch/CarlNX/gta_sa.nro` | `TBD (filled upon final v0.6.0-beta tag)` |
@@ -187,23 +187,33 @@ Output binary: `build/switch/gta_sa.nro`. See [`CONTRIBUTING.md`](CONTRIBUTING.m
 
 ## 🐞 Known Issues
 
-### Targeted for `v0.7.0` – `v0.7.x`
-- Occasional render-queue (`rq_wait`) frame spikes during map teleports, Camera/Gallery snapshots, or dense rain/alpha scenes (e.g., Cesar Vialpando lowrider bounce-off).
-- `carlnx.log` currently focuses on periodic telemetry rather than engine/subsystem error traces and crash offsets (scheduled for the `v0.7.0` Diagnostic Logging Overhaul).
-- Intro/cutscene `.mpg` movies in `movies/` remain skipped by default (scheduled for `v0.7.x`).
+### Targeted for `v0.7.0 BETA`
+- Occasional render-queue (`rq_wait`) frame spikes during driving, map teleports, Camera/Gallery snapshots, or dense rain/alpha scenes (e.g., Cesar Vialpando lowrider bounce-off).
+- Periodic 10-second `carlnx.log` SD flush hitches and missing engine/crash diagnostics (targeted by the `v0.7.0` Diagnostic Logging Overhaul).
+- Pre-existing `alsoft.ini` files may keep OpenAL at `44100 Hz`, and rare 1–4s audio handoff waits can occur during Walkman/vehicle transitions or cutscene loads.
+- Intro/cutscene `.mpg` movies in `movies/` remain skipped by default (scheduled for `v0.7.0`).
 
 ---
 
 ## 🛠️ Roadmap
 
 ### Active & Upcoming
-- **`v0.7.0 BETA` (Diagnostic Logging Overhaul, Graphics & Frame Pacing)**
-  - [ ] **Diagnostic Logging Overhaul (`carlnx.log`)**: Startup path & config audit, privacy-safe Switch hardware vs. emulator environment detection (HOS FW, console model, Atmosphere/Exosphere, stock vs. OC clocks), engine/OpenAL/GL error capture, and `__libnx_exception_handler` crash offsets
-  - [ ] Handheld (720p) & Docked (1080p) frame pacing, `rq_wait` render-queue spike reduction, and stock-clock 60 FPS tuning
-- **`v0.7.x` (Boot & Cutscene Video Support)**
-  - [ ] Restore/fix GTA: San Andreas boot intro videos (`GS_LOGO_MPEG` / `GS_INTRO_MPEG`) cleanly on Switch
-- **`v0.8.0 – v1.0.0` (Feature Freeze, CLEO Research, RC & Stable)**
-  - [ ] Full storyline mission sweep, custom button remapping, optional **Gyro Aiming** (`HidSixAxisSensorState` in C11), and community-assisted **CLEO** overhaul
+- **`v0.6.0 BETA` (Final QA & Tagging)**
+  - [x] Overhauled 2-column Debug/Cheat Menu + Ped Spawner & Safe Player Skin Changer (`RESTORE CJ`)
+  - [x] Walkman Mode (on-foot radio) + User Tracks skip & `GetBeatInfo` FPS/crash hardening
+  - [x] Handheld Touchscreen menu/map support + hidden PC frontend cursor + `ES2Shader::Select()` render-queue heap fix
+  - [x] Local BYO-keys NRO-to-NSP Forwarder guide & legacy `v0.3.0` binary cleanup
+  - [ ] Final community hardware QA (**Poro**), final release SHA-256 checksums & `v0.6.0-beta` tag
+- **`v0.7.0 BETA` (Diagnostic Logging, Intro Videos & Performance/Audio Polish)**
+  - [ ] **PR #1 — Diagnostic Logging Overhaul (`carlnx.log`)**: Startup path & config audit, privacy-safe Switch hardware vs. emulator fingerprint (HOS FW, console model, Atmosphere/Exosphere, clocks), non-blocking telemetry I/O, engine/OpenAL/GL error capture, and `__libnx_exception_handler` crash offsets
+  - [ ] **PR #2 — Boot Intro Video Restoration**: Lightweight playback of `movies/Logo.mpg` & `movies/GTAtitles.mpg` with BYOA fallback and controller/touchscreen skip
+  - [ ] **PR #3 — Frame Pacing & Audio Polish**: `alsoft.ini` `48000 Hz` enforcement, Walkman/cutscene audio stall fixes, `rq_wait` spike reduction, and stock-clock 60 FPS tuning
+- **`v0.8.0 BETA` (Controls & Vanilla Feature Freeze)**
+  - [ ] **PR #1 — Custom Button Remapping**: Per-mode On-Foot & Vehicle remapping persisted in `settings.ini` with dynamic Switch prompt icons
+  - [ ] **PR #2 — Optional Gyro Aiming**: C11 `libnx` six-axis sensor aiming (`HidSixAxisSensorState`, OFF by default) for free-aim & scoped weapons
+  - [ ] **PR #3 — Storyline Mission Sweep**: End-to-end vanilla storyline/minigame stabilization and 100% PC v1.0 save compatibility freeze
+- **`v1.0.0-RC1` → `v1.0.0 Stable` (CLEO Integration & Release Candidate)**
+  - [ ] **Native ARM64 CLEO `.cs` Support**: Built cleanly on top of the frozen `v0.8.0` vanilla baseline in collaboration with **FuraHan**, with CLEO error logging, crash breadcrumbs, and vanilla/mod isolation toggle
 - **`v1.0.1` (CJK / Multi-Language Support)**
   - [ ] UTF-8/GBK support in `CText` + dynamic TTF font atlas (`stb_truetype` / FreeType)
 - **`v1.2.0` (PS2 Menu Style)**
@@ -212,14 +222,13 @@ Output binary: `build/switch/gta_sa.nro`. See [`CONTRIBUTING.md`](CONTRIBUTING.m
   - [ ] Evaluate **`deko3d`** graphics backend migration & ModLoader porting
 
 <details>
-<summary><b>Completed Releases (v0.2.0 – v0.6.0 BETA)</b></summary>
+<summary><b>Completed Releases (v0.2.0 – v0.5.0 BETA)</b></summary>
 
 - [x] **`v0.2.0 BETA`**: New Game crash fix, real Switch boot, atomic 8-slot `sdmc:/` saves, OpenAL Soft + Vorbis audio, `dr_mp3` User Tracks, Joypad lock + Kenney Switch icons, `carlnx.log`
 - [x] **`v0.3.0 – v0.3.1 BETA`**: Native `libnx` HD Rumble, stable `cdstream` (`pread` + mutex) baseline, `CAETrackLoader` double-free fix, clean exit to `hbmenu` / HOME Menu
 - [x] **`v0.4.0 BETA`**: Bilingual (**EN / ID**) Windows GUI Installer, optional pure-asset **PS2 Visual Effects**, 2-column **Debug & Cheat Menu** (`L3 + R3`), 3-triangle NPC lock-on health indicator, verified GXT localization support, 8+ hour stress-test stability
 - [x] **`v0.4.1 BETA`**: Debug Menu input bleed fix, split vehicle `R`/`A` controls with auto-migration, Barbershop/Mod Shop/Wager prompt fixes, scoped weapon firing (`ZL` + `ZR`) & quick-fire audio fix, unified `0.4.1` version & `carlnx.prev.log` rotation, native RenderWare intro splash & sharp 1:1 Community QR via BYOA TXD patcher, and `--noupx` installer with false-report fixes
 - [x] **`v0.5.0 BETA`**: Fixed ~2.8s silent interior stall & radio name logs, true `48000 Hz` OpenAL (`alsoft.ini`), `dr_mp3` seek table, 2D radial deadzone & `MODERN`/`PS2 CLASSIC` layout toggle, calibrated analog `ZL`/`ZR`, native C11 **SaltyNX / Status Monitor** overlay support, and `--onedir` `.zip` installer with PE metadata & pruned payload
-- [x] **`v0.6.0 BETA`**: Overhauled 2-column Debug/Cheat Menu + Ped Spawner & Safe Player Skin Changer (`RESTORE CJ`), Walkman on-foot radio + User Tracks skip/FPS hardening, native Handheld Touchscreen navigation (with hidden PC cursor), critical `ES2Shader::Select()` render-queue heap overrun fix, local BYO-keys NRO-to-NSP Forwarder guide, and legacy `v0.3.0` binary cleanup
 
 </details>
 
@@ -249,7 +258,7 @@ We welcome **real-hardware Beta Testers** and **C++ / Switch Homebrew Developers
 - **[Kenney](https://kenney.nl/assets/input-prompts)** — Nintendo Switch input prompt icons (`CC0`)
 - **dr_mp3 (mackron)** — Single-header MP3 decoder for User Tracks
 - **Kishishako Magi / Holymagi (MoeDev / Project Ganton)** — Lead developer, Nintendo Switch port & maintenance
-- **[FuraHan](https://github.com/FuraHan) (NS3DX+)** — Contributor & beta testing (GInput, diagnostic logging reference via `Fura3DXPlus`, experimental ModLoader/CLEO research)
+- **[FuraHan](https://github.com/FuraHan) (NS3DX+)** — Contributor & beta testing (GInput, diagnostic logging reference via `Fura3DXPlus`, CLEO/ModLoader research)
 - **Beta Testers & Community** — **Poro**, **multifucctional**, **TwinFauza**, **StevensND** (SaltyNX homebrew overlay reference), **Maulana Alif Ramadhan** (Indonesian GXT mod tested on CarlNX), and the NS3DX+ / CarlNX community
 - **Claude** — AI Contributor (porting, architecture, root-cause debugging & code assistance)
 - **Gemini** — AI Contributor (debugging, telemetry log analysis, release planning & documentation)
