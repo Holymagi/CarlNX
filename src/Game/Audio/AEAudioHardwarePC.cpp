@@ -584,8 +584,34 @@ int CAEAudioHardware::GetPlayingTrackID()
     return m_streamThread.GetPlayingTrackID();
 }
 
+#ifdef __SWITCH__
+bool CAEAudioHardware::IsTrackLoading()
+{
+    return m_streamThread.IsTrackLoading();
+}
+#endif
+
 void CAEAudioHardware::GetBeatInfo(tBeatInfo *pComplexBeatInfo)
 {
+#ifdef __SWITCH__
+    // Fixes of PC's own bugs, met with User Tracks. A user track's ID isn't one of CAETrackLoader's: PC read the header
+    // of whichever radio track has the same number, twice a frame, and that track's beats held the game to 30 fps
+    // (osw.cpp's FrameLimitInUse). And the stream thread can take the active track's ID to -1 (a skip) between the test
+    // and the read, which then gave a NULL header: it's read once here, and a missing header is no beats
+    const int ActiveTrackID = GetActiveTrackID();
+    tTrackHeader *header = NULL;
+
+    if (ActiveTrackID != -1 && !m_streamThread.IsUserTrack())
+        header = m_pTrackLoader->ReadTrackHeader(ActiveTrackID);
+
+    if (!header)
+    {
+        gBeatInfo.bBeatInfoPresent = false;
+        memset(gBeatInfo.BeatWindow, 0, sizeof(gBeatInfo.BeatWindow));
+        *pComplexBeatInfo = gBeatInfo;
+        return;
+    }
+#else
     if (GetActiveTrackID() == -1)
     {
         gBeatInfo.bBeatInfoPresent = false;
@@ -594,6 +620,7 @@ void CAEAudioHardware::GetBeatInfo(tBeatInfo *pComplexBeatInfo)
     }
 
     tTrackHeader *header = m_pTrackLoader->ReadTrackHeader(GetActiveTrackID());
+#endif
 
     tBeatInfoBeat *pTrackBeatInfo = header->BeatInfoList;
 

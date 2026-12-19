@@ -333,6 +333,13 @@ void CAERadioTrackManager::Service(int TrackPlayTime)
              userTracksStuff.GetPlayMode() == AE_PLAY_MODE_RADIO) &&
             CPad::GetPad(0)->UserTrackSkipButtonJustPressed())
         {
+#ifdef __SWITCH__
+            // PC's wait below for the stream to stop runs on the game's thread, and the stream thread can't stop it
+            // while it's opening tracks: the game stands still. Walkman's skip has the same effect without the wait, and
+            // refuses while the last one is still loading
+            if (!CarlNXWalkmanSkipUserTrack())
+                break;
+#else
             StopRadio(NULL, true);
             while (IsRadioOn())
             {
@@ -340,6 +347,7 @@ void CAERadioTrackManager::Service(int TrackPlayTime)
                 AEAudioHardware.Service();
             }
             StartRadio(m_ActiveSettings.StationID, m_ActiveSettings.BassSetting, m_ActiveSettings.BassFactor, true);
+#endif
         }
 
         CheckForPause();
@@ -818,6 +826,15 @@ Bool8 CAERadioTrackManager::IsRadioOn()
         return false;
     return true;
 }
+
+#ifdef __SWITCH__
+Bool8 CAERadioTrackManager::IsReadyToSkipUserTrack()
+{
+    return m_nRadioStatus == RADIO_PLAYING && !m_bStationChangePending && m_nRetunesPending == 0 &&
+           m_nPreviousRetunesPending == 0 && m_ActiveSettings.StationID == RS_MP3 &&
+           AEAudioHardware.GetTrackPlayTime() >= 0 && !AEAudioHardware.IsTrackLoading();
+}
+#endif
 
 Bool8 CAERadioTrackManager::HasRadioRetuneJustStarted()
 {

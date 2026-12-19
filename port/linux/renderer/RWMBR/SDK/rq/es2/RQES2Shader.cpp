@@ -293,7 +293,15 @@ void ES2Shader::SetActive()
 
 void ES2Shader::Select()
 {
+#ifdef __SWITCH__
+    // CarlNX: the heap corruption of 2026-12-19. A new shader's constants all start dirty with no location known yet
+    // (uniformID -2), so its first Select queues every one: 41 vectors and 4 matrices, up to 1316 bytes. 1024 was
+    // enough for Android's 24 vectors; with PC's 17 more, a nearly full queue was overrun by up to 285 bytes, and
+    // the matrices landed on the heap chunk after it
+    renderQueue->PrepareFor(2048);
+#else
     renderQueue->PrepareFor(1024);
+#endif
     renderQueue->QueueCommand(rqSelectShader);
     {
         const RQShader *send = this;

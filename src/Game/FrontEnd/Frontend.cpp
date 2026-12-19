@@ -38,6 +38,9 @@
 #include "../RwStuff/TxdStore.h"
 #include "../RwStuff/handy.h"
 #include "../RwStuff/setup.h"
+#ifdef __SWITCH__
+#include "../Core/CarlNXTouch.h"
+#endif
 // Was FAKEMATCH #2915; accepted as class ST under the naming rule and ruling 1, maintainer 2026-11-20 on #3296. It sits
 // in Frontend.cpp's run of header inline copies (fm7), after Pad.h's GetRightMouseButtonJustDown, so it's most likely a
 // header inline this file used. EmptyFrontendFunction2 is written as a free function with an invented name: nothing in
@@ -687,6 +690,8 @@ void CMenuManager::DrawBackground()
         }
 #endif
     }
+#ifndef __SWITCH__
+    // the Switch has a finger for a mouse (CarlNXTouch.cpp): its place picks the options and no pointer is drawn there
     else if (DisplayTheMouse)
     {
         CFont::RenderFontBuffer();
@@ -716,6 +721,7 @@ void CMenuManager::DrawBackground()
                 CRGBA(255, 255, 255, 255));
         }
     }
+#endif
 }
 
 // Android's, with PC's sizes and options: PC draws the stats, brief and radio screens from here, its save slots are
@@ -2726,6 +2732,52 @@ void CMenuManager::ScrollRadioStations(Int8 direction)
     }
 }
 
+#ifdef __SWITCH__
+// The map under the fingers (CarlNXTouch.cpp): it follows one, and two zoom it around their middle. The map has to cover
+// its window again before AdditionalOptionInput moves the cross-hair to the pointer, and the pointer be in the window:
+// its loops end only when the cross-hair gets there
+static void MoveMapWithTouch()
+{
+    CMenuManager &menu = FrontEndMenuManager;
+    float dx, dy, zoom, cx, cy;
+    if (!CarlNXTouchTakeMapGesture(&dx, &dy, &zoom, &cx, &cy) || menu.m_field30 >= 0)
+        return;
+
+    menu.MAP_OFFSET_X += dx;
+    menu.MAP_OFFSET_Y += dy;
+    if (zoom != 1.0f)
+    {
+        float scale = menu.NEW_MAP_SCALE * zoom;
+        if (scale < MAP_MIN_SCALE)
+            scale = MAP_MIN_SCALE;
+        if (scale > MAP_MAX_SCALE)
+            scale = MAP_MAX_SCALE;
+        const float ratio = scale / menu.NEW_MAP_SCALE;
+        menu.MAP_OFFSET_X = cx + (menu.MAP_OFFSET_X - cx) * ratio;
+        menu.MAP_OFFSET_Y = cy + (menu.MAP_OFFSET_Y - cy) * ratio;
+        menu.NEW_MAP_SCALE = scale;
+    }
+
+    float top, bottom, left, right;
+    menu.CalculateMapLimits(&top, &bottom, &left, &right);
+    if (left > MAP_WINDOW_LEFT)
+        menu.MAP_OFFSET_X -= left - MAP_WINDOW_LEFT;
+    if (right < MAP_WINDOW_RIGHT)
+        menu.MAP_OFFSET_X += MAP_WINDOW_RIGHT - right;
+    if (top > MAP_WINDOW_TOP)
+        menu.MAP_OFFSET_Y -= top - MAP_WINDOW_TOP;
+    if (bottom < MAP_WINDOW_BOTTOM)
+        menu.MAP_OFFSET_Y += MAP_WINDOW_BOTTOM - bottom;
+
+    const Int32 minX = (Int32)menu.StretchX(MAP_WINDOW_LEFT + MAP_CURSOR_MARGIN);
+    const Int32 maxX = (Int32)menu.StretchX(MAP_WINDOW_RIGHT - MAP_CURSOR_MARGIN);
+    const Int32 minY = (Int32)menu.StretchY(MAP_WINDOW_TOP + MAP_CURSOR_MARGIN);
+    const Int32 maxY = (Int32)menu.StretchY(MAP_WINDOW_BOTTOM - MAP_CURSOR_MARGIN);
+    menu.MousePosX = MIN(MAX(menu.MousePosX, minX), maxX);
+    menu.MousePosY = MIN(MAX(menu.MousePosY, minY), maxY);
+}
+#endif
+
 void CMenuManager::AdditionalOptionInput(bool8 *pGoUpMenu, bool8 *pGoDownMenu)
 {
     switch (CurrentScreen)
@@ -2742,6 +2794,9 @@ void CMenuManager::AdditionalOptionInput(bool8 *pGoUpMenu, bool8 *pGoDownMenu)
             Int32 max_e = MAP_WINDOW_RIGHT;
 
             FrontEndMenuManager.DisplayingMap = true;
+#ifdef __SWITCH__
+            MoveMapWithTouch();
+#endif
 
             float map_limit_top, map_limit_bottom, map_limit_left, map_limit_right;
             CalculateMapLimits(&map_limit_top, &map_limit_bottom, &map_limit_left, &map_limit_right);

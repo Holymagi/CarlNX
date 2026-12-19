@@ -53,7 +53,11 @@ void RQVertexBuffer::Set(const void *data, unsigned int size, void (*QueueCPUDat
         }
         renderQueue->ApplyQueued();
     }
+#ifdef __SWITCH__
+    renderQueue->PrepareFor(size + 64);  // CarlNX: 24 is short of the header and QueueImmCPUData's paddings
+#else
     renderQueue->PrepareFor(size + 24);
+#endif
     renderQueue->QueueCommand(rqVertexBufferCPU);
     renderQueue->QueueData(&size, sizeof(size));
     if (QueueCPUData)
@@ -135,7 +139,11 @@ void RQIndexBuffer::Set(const void *data, unsigned int size)
         }
         renderQueue->ApplyQueued();
     }
+#ifdef __SWITCH__
+    renderQueue->PrepareFor(newSize + 64);
+#else
     renderQueue->PrepareFor(newSize + 12);
+#endif
     renderQueue->QueueCommand(rqIndexBufferCPU);
     renderQueue->QueueData(&newSize, sizeof(newSize));
     renderQueue->QueueDataAligned(data, size);

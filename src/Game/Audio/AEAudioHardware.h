@@ -122,6 +122,9 @@ public:
     long int GetTrackLengthMs();
     int GetActiveTrackID();
     int GetPlayingTrackID();
+#ifdef __SWITCH__
+    bool IsTrackLoading();
+#endif
     void LoadSoundBank(UInt16 BankID, Int16 BankSlotID);
     Bool8 IsSoundBankLoaded(UInt16 BankID, Int16 BankSlotID);
     UInt8 GetSoundBankLoadingStatus(UInt16 BankID, Int16 BankSlotID);

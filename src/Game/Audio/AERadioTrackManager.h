@@ -181,6 +181,10 @@ public:
     Int8 GetCurrentRadioStationID();
     void PlayRadioAnnouncement(UInt32 AnnouncementID);
     Bool8 IsVehicleRadioActive();
+#ifdef __SWITCH__
+    // whether a user track can be skipped: the MP3 player is playing, with no station change or track load under way
+    Bool8 IsReadyToSkipUserTrack();
+#endif
 private:
     void StartTrackPlayback();
     void UpdateRadioVolumes();

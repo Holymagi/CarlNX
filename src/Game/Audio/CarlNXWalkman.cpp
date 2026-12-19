@@ -72,6 +72,7 @@ static UInt32 s_nReadySinceMs = 0;
 static UInt32 s_nRetuneMs = 0;
 static UInt32 s_nStartMs = 0;
 static UInt32 s_nSkipMs = 0;
+static bool s_bExitLogged = false;     // this exit's "not carried" line is in the log
 
 static tVehicleAudioSettings s_Settings;
 
@@ -225,6 +226,7 @@ void CarlNXWalkmanSuspend()
     s_bActive = false;
     s_bWaiting = false;
     s_bZoneAmbience = false;
+    s_bExitLogged = false;
 }
 
 void CarlNXWalkmanReportZoneAmbience(bool bHasAmbience)
@@ -234,6 +236,7 @@ void CarlNXWalkmanReportZoneAmbience(bool bHasAmbience)
 
 void CarlNXWalkmanOnVehicleEnter()
 {
+    s_bExitLogged = false;
     if (!s_bActive)
         return;
     s_bActive = false;
@@ -245,7 +248,7 @@ void CarlNXWalkmanOnVehicleEnter()
 void CarlNXWalkmanOnVehicleExit(const tVehicleAudioSettings *pSettings)
 {
     EnsurePrefs();
-    // the second of two stops for one exit finds Walkman as the first left it
+    // one exit stops the radio several times (the exit task, the ped leaving, a wreck): the later ones change nothing
     if (!s_bEnabled || s_bActive)
         return;
 
@@ -256,9 +259,12 @@ void CarlNXWalkmanOnVehicleExit(const tVehicleAudioSettings *pSettings)
             PortSwitchLog("[Walkman] vehicle exit: station %d -> %d", (int)s_nStation, (int)pSettings->RadioStation);
         s_nStation = pSettings->RadioStation;
     }
-    else
+    else if (!s_bExitLogged)
+    {
+        s_bExitLogged = true;
         PortSwitchLog("[Walkman] vehicle exit: radio type=%d station=%d not carried, keeping %d",
                       (int)pSettings->RadioType, (int)pSettings->RadioStation, (int)s_nStation);
+    }
 }
 
 tVehicleAudioSettings *CarlNXWalkmanGetRadioSettings()
@@ -328,8 +334,8 @@ void CarlNXWalkmanSavePrefs()
     WriteRegistryString("WalkmanStation", value);
 }
 
-// As Service does it for the skip button in a vehicle, but for the wait: a radio asked to start while it stops starts
-// when it has
+// The menu's skip, and the skip button's in a vehicle (CAERadioTrackManager::Service). It doesn't wait: a radio asked to
+// start while it stops starts when it has
 const char *CarlNXWalkmanSkipUserTrack()
 {
     if (!userTracksStuff.HasTracks())
@@ -341,8 +347,8 @@ const char *CarlNXWalkmanSkipUserTrack()
         return "Tune to User Tracks first";
 
     const UInt32 nNowMs = CTimer::GetTimeInMilliseconds();
-    // not while one is loading: StopRadio remembers the playing track and its place in it
-    if (s_bRetunePending || AudioEngine.IsRadioRetuneInProgress() || AEAudioHardware.GetTrackPlayTime() < 0 ||
+    // not while one is loading: StopRadio remembers the playing track and its place in it, and each skip opens two files
+    if (s_bRetunePending || AudioEngine.IsRadioRetuneInProgress() || !AERadioTrackManager.IsReadyToSkipUserTrack() ||
         nNowMs - s_nSkipMs < kSkipCooldownMs)
         return "Track still loading...";
 

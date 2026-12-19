@@ -435,6 +435,32 @@ void PortSwitchQuerySysInfo(int *outAppletType, int *outDocked,
         *outTotalMB = (double)totalMem / (1024.0 * 1024.0);
 }
 
+// The touchscreen, for CarlNXTouch.cpp (which can't include libnx): the fingers on the panel now, at most maxPoints, in
+// the panel's 1280 x 720. Always 0 outside handheld mode
+int PortSwitchTouchPoll(int *outIds, int *outX, int *outY, int maxPoints)
+{
+    static bool s_touchInited = false;
+    if (appletGetOperationMode() != AppletOperationMode_Handheld)
+        return 0;
+    if (!s_touchInited) {
+        hidInitializeTouchScreen();
+        s_touchInited = true;
+    }
+    HidTouchScreenState state;
+    memset(&state, 0, sizeof(state));
+    if (hidGetTouchScreenStates(&state, 1) == 0)
+        return 0;
+    int count = state.count < maxPoints ? state.count : maxPoints;
+    if (count < 0)
+        count = 0;
+    for (int i = 0; i < count; i++) {
+        outIds[i] = (int)state.touches[i].finger_id;
+        outX[i] = (int)state.touches[i].x;
+        outY[i] = (int)state.touches[i].y;
+    }
+    return count;
+}
+
 // Debug Menu header (CarlNXDebugMenu.cpp): CPU / GPU clocks, SoC temperature and battery. Each service is opened once,
 // on the menu's first poll; one that fails (emulators, missing permissions) is never retried, and its value reads -1.
 // Everything opened here is closed at exit.

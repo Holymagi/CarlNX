@@ -37,6 +37,9 @@ const int32 SETTINGS_FILE_VERSION = 6;
 #include "../win/win.h"
 #include "../win/osw.h"
 #include "../Core/Renderer.h"
+#ifdef __SWITCH__
+#include "../Core/CarlNXTouch.h"
+#endif
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -2681,6 +2684,12 @@ void CMenuManager::UserInput()
     static Int8 oldMouseOption = FRONTEND_NONE;
 
     oldOption = CurrentOption;
+
+#ifdef __SWITCH__
+    // a mouse's click away from the options picks the last one it was on: a tap there picks none
+    if (MouseInBounds == STANDARD_MENU_ITEM && CurrentScreen != SCR_CONTROLLER_REDEFINE && CarlNXTouchIsPointing())
+        MouseInBounds = NO_SELECTION;
+#endif
 
     for (Int8 OptionLoop = 0; OptionLoop < NUM_MENU_ENTRIES; OptionLoop++)
     {

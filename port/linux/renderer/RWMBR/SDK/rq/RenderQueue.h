@@ -107,6 +107,10 @@ struct RenderQueue
     void Finish();
     void ApplyQueued()
     {
+#ifdef __SWITCH__
+        if (mainWorkPointer > queueEnd)
+            ReportOverrun();
+#endif
         if (useMutex)
             OS_MutexObtain(commandMutex);
 
@@ -150,7 +154,17 @@ struct RenderQueue
     {
         if (!HasFree(size))
             Flush();
+#ifdef __SWITCH__
+        // CarlNX: a flush empties the queue but doesn't make it larger. Data bigger than the whole queue (a modded
+        // model's vertices) was copied past its end, over whatever the heap had there
+        if (!HasFree(size))
+            Grow(size);
+#endif
     }
+#ifdef __SWITCH__
+    void Grow(unsigned int size);
+    void ReportOverrun();  // a command longer than its PrepareFor: names it in the log
+#endif
     bool HasFree(unsigned int size) { return mainPointer + size + RQ_ALIGN_MASK <= queueEnd; }
     static void Initialize();
     static void Kill();

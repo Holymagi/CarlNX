@@ -183,6 +183,48 @@ void RenderQueue::Flush()
         Reset();
 }
 
+#ifdef __SWITCH__
+extern "C" void PortSwitchLogWarn(const char *format, ...);
+extern "C" void PortSwitchLogError(const char *format, ...);
+extern "C" void PortSwitchLogFatal(const char *format, ...);
+
+// CarlNX: a larger queue, for PrepareFor. Only after a Flush: the queue is empty, the main thread is here, and the
+// queue's thread has copied what it still needs from it (SetSafe) and reads the pointers under the mutex
+void RenderQueue::Grow(unsigned int size)
+{
+    size_t capacity = ((size_t)size + 0x1ffff) & ~(size_t)0xffff;
+    char *newStart = (char *)malloc(capacity);
+    if (!newStart)
+    {
+        PortSwitchLogFatal("[RenderQueue] no memory for a %u byte command: stopping before it overruns the heap", size);
+        abort();
+    }
+    if (useMutex)
+        OS_MutexObtain(commandMutex);
+    char *oldStart = queueStart;
+    PortSwitchLogWarn("[RenderQueue] grown from %u to %u bytes for a %u byte command",
+                      (unsigned int)(queueEnd - queueStart), (unsigned int)capacity, size);
+    queueStart = newStart;
+    queueEnd = newStart + capacity;
+    renderPointer = newStart;
+    mainPointer = newStart;
+    mainWorkPointer = newStart;
+    if (useMutex)
+        OS_MutexRelease(commandMutex);
+    free(oldStart);
+}
+
+void RenderQueue::ReportOverrun()
+{
+    static bool reported;
+    if (reported)
+        return;
+    reported = true;
+    PortSwitchLogError("[RenderQueue] OVERRUN: %s wrote %u bytes past the queue's end", commandNames[curQueueingCommand],
+                       (unsigned int)(mainWorkPointer - queueEnd));
+}
+#endif
+
 void RenderQueue::Finish()
 {
     if (multiThread)
