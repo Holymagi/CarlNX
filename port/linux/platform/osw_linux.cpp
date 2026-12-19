@@ -1926,6 +1926,9 @@ extern "C" void PortSwitchFrameMark(int phase)
 {
     if (phase >= 0 && phase < 2)
         switchIdleMarks[phase] = PortNanoseconds();
+    // once every 64 frames: where the game was, without pushing the other breadcrumbs out
+    if (phase == 0 && (CTimer::m_FrameCounter & 63) == 0)
+        PortSwitchBreadcrumb("in play (frame, area)", (int)CTimer::m_FrameCounter, (int)CGame::currArea);
 }
 
 // an OpenAL call of `ns` on any thread: the main thread's are summed, every thread's longest is kept
@@ -2112,11 +2115,31 @@ int main(int argc, char **argv)
         if (strcmp(argv[i], "--diagnose") == 0)
             return PortDiagnose();
 
+#ifdef __SWITCH__
+    // before PortSelectDataDirectory changes them. argv[0] only: nxlink adds the PC's address after the others
+    char switchStartFolder[512];
+    if (!getcwd(switchStartFolder, sizeof(switchStartFolder)))
+        strcpy(switchStartFolder, "?");
+    const char *switchProgram = argc > 0 && argv && argv[0] ? argv[0] : "(none)";
+#endif
     // the game's folder, before anything reads it (CFileMgr::Initialise takes the working directory)
-    if (!PortSelectDataDirectory(&argc, argv))
+    if (!PortSelectDataDirectory(&argc, argv)) {
+#ifdef __SWITCH__
+        PortSwitchLogFatal("[Boot] no game data folder (argv[0]=%s cwd=%s): see the lines above", switchProgram,
+                           switchStartFolder);
+        PortSwitchLogShutdown();
+#endif
         return 1;
+    }
 #ifdef __SWITCH__
     PortSwitchLogInit();
+    {
+        char dataFolder[512];
+        if (!getcwd(dataFolder, sizeof(dataFolder)))
+            strcpy(dataFolder, "?");
+        PortSwitchLogInfo("[Boot] argv[0]=%s cwd=%s data_dir=%s user_dir=%s save_dir=%s", switchProgram,
+                          switchStartFolder, dataFolder, PortUserDirectory(), PortGameUserDirectory());
+    }
     // the long-frame tracer's (SwitchTraceFrame): the main thread. portRateTrace (the render queue's and the CD
     // stream's wait counters) is then set by SwitchTraceFrame each frame in play, on while ShowFPS or the Debug Menu
     // is (the stderr rate trace stays on $GTASA_PORT_RATE: rateTrace)
@@ -2212,6 +2235,9 @@ int main(int argc, char **argv)
 
     CFileMgr::SetDirMyDocuments();
     s_native file = CFileMgr::OpenFile("gta_sa.set", "rb");
+#ifdef __SWITCH__
+    const bool switchHasSettings = file != 0;
+#endif
     if (file) {
         if (!ControlsManager.LoadSettings(file))
             ControlsManager.ReinitControls();
@@ -2241,6 +2267,15 @@ int main(int argc, char **argv)
         PortSwitchLogInfo("[Controls] layout=%s stick_deadzone=%d%%",
                           desiredLayout == 1 ? "PS2_Classic" : "Modern",
                           CarlNXGetSwitchStickDeadzonePercent());
+        PortSwitchLogInfo("[Config] gta_sa.set%s: frame_limiter=%d widescreen=%d lod=%.2f antialiasing=%d mipmap=%d "
+                          "brightness=%d sfx=%d music=%d auto_retune=%d vibration=%d subtitles=%d language=%d",
+                          switchHasSettings ? "" : " (missing: defaults)", (int)FrontEndMenuManager.m_PrefsFrameLimiter,
+                          (int)FrontEndMenuManager.m_PrefsUseWideScreen, (double)FrontEndMenuManager.m_PrefsLOD,
+                          (int)FrontEndMenuManager.m_PrefsAntiAliasing, (int)FrontEndMenuManager.m_PrefsMipMap,
+                          (int)FrontEndMenuManager.m_field3c, (int)FrontEndMenuManager.m_PrefsSfxVolume,
+                          (int)FrontEndMenuManager.m_PrefsMusicVolume, (int)FrontEndMenuManager.m_PrefsAutoRetune,
+                          (int)FrontEndMenuManager.m_PrefsUseVibration, (int)FrontEndMenuManager.m_PrefsShowSubtitles,
+                          (int)FrontEndMenuManager.m_PrefsLanguage);
     }
 #endif
     // the selection window's resolution, now that the controls in memory are the file's (see dialogModeToSave)
@@ -2303,6 +2338,7 @@ int main(int argc, char **argv)
                     default: break;
                     }
                     PortSwitchLogInfo("[State] Transition -> %s (%u)", stateName, (unsigned)gGameState);
+                    PortSwitchBreadcrumb(stateName, (int)gGameState, (int)CTimer::m_FrameCounter);
                 }
             }
 #endif

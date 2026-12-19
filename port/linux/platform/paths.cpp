@@ -284,9 +284,8 @@ const char *PortGameUserDirectory()
 bool PortSelectDataDirectory(int *argc, char **argv)
 {
 #ifdef __SWITCH__
-    // no console: what the port says goes to a file next to the data (a failed start says why there)
-    freopen(GTASA_SWITCH_ROOT "/stderr.txt", "w", stderr);
-    setvbuf(stderr, NULL, _IONBF, 0);
+    // no console: what the port says goes to carlnx.log (a failed start says why there)
+    PortSwitchDiagCaptureStderr();
 #endif
     // the user folder first: a relative $GTASA_USER_DIR is the starting folder's
     PortUserDirectory();

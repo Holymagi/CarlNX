@@ -605,7 +605,8 @@ if(DEFINED ENV{DEVKITPRO})
       VERBATIM)
     list(APPEND SWITCH_SPLASH_GENERATED_HDRS "${SWITCH_SPLASH_EAX_HDR}")
   endif()
-  list(APPEND PLATFORM_SOURCES platform/switch_boot.c platform/switch_saltynx.c platform/switch_splash_jpeg.cpp
+  list(APPEND PLATFORM_SOURCES platform/switch_boot.c platform/switch_diag.c platform/switch_saltynx.c
+       platform/switch_splash_jpeg.cpp
        ${SWITCH_SPLASH_GENERATED_HDRS})
 endif()
 add_library(gtasa_platform OBJECT ${PLATFORM_SOURCES})
@@ -667,7 +668,8 @@ if(DEFINED ENV{DEVKITPRO})
   target_link_directories(gta_sa PRIVATE "$ENV{DEVKITPRO}/portlibs/switch/lib")
   target_link_directories(gta_sa PRIVATE "$ENV{DEVKITPRO}/libnx/lib")
   target_link_libraries(gta_sa PRIVATE gtasa_port_flags vorbisfile vorbis ogg m)
-  target_link_options(gta_sa PRIVATE "-specs=$ENV{DEVKITPRO}/libnx/switch.specs"
+  # --wrap=abort: the crash report's (platform/switch_diag.c)
+  target_link_options(gta_sa PRIVATE "-specs=$ENV{DEVKITPRO}/libnx/switch.specs" -Wl,--wrap=abort
                       "-Wl,-Map,${CMAKE_CURRENT_BINARY_DIR}/gta_sa.map")
 else()
   target_link_libraries(gta_sa PRIVATE gtasa_port_flags pthread m ${CMAKE_DL_LIBS})

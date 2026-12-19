@@ -19,6 +19,10 @@
 #define POOL_INDEX_SHIFT 8  // real name unknown: a handle's slot index is above its flag byte
 #define POOL_INDEX_FLAGS_MASK 0xff  // real name unknown: a handle's flag byte
 
+#ifdef __SWITCH__
+extern "C" void PortSwitchNotePoolFull(const void *pool, int size, const char *type);  // settings.cpp's, for carlnx.log
+#endif
+
 template <typename T, typename S>
 class CPool
 {
@@ -175,7 +179,14 @@ inline T *CPool<T, S>::New()
         {
             m_nFreeIndex = 0;
             if (wrap)
+#ifdef __SWITCH__
+            {
+                PortSwitchNotePoolFull(this, m_nSize, __PRETTY_FUNCTION__);
                 return NULL;
+            }
+#else
+                return NULL;
+#endif
             wrap = true;
         }
     } while (!GetIsFree(m_nFreeIndex));

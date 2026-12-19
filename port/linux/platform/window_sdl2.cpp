@@ -1450,6 +1450,38 @@ PortKeyboardLayout PortWindowKeyboardLayout()
     return PORT_LAYOUT_OTHER;
 }
 
+#ifdef __SWITCH__
+// Every SWITCH_GL_CHECK_SWAPS swaps, on the GL thread: GL keeps an error until it's read, so one glGetError now and then
+// finds what the frames between had, at no cost to them. SDL reads eglSwapBuffers' error itself
+#define SWITCH_GL_CHECK_SWAPS 300
+
+static void SwitchLogGLErrors()
+{
+    typedef unsigned (*GetErrorFunction)();
+    static GetErrorFunction getError = (GetErrorFunction)SDL_GL_GetProcAddress("glGetError");
+    static unsigned counts[8];  // GL_INVALID_ENUM (0x500) to GL_CONTEXT_LOST (0x507)
+    for (int i = 0; getError && i < 8; i++) {
+        unsigned error = getError();
+        if (error == 0)
+            break;
+        unsigned count = ++counts[error & 7];
+        if (PortSwitchLogDue(count))
+            PortSwitchLogError("[GLES] glGetError 0x%x, seen at %u check(s)", error, count);
+    }
+}
+
+static void SwitchCheckedSwap()
+{
+    static unsigned failures;
+    SwitchLogGLErrors();
+    SDL_ClearError();
+    SDL_GL_SwapWindow(window);
+    const char *error = SDL_GetError();
+    if (error && *error && PortSwitchLogDue(++failures))
+        PortSwitchLogError("[EGL] swap failed, seen at %u check(s): %s", failures, error);
+}
+#endif
+
 void PortWindowSwap(bool vsync)
 {
     if (!context)
@@ -1487,6 +1519,12 @@ void PortWindowSwap(bool vsync)
         return;
     }
     PortWaitNote("the swap (SDL_GL_SwapWindow)");
+#ifdef __SWITCH__
+    static unsigned swaps;
+    if (++swaps % SWITCH_GL_CHECK_SWAPS == 0)
+        SwitchCheckedSwap();
+    else
+#endif
     SDL_GL_SwapWindow(window);
     PortWaitNote(NULL);
 }

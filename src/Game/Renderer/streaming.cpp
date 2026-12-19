@@ -1219,6 +1219,12 @@ bool CStreaming::FinishLoadingLargeFile(char *pBuffer, int32 index)
     return true;
 }
 
+#ifdef __SWITCH__
+extern "C" bool PortSwitchLogDue(unsigned count);
+extern "C" void PortSwitchLogError(const char *format, ...);
+extern "C" void PortSwitchBreadcrumb(const char *what, int a, int b);
+#endif
+
 bool CStreaming::ProcessLoadingChannel(int32 ch)
 {
     int32 status = CdStreamGetStatus(ch);
@@ -1263,6 +1269,9 @@ bool CStreaming::ProcessLoadingChannel(int32 ch)
                 if (index < RESOURCE_ID_IPL || index >= RESOURCE_ID_DAT)
                     MakeSpaceFor(size * CDSTREAM_SECTOR_SIZE);
 
+#ifdef __SWITCH__
+                PortSwitchBreadcrumb("streaming: convert (model, channel)", index, ch);
+#endif
                 ConvertBufferToObject(&ms_pStreamingBuffer[ch][ms_channel[ch].bufferOffset[i] * CDSTREAM_SECTOR_SIZE], index, ch);
 
                 if (ms_aInfoForModel[index].GetStatus() == STRINFO_LOADING_LARGEFILE)
@@ -1288,6 +1297,16 @@ bool CStreaming::ProcessLoadingChannel(int32 ch)
 
     if (status == CDSTREAM_STATUS_READING || status == CDSTREAM_STATUS_QUEUED)
         return false;
+#ifdef __SWITCH__
+    {
+        static unsigned failures;
+        if (PortSwitchLogDue(++failures))
+            PortSwitchLogError("[Streaming] channel %d: read failed (status %d, first model %d, sector %d, %d sectors), "
+                               "failure %u: trying again",
+                               (int)ch, (int)status, (int)ms_channel[ch].currentLoading[0], (int)ms_channel[ch].loadStart,
+                               (int)ms_channel[ch].loadSize, failures);
+    }
+#endif
     ms_channel[ch].error = status;
     ms_channel[ch].status = STATUS_ERROR;
     if (ms_channelError != -1)

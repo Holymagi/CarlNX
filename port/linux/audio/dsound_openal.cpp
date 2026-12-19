@@ -142,6 +142,17 @@ static void SwitchPrepareAlsoftConfig()
     PortSwitchLog("[OpenAL] Config: %s (%s)%s", path, state,
                   active && strcmp(active, path) != 0 ? " [ALSOFT_CONF was already set; not overridden]" : "");
 }
+
+// the errors the calls below already look for. No alGetError is added elsewhere: the error is the context's, and a read
+// on another thread would take it from the check it's meant for
+extern "C" bool PortSwitchLogDue(unsigned count);
+static void SwitchNoteAlError(const char *what, ALenum error)
+{
+    static unsigned failures;
+    unsigned count = __atomic_add_fetch(&failures, 1, __ATOMIC_RELAXED);
+    if (PortSwitchLogDue(count))
+        PortSwitchLog("[OpenAL] ERROR: %s failed (0x%x), %u failure(s) so far", what, (unsigned)error, count);
+}
 #else
 #define SWITCH_AL_TIMED(what, call)                                                                                    \
     do {                                                                                                               \
@@ -872,7 +883,11 @@ public:
 
         alGetError();
         alGenSources(1, &source);
-        if (alGetError() != AL_NO_ERROR) {
+        ALenum alError = alGetError();
+        if (alError != AL_NO_ERROR) {
+#ifdef __SWITCH__
+            SwitchNoteAlError("alGenSources", alError);
+#endif
             source = 0;
             return DSERR_GENERIC;
         }
@@ -891,8 +906,13 @@ public:
         pAlBufferCallbackSOFT(alBuffer, alFormat, sampleRate, Callback, this);
 #endif
         alSourcei(source, AL_BUFFER, alBuffer);
-        if (alGetError() != AL_NO_ERROR)
+        alError = alGetError();
+        if (alError != AL_NO_ERROR) {
+#ifdef __SWITCH__
+            SwitchNoteAlError("alBufferCallbackSOFT", alError);
+#endif
             return DSERR_GENERIC;
+        }
 
         // every buffer goes to the speakers as it is: a 2D buffer (the stream's, the silence) and a 3D one panned
         // here (Spread)
