@@ -135,18 +135,18 @@ void PortSettingsSetInt(const char *section, const char *name, int value)
 }
 
 #ifdef __SWITCH__
+// ---- carlnx.log's front end: each call formats its line and gives it to switch_diag.c's ring, which a thread of its
+// own writes to the SD card. No call here waits for the card but a fatal line's and the shutdown's ----
 namespace {
-pthread_mutex_t gSwitchLogLock = PTHREAD_MUTEX_INITIALIZER;
-FILE *gSwitchLogFile = NULL;
-bool gSwitchLogReady = false;
+pthread_mutex_t gSwitchLogOpenLock = PTHREAD_MUTEX_INITIALIZER;
+bool gSwitchLogOpened = false;
 bool gSwitchLogClosed = false;
 bool gSwitchLogAtexitRegistered = false;
-__thread int gSwitchLogInCall = 0;
-struct timespec gSwitchLogBoot = {0, 0};
+unsigned long long gSwitchLogBoot = 0;
 
-enum { kMissingDedupSlots = 64 };
+enum { kMissingDedupSlots = 64, kPoolDedupSlots = 32 };
+pthread_mutex_t gMissingPathLock = PTHREAD_MUTEX_INITIALIZER;
 unsigned int gMissingPathHashes[kMissingDedupSlots];
-unsigned int gMissingPathCounts[kMissingDedupSlots];
 int gMissingPathNextSlot = 0;
 unsigned int gMissingSuppressedTotal = 0;
 
@@ -181,66 +181,46 @@ const char *LevelTag(int level)
     }
 }
 
-void FormatUptimeLocked(unsigned int *outMins, unsigned int *outSecs, unsigned int *outMs)
+// since the first line
+unsigned long long UptimeMs()
 {
     struct timespec now = {0, 0};
     clock_gettime(CLOCK_MONOTONIC, &now);
-    long long secDiff = (long long)now.tv_sec - (long long)gSwitchLogBoot.tv_sec;
-    long long nsecDiff = (long long)now.tv_nsec - (long long)gSwitchLogBoot.tv_nsec;
-    long long totalMs = secDiff * 1000LL + nsecDiff / 1000000LL;
-    if (totalMs < 0)
-        totalMs = 0;
-    *outMins = (unsigned int)(totalMs / 60000LL);
-    *outSecs = (unsigned int)((totalMs / 1000LL) % 60LL);
-    *outMs = (unsigned int)(totalMs % 1000LL);
+    unsigned long long ms = (unsigned long long)now.tv_sec * 1000ull + (unsigned long long)now.tv_nsec / 1000000ull;
+    unsigned long long unset = 0;
+    __atomic_compare_exchange_n(&gSwitchLogBoot, &unset, ms, false, __ATOMIC_RELAXED, __ATOMIC_RELAXED);
+    unsigned long long boot = __atomic_load_n(&gSwitchLogBoot, __ATOMIC_RELAXED);
+    return ms > boot ? ms - boot : 0;
 }
 
-void SwitchLogAtExitFlush()
+void OpenSwitchLog()
 {
-    PortSwitchLogShutdown();
-}
+    pthread_mutex_lock(&gSwitchLogOpenLock);
+    if (!gSwitchLogOpened && !gSwitchLogClosed) {
+        gSwitchLogOpened = true;
+        const char *userDir = PortUserDirectory();
+        if (userDir && userDir[0]) {
+            char logPath[1024];
+            char prevPath[1024];
+            size_t dirLen = strlen(userDir);
+            bool hasSlash = userDir[dirLen - 1] == '/' || userDir[dirLen - 1] == '\\';
+            snprintf(logPath, sizeof(logPath), "%s%scarlnx.log", userDir, hasSlash ? "" : "/");
+            snprintf(prevPath, sizeof(prevPath), "%s%scarlnx.prev.log", userDir, hasSlash ? "" : "/");
 
-void EnsureSwitchLogLocked()
-{
-    if (gSwitchLogReady || gSwitchLogClosed)
-        return;
-    gSwitchLogReady = true;
-    clock_gettime(CLOCK_MONOTONIC, &gSwitchLogBoot);
-
-    const char *userDir = PortUserDirectory();
-    if (!userDir || !userDir[0])
-        return;
-
-    char logPath[1024];
-    char prevPath[1024];
-    size_t dirLen = strlen(userDir);
-    bool hasSlash = (dirLen > 0 && (userDir[dirLen - 1] == '/' || userDir[dirLen - 1] == '\\'));
-    snprintf(logPath, sizeof(logPath), "%s%scarlnx.log", userDir, hasSlash ? "" : "/");
-    snprintf(prevPath, sizeof(prevPath), "%s%scarlnx.prev.log", userDir, hasSlash ? "" : "/");
-
-    // Crash-safe rotation on Switch fsdev: remove destination first to avoid EEXIST on rename()
-    remove(prevPath);
-    rename(logPath, prevPath);
-
-    gSwitchLogFile = fopen(logPath, "w");
-    if (gSwitchLogFile) {
-        setvbuf(gSwitchLogFile, NULL, _IOLBF, 0);
-        fprintf(gSwitchLogFile, "[00:00.000] [INFO] === CarlNX v%s BETA Diagnostic Log ===\n",
-                GTASA_NRO_VERSION_STR);
-        fflush(gSwitchLogFile);
+            // Crash-safe rotation on Switch fsdev: remove destination first to avoid EEXIST on rename()
+            remove(prevPath);
+            rename(logPath, prevPath);
+            PortSwitchDiagOpen(logPath,
+                               "[00:00.000] [INFO] === CarlNX v" GTASA_NRO_VERSION_STR " BETA Diagnostic Log ===\n");
+        }
     }
+    pthread_mutex_unlock(&gSwitchLogOpenLock);
 }
 
-void WriteSwitchLogLocked(int level, const char *format, va_list args)
+void LogLineV(int level, const char *format, va_list args)
 {
-    if (!gSwitchLogReady && !gSwitchLogClosed)
-        EnsureSwitchLogLocked();
-    if (!gSwitchLogFile)
+    if (!format || gSwitchLogClosed)
         return;
-
-    unsigned int mins = 0, secs = 0, ms = 0;
-    FormatUptimeLocked(&mins, &secs, &ms);
-
     char msg[1024];
     msg[0] = '\0';
     int n = vsnprintf(msg, sizeof(msg), format, args);
@@ -261,9 +241,42 @@ void WriteSwitchLogLocked(int level, const char *format, va_list args)
     else if (strncmp(body, "[FATAL] ", 8) == 0)
         body += 8;
 
-    fprintf(gSwitchLogFile, "[%02u:%02u.%03u] [%s] %s\n", mins, secs, ms, LevelTag(level), body);
-    if (level >= SWITCH_LOG_WARN)
-        fflush(gSwitchLogFile);
+    unsigned long long ms = UptimeMs();
+    char line[1088];
+    int length = snprintf(line, sizeof(line), "[%02u:%02u.%03u] [%s] %s\n", (unsigned)(ms / 60000ull),
+                          (unsigned)(ms / 1000ull % 60ull), (unsigned)(ms % 1000ull), LevelTag(level), body);
+    if (length <= 0)
+        return;
+    if (length >= (int)sizeof(line)) {
+        length = (int)sizeof(line) - 1;
+        line[length - 1] = '\n';
+    }
+    PortSwitchDiagPush(level, line, (unsigned)length);
+    if (level >= SWITCH_LOG_FATAL) {
+        OpenSwitchLog();  // a start that failed before PortSwitchLogInit
+        PortSwitchDiagFlush();
+    }
+}
+
+// the settings a report needs, by name: nothing else in settings.ini is logged
+void LogSettingsAudit()
+{
+    static const char *const names[] = {"Renderer", "FrameLimit", "FXAA", "ControllerLayout", "StickDeadzone",
+                                        "Vibration", "ShowFPS", "ShowWatermark", "DbgActionLog", "SaltyNXOverlay",
+                                        "WalkmanEnabled", "WalkmanStation"};
+    char text[512];
+    int used = 0;
+    text[0] = '\0';
+    for (unsigned i = 0; i < sizeof(names) / sizeof(names[0]); i++) {
+        char value[32];
+        if (!PortSettingsGetString("GTA:San Andreas", names[i], value, sizeof(value)))
+            continue;
+        int wrote = snprintf(text + used, sizeof(text) - used, " %s=%s", names[i], value);
+        if (wrote < 0 || used + wrote >= (int)sizeof(text))
+            break;
+        used += wrote;
+    }
+    PortSwitchLogInfo("[Config] settings.ini:%s", text[0] ? text : " (all defaults)");
 }
 }  // namespace
 
@@ -274,17 +287,11 @@ extern "C" void PortSwitchGetMemMB(double *outFreeMB, double *outUsedMB, double 
 
 extern "C" void PortSwitchLogInit()
 {
-    bool registerExit = false;
-    pthread_mutex_lock(&gSwitchLogLock);
-    EnsureSwitchLogLocked();
+    OpenSwitchLog();
     if (!gSwitchLogAtexitRegistered) {
         gSwitchLogAtexitRegistered = true;
-        registerExit = true;
+        atexit(PortSwitchLogShutdown);
     }
-    pthread_mutex_unlock(&gSwitchLogLock);
-
-    if (registerExit)
-        atexit(SwitchLogAtExitFlush);
 
     int appletType = 0, docked = 0;
     double freeMB = 0.0, usedMB = 0.0, totalMB = 0.0;
@@ -294,59 +301,40 @@ extern "C" void PortSwitchLogInit()
 #else
     const char *eaxSplash = "OFF";
 #endif
-    PortSwitchLogInfo("[Boot] version=%s user_dir=%s applet_type=%d mode=%s mem_free=%.1fMB mem_total=%.1fMB eax_watermark=%s",
-                      GTASA_NRO_VERSION_STR, PortUserDirectory(), appletType,
-                      docked ? "Docked" : "Handheld",
-                      freeMB, totalMB, eaxSplash);
+    PortSwitchLogInfo("[Boot] version=%s applet_type=%d mode=%s mem_free=%.1fMB mem_total=%.1fMB eax_watermark=%s",
+                      GTASA_NRO_VERSION_STR, appletType, docked ? "Docked" : "Handheld", freeMB, totalMB, eaxSplash);
+    PortSwitchLogFingerprint();
 
     // SaltyNX overlay reporting: on unless settings.ini says SaltyNXOverlay=0 (the key is written, on, when missing)
     int saltyNXOverlay = 1;
     if (!PortSettingsGetInt("GTA:San Andreas", "SaltyNXOverlay", &saltyNXOverlay))
         PortSettingsSetInt("GTA:San Andreas", "SaltyNXOverlay", 1);
+    LogSettingsAudit();
     PortSwitchSaltyNXInit(saltyNXOverlay != 0);
 }
 
 extern "C" void PortSwitchLogShutdown()
 {
-    if (gSwitchLogInCall)
+    if (gSwitchLogClosed)
         return;
-    gSwitchLogInCall = 1;
-    pthread_mutex_lock(&gSwitchLogLock);
-    if (gSwitchLogFile) {
-        unsigned int mins = 0, secs = 0, ms = 0;
-        FormatUptimeLocked(&mins, &secs, &ms);
-        if (gMissingSuppressedTotal > 0) {
-            fprintf(gSwitchLogFile, "[%02u:%02u.%03u] [INFO] [FS] Suppressed %u repeated missing-file open attempt(s).\n",
-                    mins, secs, ms, gMissingSuppressedTotal);
-        }
-        fprintf(gSwitchLogFile, "[%02u:%02u.%03u] [INFO] [Lifecycle] Log flushed and closed cleanly.\n",
-                mins, secs, ms);
-        fflush(gSwitchLogFile);
-        fclose(gSwitchLogFile);
-        gSwitchLogFile = NULL;
-    }
+    if (gMissingSuppressedTotal > 0)
+        PortSwitchLogInfo("[FS] Suppressed %u repeated missing-file open attempt(s).", gMissingSuppressedTotal);
+    PortSwitchLogInfo("[Lifecycle] Log flushed and closed cleanly.");
     gSwitchLogClosed = true;
-    pthread_mutex_unlock(&gSwitchLogLock);
-    gSwitchLogInCall = 0;
+    PortSwitchDiagClose();
 }
 
-extern "C" void PortSwitchLogLevelV(int level, const char *format, ...)
-{
-    if (!format || gSwitchLogClosed || gSwitchLogInCall)
-        return;
-    gSwitchLogInCall = 1;
-    pthread_mutex_lock(&gSwitchLogLock);
-    va_list args;
-    va_start(args, format);
-    WriteSwitchLogLocked(level, format, args);
-    va_end(args);
-    pthread_mutex_unlock(&gSwitchLogLock);
-    gSwitchLogInCall = 0;
-}
+#define SWITCH_LOG_FORWARD(level)                                                                                      \
+    va_list args;                                                                                                      \
+    va_start(args, format);                                                                                            \
+    LogLineV(level, format, args);                                                                                     \
+    va_end(args)
+
+extern "C" void PortSwitchLogLevelV(int level, const char *format, ...) { SWITCH_LOG_FORWARD(level); }
 
 extern "C" void PortSwitchLog(const char *format, ...)
 {
-    if (!format || gSwitchLogClosed || gSwitchLogInCall)
+    if (!format)
         return;
     int inferredLevel = SWITCH_LOG_INFO;
     if (strstr(format, "FATAL") != NULL)
@@ -355,106 +343,57 @@ extern "C" void PortSwitchLog(const char *format, ...)
         inferredLevel = SWITCH_LOG_ERROR;
     else if (strstr(format, "WARN") != NULL)
         inferredLevel = SWITCH_LOG_WARN;
-
-    gSwitchLogInCall = 1;
-    pthread_mutex_lock(&gSwitchLogLock);
-    va_list args;
-    va_start(args, format);
-    WriteSwitchLogLocked(inferredLevel, format, args);
-    va_end(args);
-    pthread_mutex_unlock(&gSwitchLogLock);
-    gSwitchLogInCall = 0;
+    SWITCH_LOG_FORWARD(inferredLevel);
 }
 
-extern "C" void PortSwitchLogInfo(const char *format, ...)
-{
-    if (!format || gSwitchLogClosed || gSwitchLogInCall)
-        return;
-    gSwitchLogInCall = 1;
-    pthread_mutex_lock(&gSwitchLogLock);
-    va_list args;
-    va_start(args, format);
-    WriteSwitchLogLocked(SWITCH_LOG_INFO, format, args);
-    va_end(args);
-    pthread_mutex_unlock(&gSwitchLogLock);
-    gSwitchLogInCall = 0;
-}
-
-extern "C" void PortSwitchLogWarn(const char *format, ...)
-{
-    if (!format || gSwitchLogClosed || gSwitchLogInCall)
-        return;
-    gSwitchLogInCall = 1;
-    pthread_mutex_lock(&gSwitchLogLock);
-    va_list args;
-    va_start(args, format);
-    WriteSwitchLogLocked(SWITCH_LOG_WARN, format, args);
-    va_end(args);
-    pthread_mutex_unlock(&gSwitchLogLock);
-    gSwitchLogInCall = 0;
-}
-
-extern "C" void PortSwitchLogError(const char *format, ...)
-{
-    if (!format || gSwitchLogClosed || gSwitchLogInCall)
-        return;
-    gSwitchLogInCall = 1;
-    pthread_mutex_lock(&gSwitchLogLock);
-    va_list args;
-    va_start(args, format);
-    WriteSwitchLogLocked(SWITCH_LOG_ERROR, format, args);
-    va_end(args);
-    pthread_mutex_unlock(&gSwitchLogLock);
-    gSwitchLogInCall = 0;
-}
-
-extern "C" void PortSwitchLogFatal(const char *format, ...)
-{
-    if (!format || gSwitchLogClosed || gSwitchLogInCall)
-        return;
-    gSwitchLogInCall = 1;
-    pthread_mutex_lock(&gSwitchLogLock);
-    va_list args;
-    va_start(args, format);
-    WriteSwitchLogLocked(SWITCH_LOG_FATAL, format, args);
-    va_end(args);
-    pthread_mutex_unlock(&gSwitchLogLock);
-    gSwitchLogInCall = 0;
-}
+extern "C" void PortSwitchLogInfo(const char *format, ...) { SWITCH_LOG_FORWARD(SWITCH_LOG_INFO); }
+extern "C" void PortSwitchLogWarn(const char *format, ...) { SWITCH_LOG_FORWARD(SWITCH_LOG_WARN); }
+extern "C" void PortSwitchLogError(const char *format, ...) { SWITCH_LOG_FORWARD(SWITCH_LOG_ERROR); }
+extern "C" void PortSwitchLogFatal(const char *format, ...) { SWITCH_LOG_FORWARD(SWITCH_LOG_FATAL); }
 
 extern "C" void PortSwitchLogMissingFile(const char *path, int err)
 {
-    if (!path || !path[0] || gSwitchLogClosed || gSwitchLogInCall)
+    if (!path || !path[0] || gSwitchLogClosed)
         return;
 
     unsigned int h = HashPathCaseInsensitive(path);
-    gSwitchLogInCall = 1;
-    pthread_mutex_lock(&gSwitchLogLock);
     bool alreadyLogged = false;
-    for (int i = 0; i < kMissingDedupSlots; ++i) {
-        if (gMissingPathHashes[i] == h) {
-            gMissingPathCounts[i]++;
-            gMissingSuppressedTotal++;
-            alreadyLogged = true;
-            break;
-        }
-    }
-    if (!alreadyLogged) {
+    pthread_mutex_lock(&gMissingPathLock);
+    for (int i = 0; i < kMissingDedupSlots && !alreadyLogged; ++i)
+        alreadyLogged = gMissingPathHashes[i] == h;
+    if (alreadyLogged) {
+        gMissingSuppressedTotal++;
+    } else {
         gMissingPathHashes[gMissingPathNextSlot] = h;
-        gMissingPathCounts[gMissingPathNextSlot] = 1;
         gMissingPathNextSlot = (gMissingPathNextSlot + 1) % kMissingDedupSlots;
-
-        if (!gSwitchLogReady && !gSwitchLogClosed)
-            EnsureSwitchLogLocked();
-        if (gSwitchLogFile) {
-            unsigned int mins = 0, secs = 0, ms = 0;
-            FormatUptimeLocked(&mins, &secs, &ms);
-            fprintf(gSwitchLogFile, "[%02u:%02u.%03u] [WARN] [FS] Missing file open: %s (errno=%d: %s)\n",
-                    mins, secs, ms, path, err, strerror(err));
-            fflush(gSwitchLogFile);
-        }
     }
-    pthread_mutex_unlock(&gSwitchLogLock);
-    gSwitchLogInCall = 0;
+    pthread_mutex_unlock(&gMissingPathLock);
+    if (!alreadyLogged)
+        PortSwitchLogWarn("[FS] Missing file open: %s (errno=%d: %s)", path, err, strerror(err));
+}
+
+// an error that can come every frame: logged the 1st, 10th, 100th, ... time
+extern "C" bool PortSwitchLogDue(unsigned count)
+{
+    while (count >= 10 && count % 10 == 0)
+        count /= 10;
+    return count == 1;
+}
+
+// CPool::New with no slot left (Templates/Pool.h). `type` is New's signature, which names the pool's class
+extern "C" void PortSwitchNotePoolFull(const void *pool, int size, const char *type)
+{
+    static const void *pools[kPoolDedupSlots];
+    static unsigned counts[kPoolDedupSlots];
+    for (int i = 0; i < kPoolDedupSlots; i++) {
+        const void *seen = NULL;
+        if (!__atomic_compare_exchange_n(&pools[i], &seen, pool, false, __ATOMIC_RELAXED, __ATOMIC_RELAXED) &&
+            seen != pool)
+            continue;
+        unsigned count = __atomic_add_fetch(&counts[i], 1, __ATOMIC_RELAXED);
+        if (PortSwitchLogDue(count))
+            PortSwitchLogWarn("[Pool] full: all %d slots used, %u time(s): %s", size, count, type);
+        return;
+    }
 }
 #endif

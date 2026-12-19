@@ -326,6 +326,15 @@ void PortSwitchLogWarn(const char *format, ...) __attribute__((format(printf, 1,
 void PortSwitchLogError(const char *format, ...) __attribute__((format(printf, 1, 2)));
 void PortSwitchLogFatal(const char *format, ...) __attribute__((format(printf, 1, 2)));
 void PortSwitchLogMissingFile(const char *path, int err);
+bool PortSwitchLogDue(unsigned count);  // for a repeated error: true the 1st, 10th, 100th, ... time
+// switch_diag.c: the log's writer thread, stderr's capture and the crash report
+bool PortSwitchDiagOpen(const char *path, const char *header);
+void PortSwitchDiagPush(int level, const char *line, unsigned size);
+void PortSwitchDiagFlush(void);
+void PortSwitchDiagClose(void);
+void PortSwitchDiagCaptureStderr(void);
+void PortSwitchBreadcrumb(const char *what, int a, int b);  // `what` is a literal
+void PortSwitchLogFingerprint(void);                        // switch_boot.c: the console or emulator it runs on
 void PortSwitchGetMemMB(double *outFreeMB, double *outUsedMB, double *outTotalMB);
 void PortSwitchRumbleInit(void);
 void PortSwitchRumbleHint(int profile);

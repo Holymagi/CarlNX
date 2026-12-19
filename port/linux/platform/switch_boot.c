@@ -603,6 +603,125 @@ void PortSwitchQueryHwInfo(int *outCpuMHz, int *outGpuMHz, int *outTempC, int *o
     }
 }
 
+// ---- v0.7.0: what the game runs on, for carlnx.log's [Boot] lines. The serial number is only classed here, and wiped ----
+
+enum { kSplExosphereApiVersion = 65000, kSplExosphereEmummcType = 65007 };  // Atmosphere's splGetConfig items
+
+static const char *ClassifySerial(const char *serial, size_t size)
+{
+    size_t length = strnlen(serial, size);
+    size_t digits = 0, zeros = 0;
+    if (length == 0)
+        return "blanked";
+    for (size_t i = 0; i < length; i++)
+    {
+        if (serial[i] < 0x20 || serial[i] > 0x7E)
+            return "blanked";
+        if (serial[i] >= '0' && serial[i] <= '9')
+        {
+            digits++;
+            zeros += serial[i] == '0';
+        }
+    }
+    // the emulators' made-up ones (XAW10000000000, XAW00000000000, XAW70000000000): all zeros, or all but one digit.
+    // A real console with its PRODINFO blanked by Exosphere can look the same: env= goes by Exosphere first
+    if (digits >= 8 && zeros + 1 >= digits)
+        return "emu_default";
+    return digits >= 8 ? "valid" : "unrecognised";
+}
+
+static void WipeBytes(void *data, size_t size)
+{
+    volatile unsigned char *bytes = (volatile unsigned char *)data;
+    while (size--)
+        *bytes++ = 0;
+}
+
+static const char *ProductModelName(SetSysProductModel model)
+{
+    switch (model)
+    {
+    case SetSysProductModel_Nx:     return "Switch V1 (Erista)";
+    case SetSysProductModel_Copper: return "Copper (Erista)";
+    case SetSysProductModel_Iowa:   return "Switch V2 (Mariko)";
+    case SetSysProductModel_Hoag:   return "Switch Lite (Mariko)";
+    case SetSysProductModel_Calcio: return "Calcio (Mariko)";
+    case SetSysProductModel_Aula:   return "Switch OLED (Mariko)";
+    default:                        return "unknown";
+    }
+}
+
+// -1 when the clock services aren't there
+static int QueryEmcMHz(void)
+{
+    u32 hz = 0;
+    PortSwitchHwInfoInit();
+    if (s_hwClockState != kHwSvcReady)
+        return -1;
+    if (!s_hwUseClkrst)
+        return R_SUCCEEDED(pcvGetClockRate(PcvModule_EMC, &hz)) ? (int)(hz / 1000000u) : -1;
+    ClkrstSession session;
+    if (R_FAILED(clkrstOpenSession(&session, PcvModuleId_EMC, 3)))
+        return -1;
+    Result rc = clkrstGetClockRate(&session, &hz);
+    clkrstCloseSession(&session);
+    return R_SUCCEEDED(rc) ? (int)(hz / 1000000u) : -1;
+}
+
+void PortSwitchLogFingerprint(void)
+{
+    char firmwareText[0x19] = "unknown";
+    char atmosphereText[64] = "none";
+    const char *modelText = "unknown";
+    const char *serialText = "unavailable";
+    const char *storage = "unknown";
+    const char *env;
+    bool exosphere = false;
+
+    if (R_SUCCEEDED(setsysInitialize()))
+    {
+        SetSysFirmwareVersion firmware;
+        SetSysProductModel model = SetSysProductModel_Invalid;
+        SetSysSerialNumber serial;
+        if (R_SUCCEEDED(setsysGetFirmwareVersion(&firmware)))
+            snprintf(firmwareText, sizeof(firmwareText), "%u.%u.%u", firmware.major, firmware.minor, firmware.micro);
+        if (R_SUCCEEDED(setsysGetProductModel(&model)))
+            modelText = ProductModelName(model);
+        memset(&serial, 0, sizeof(serial));
+        if (R_SUCCEEDED(setsysGetSerialNumber(&serial)))
+            serialText = ClassifySerial(serial.number, sizeof(serial.number));
+        WipeBytes(&serial, sizeof(serial));
+        setsysExit();
+    }
+
+    if (R_SUCCEEDED(splInitialize()))
+    {
+        u64 version = 0, emummc = 0;
+        if (R_SUCCEEDED(splGetConfig((SplConfigItem)kSplExosphereApiVersion, &version)) && version != 0)
+        {
+            exosphere = true;
+            snprintf(atmosphereText, sizeof(atmosphereText), "%u.%u.%u", (unsigned)(version >> 56) & 0xFF,
+                     (unsigned)(version >> 48) & 0xFF, (unsigned)(version >> 40) & 0xFF);
+            if (R_SUCCEEDED(splGetConfig((SplConfigItem)kSplExosphereEmummcType, &emummc)))
+                storage = emummc ? "emuMMC" : "sysMMC";
+        }
+        splExit();
+    }
+
+    if (exosphere)
+        env = "hardware";
+    else if (strcmp(serialText, "emu_default") == 0 || strcmp(serialText, "blanked") == 0)
+        env = "emulator";
+    else
+        env = "unknown";
+
+    int cpuMHz = -1, gpuMHz = -1;
+    PortSwitchQueryHwInfo(&cpuMHz, &gpuMHz, NULL, NULL);
+    int emcMHz = QueryEmcMHz();
+    PortSwitchLogInfo("[Boot] env=%s hos=%s model=%s ams=%s storage=%s serial=%s clocks=cpu:%d/gpu:%d/emc:%d MHz", env,
+                      firmwareText, modelText, atmosphereText, storage, serialText, cpuMHz, gpuMHz, emcMHz);
+}
+
 // Compact 8x8 ASCII bitmap font (32..126), MSB = left pixel
 static const unsigned char kFont8x8[95][8] = {
     {0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00}, // ' '
