@@ -14,8 +14,8 @@
 </p>
 
 <p>
-  <a href="https://github.com/Holymagi/CarlNX/releases/tag/v0.5.0-beta">
-    <img src="https://img.shields.io/badge/Release-v0.5.0%20BETA-brightgreen?style=for-the-badge&logo=github" alt="v0.5.0 BETA">
+  <a href="https://github.com/Holymagi/CarlNX/releases">
+    <img src="https://img.shields.io/badge/Release-v0.6.0%20BETA-brightgreen?style=for-the-badge&logo=github" alt="v0.6.0 BETA">
   </a>
   <a href="LICENSE">
     <img src="https://img.shields.io/badge/License-GPL--3.0--or--later-orange?style=for-the-badge&logo=gnu" alt="GPL-3.0-or-later">
@@ -29,7 +29,7 @@
 
 <p>
   <a href="#-download--setup">Download & Setup</a> •
-  <a href="#-current-status-v050-beta">Status</a> •
+  <a href="#-current-status-v060-beta">Status</a> •
   <a href="#-architecture--building-from-source">Build from Source</a> •
   <a href="#-mod-support-faq">Mod FAQ</a> •
   <a href="#-antivirus-notice--sha-256-checksums">SHA-256</a> •
@@ -54,33 +54,36 @@
 
 ---
 
-## ✨ Highlights (`v0.5.0 BETA`)
-- **Silent Interior Fix & True 48 kHz OpenAL Audio:** Eliminated the ~2.8s stutter/input lag in silent interiors (such as CJ's House), auto-configured `alsoft.ini` (`frequency=48000` via `ALSOFT_CONF`) to avoid 44.1 kHz double-resampling, added `dr_mp3` seek-table caching for User Tracks, and fixed truncated radio station names in `carlnx.log`.
-- **Calibrated Analog Controls & Layout Toggle:** Added true **2D radial deadzone** with 96% outer saturation and response curves, calibrated analog **`ZL`/`ZR`** triggers, Pad 0 multi-controller merging (Handheld/Docked), `CMenuSystem` face-button release latch, Schmitt-trigger menu/Pause slider guards, and persistent **Control Layout (`MODERN` / `PS2 CLASSIC`)** + **Stick Deadzone (`10%–22%`)** options saved to `settings.ini`.
-- **SaltyNX / Status Monitor Overlay Support:** Native C11 `libnx` shared-memory publisher (`switch_saltynx.c`) reporting live **FPS** and **resolution** (`720p` Handheld / `1080p` Docked) to Status Monitor Overlay & Ultrahand when **SaltyNX ≥ 0.7.0** is installed (safe zero-overhead no-op otherwise; toggleable via `SaltyNXOverlay=1` in `settings.ini`).
-- **Rebuilt PC GUI Installer (`v0.5.0` `--onedir` `.zip`):** Switched from `--onefile` to `--onedir` (`CarlNX_Installer_v0.5.0_win64.zip`, **19.13 MiB**) with proper Windows PE metadata (`FileVersionInfo`), custom app icon, pruned unused modules, and build-time `1024×1024` splash staging (preserving bit-exact 1:1 Community QR sharpness)—clearing **SentinelOne Static ML** while keeping the bilingual (**EN / ID**) BYOA workflow intact.
-- **Proven Performance & Polish:** **58–60 FPS** in Handheld mode (light OC) / **46–52 FPS avg** on stock clock, **8+ hour stress-tested stability**, 338 MP3 User Tracks (`dr_mp3`), optional pure-asset **PS2 Visual Effects** (zero FPS hit), native `libnx` **HD Rumble**, and **Kenney CC0** Switch icons.
+## ✨ Highlights (`v0.6.0 BETA`)
+- **Walkman Mode:** Listen to any radio station or your User Tracks **on foot**. The car's station carries over when you get out, and the music gives way to interior ambience and cutscenes. Turn it on in the Debug Menu's **`AUDIO`** category.
+- **Handheld Touchscreen:** Tap and drag in the Main/Pause menus, the map (pan, pinch zoom, long-press waypoint) and the Debug Menu. It is inactive during gameplay and when docked, and the PC mouse pointer no longer appears in menus.
+- **Debug & Cheat Menu Overhaul (`L3 + R3`):** 10 categories in a 2-column layout, a **Ped Spawner**, and a **Safe Player Skin Changer** with quick presets and `RESTORE CJ`. Preferences are saved to `settings.ini`.
+- **Render-Queue Crash Fix:** Fixed a heap overrun that could corrupt memory when a shader was first used with the render queue nearly full. The queue now also grows for oversized uploads.
+- **User Track Fixes:** Removed a ~30 FPS cap that could apply while User Tracks played, and made track skipping safe while the next track is still loading.
+- **Real-Hardware Soak Test:** A **3h 43m** Handheld session at **50–60 FPS** with **459 User Tracks**, including about an hour of sleep/wake, with a clean exit and no render-queue overruns.
 
 ---
 
-## 📊 Current Status (`v0.5.0 BETA`)
+## 📊 Current Status (`v0.6.0 BETA`)
 
 | Component | Status | Details |
 | :--- | :---: | :--- |
 | **Boot & Display** | ✅ | Boots cleanly via Title Takeover; auto-scales **720p Handheld / 1080p Docked**; native RenderWare intro splashes |
-| **In-Game / Free Roam** | ✅ | Stable `cdstream` (`pread` + mutex); silent interior stalls fixed; 58–60 FPS (light OC) / 46–52 FPS avg (stock) |
+| **In-Game / Free Roam** | ✅ | Stable `cdstream` (`pread` + mutex); silent interior stalls and a render-queue heap overrun fixed; 50–60 FPS Handheld in the `v0.6.0` soak test |
 | **Audio (SFX, Dialogue & Radio)** | ✅ | **OpenAL Soft 1.21.1** (true `48000 Hz` via auto-`alsoft.ini`) + **Vorbis** using original PC v1.0 `audio/` files |
-| **User Track Player** | ✅ | Supports `.mp3` (`dr_mp3` with seek table), `.ogg`, and `.wav` in `user/User Tracks/` |
+| **User Track Player** | ✅ | Supports `.mp3` (`dr_mp3` with seek table), `.ogg`, and `.wav` in `user/User Tracks/`; guarded track skipping |
+| **Walkman Mode** | ✅ | Radio & User Tracks on foot; toggle and station selector in the Debug Menu's `AUDIO` category |
+| **Handheld Touchscreen** | ✅ | Main/Pause menus, map & Debug Menu; inactive during gameplay and when docked |
 | **Save / Load & Overwrite** | ✅ | Atomic `sdmc:/` saves — all **8 PC v1.0 slots** (`GTASAsf1..8.b`) & `settings.ini` |
 | **PC GUI Installer (`v0.5.0`)** | ✅ | Bilingual **EN / ID** Windows `--onedir` `.zip` (`19.13 MiB`), PE metadata, PC v1.0 & 16-stream (`>= 2.4 GB`) checks, BYOA `loadscs.txd` patcher |
 | **Controls, Combat & Rumble** | ✅ | 2D radial deadzone, **`MODERN` / `PS2 CLASSIC`** toggle, calibrated analog `ZL`/`ZR`, HD Rumble, Switch icons & scoped weapons |
-| **SaltyNX / Status Monitor** | ✅ | Live FPS & resolution (`720p`/`1080p`) in Status Monitor / Ultrahand (requires SaltyNX ≥ 0.7.0; safe no-op if absent) |
+| **SaltyNX / Status Monitor** | ✅ | Live FPS & resolution (`720p`/`1080p`) directly from `gta_sa.nro`, no forwarder needed (requires SaltyNX ≥ 0.7.0; safe no-op if absent) |
 | **PS2 Visual Effects** | ✅ | Optional pure-asset pack (`timecyc.dat`, `SEABED.IPL`, `effects.fxp`, `effectsPC.txd`) |
-| **Debug & Cheat Menu** | ✅ | Press **`L3 + R3`** — zero FPS overhead when closed (2-column category & skin-changer overhaul in QA for `v0.6.0`) |
+| **Debug & Cheat Menu** | ✅ | Press **`L3 + R3`** — 10 categories, Ped Spawner & Safe Player Skin Changer; zero FPS overhead when closed |
 | **Manual Mods & GXT** | ✅ | Direct file-replacement mods (`gta3.img`, textures, data, `.gxt`) supported |
 | **CLEO & ModLoader (`.asi`)** | ❌ | Not yet supported on Switch (targeted for `v0.8.0–v1.0.0` research & community collaboration) |
 | **Diagnostic Logger & Exit** | ✅ | Crash-safe `user/carlnx.log` (`carlnx.prev.log` rotation, clean radio names) & verified clean exit to `hbmenu` / HOME Menu |
-| **Intro / Cutscene Videos** | ⏸️ | Skipped by default (intentionally deferred out of `v0.5.0` to keep `.nro` lean and boot audio/frame timing stable) |
+| **Intro / Cutscene Videos** | ⏸️ | Skipped by default (intentionally deferred to keep `.nro` lean and boot audio/frame timing stable) |
 
 ---
 
@@ -90,11 +93,11 @@
 - Nintendo Switch running **Atmosphere CFW**
 - Original **GTA: San Andreas PC v1.0** game files (including all 16 `audio/streams` files, `>= 2.4 GB`)
 - **Recommended Storage:** **A2-rated microSD** formatted as **FAT32** for optimal random-read streaming speed and HorizonOS stability
-- *(Optional)* **SaltyNX ≥ 0.7.0** + Status Monitor Overlay / Ultrahand for live FPS & resolution telemetry
+- *(Optional)* **SaltyNX ≥ 0.7.0** + Status Monitor Overlay / Ultrahand for live FPS & resolution telemetry (works directly from `gta_sa.nro`, no forwarder needed)
 - Official releases distribute **`.nro` only** (firmware-independent, no keygen lock)
 
 ### Option 1: PC GUI Installer (Recommended — Windows)
-1. Download **`CarlNX_v0.5.0_BETA.zip`** and **`CarlNX_Installer_v0.5.0_win64.zip`** from the [**v0.5.0 BETA GitHub Release**](https://github.com/Holymagi/CarlNX/releases/tag/v0.5.0-beta) and extract both archives.
+1. Download **`CarlNX_v0.6.0_BETA.zip`** and **`CarlNX_Installer_v0.5.0_win64.zip`** from [**GitHub Releases**](https://github.com/Holymagi/CarlNX/releases) and extract both archives. *(Until `v0.6.0 BETA` is tagged, the latest download is [`v0.5.0 BETA`](https://github.com/Holymagi/CarlNX/releases/tag/v0.5.0-beta).)*
    - *Important:* Keep the `_internal/` folder inside `CarlNX_Installer_v0.5.0/` alongside `CarlNX_Installer.exe` (do not move the `.exe` out by itself).
 2. Run **`CarlNX_Installer.exe`** (supports live **EN / ID** language toggle; auto-detects `gta_sa.nro` if placed beside the folder or in `switch/CarlNX/`).
 3. Select your original **GTA: San Andreas PC v1.0** folder and your Switch SD target folder (`sdmc:/switch/CarlNX/`).
@@ -117,7 +120,7 @@ sdmc:/switch/CarlNX/
 └── user/
     ├── User Tracks/         # Custom .mp3 / .ogg / .wav music
     ├── alsoft.ini           # Auto-created (frequency=48000) for OpenAL Soft
-    ├── settings.ini         # Auto-generated (ControllerLayout, StickDeadzone, SaltyNXOverlay)
+    ├── settings.ini         # Auto-generated (ControllerLayout, StickDeadzone, SaltyNXOverlay, WalkmanEnabled)
     ├── carlnx.log           # Runtime diagnostic log (rotates to carlnx.prev.log)
     ├── carlnx_install.log   # Generated by CarlNX Installer
     └── GTASAsf1..8.b        # Savegame slots (PC v1.0 compatible)
@@ -125,8 +128,12 @@ sdmc:/switch/CarlNX/
 
 </details>
 
+### Optional: HOME Menu Forwarder
+Title Takeover is all you need. If you want a HOME Menu icon, see the [**local NRO-to-NSP forwarder guide**](docs/nro-to-nsp-forwarder.md) (build it yourself with your own keys; no `.nsp` or keys are distributed here).
+
 ### Quick Controls
-- **`L3 + R3`**: Open / Close 2-column **Debug & Cheat Menu**
+- **`L3 + R3`**: Open / Close 2-column **Debug & Cheat Menu** (Walkman Mode is in its **`AUDIO`** category)
+- **Touchscreen (Handheld menus only)**: Tap options & drag sliders; on the map, drag to pan, pinch to zoom, and long-press to set a waypoint
 - **Options → Controller Setup**: Switch between **`MODERN`** and **`PS2 CLASSIC`** layouts and adjust **`STICK DEADZONE`** (`10% / 14% / 18% / 22%`)
 - **`ZL` / `ZR`**: Aim / Lock-On (with 3-triangle NPC health indicator) & Fire *(On-Foot, including scoped weapons)*; Analog Brake/Reverse & Accelerate *(Vehicle)*
 - **`L` / `R` / `A` (Vehicle)**: Look Left (`L`), Look Right (`R`), Look Behind (`L + R`), Handbrake (`A`)
@@ -150,7 +157,7 @@ cmake -S port/linux -B build/switch \
   -DGTASA_PORT_AUDIO=openal \
   -DGTASA_PORT_USERTRACKS=drmp3 \
   -DCARLNX_BETA_BUILD=ON \
-  -DGTASA_NRO_VERSION=0.5.0
+  -DGTASA_NRO_VERSION=0.6.0
 
 cmake --build build/switch --target gta_sa_nro -j$(nproc)
 ```
@@ -173,10 +180,12 @@ Output binary: `build/switch/gta_sa.nro`. See [`CONTRIBUTING.md`](CONTRIBUTING.m
 > **`CarlNX_Installer` False-Positive Info:** Starting in `v0.5.0`, the Windows installer is packaged with **PyInstaller `--onedir --noupx`** inside a clean `.zip` archive with populated PE `FileVersionInfo` metadata and pruned native modules. Because it is an open-source build without a paid code-signing certificate, **2/69** aggressive heuristic engines on VirusTotal (`SecureAge`, `Skyhigh (SWG)`) may still flag `CarlNX_Installer.exe`—while **SentinelOne Static ML** and all major antivirus vendors (`BitDefender`, `CrowdStrike`, `Avast`, `AVG`, `Windows Defender`, `ClamAV`, etc.) report **Undetected**.
 > You can always inspect or run the open-source Python source directly: [`tools/installer/carlnx_installer.py`](tools/installer/carlnx_installer.py) and [`tools/installer/carlnx_txd_patcher.py`](tools/installer/carlnx_txd_patcher.py).
 
-| File (`v0.5.0 BETA`) | SHA-256 |
+| File | SHA-256 |
 | :--- | :--- |
+| `CarlNX_v0.6.0_BETA.zip` | `TBD` |
+| `switch/CarlNX/gta_sa.nro` (`v0.6.0 BETA`) | `TBD` |
 | `CarlNX_v0.5.0_BETA.zip` | `353bfee5798db9736d5dbc7e8c891f85b271db03bf9e769937a957900d67a2a2` |
-| `switch/CarlNX/gta_sa.nro` | `8371a320c92071b831a77bb19f208a23fb66384091d10b05fe2c818f72473743` |
+| `switch/CarlNX/gta_sa.nro` (`v0.5.0 BETA`) | `8371a320c92071b831a77bb19f208a23fb66384091d10b05fe2c818f72473743` |
 | `CarlNX_Installer_v0.5.0_win64.zip` | `7b86d9bfe1715c50e1dc94078d23861667e7451cefba24d29a4729fb518580c2` |
 | `CarlNX_Installer_v0.5.0/CarlNX_Installer.exe` | `ed966eec598dd0f58a223d922989d2733707f8eb1bb2dd7670fc0b916a12859b` |
 
@@ -185,7 +194,7 @@ Output binary: `build/switch/gta_sa.nro`. See [`CONTRIBUTING.md`](CONTRIBUTING.m
 ## 🐞 Known Issues
 
 ### Targeted for `v0.7.0`
-- Occasional render-queue (`rq_wait`) frame spikes during map teleports, Camera/Gallery snapshots, or dense rain/alpha scenes (tracked separately from the resolved `v0.5.0` interior audio stall).
+- Occasional render-queue (`rq_wait`) frame spikes during map teleports, Camera/Gallery snapshots, or dense rain/alpha scenes (tracked separately from the heap overrun fixed in `v0.6.0`).
 - Intro/cutscene `.mpg` movies in `movies/` remain skipped by default to preserve `.nro` size and boot stability.
 
 ---
@@ -193,11 +202,15 @@ Output binary: `build/switch/gta_sa.nro`. See [`CONTRIBUTING.md`](CONTRIBUTING.m
 ## 🛠️ Roadmap
 
 ### Active & Upcoming
-- **`v0.6.0 BETA` (Cheat/Debug Overhaul, Skin Changer, Docs & Forwarder)**
-  - [ ] Complete 2-column categorized **Debug & Cheat Menu** (`Player`, `Character`, `Wanted`, `Weapons`, `Vehicles`, `World`, `Ped/Traffic`, `Teleport`, `Settings`) + persistent `settings.ini` preferences *(PR #1 in QA)*
-  - [ ] **Ped Spawner & Safe Player Skin Changer** (with mandatory `RESTORE CJ`, streaming/clothes crash guards & quick presets) *(PR #1 in QA)*
-  - [ ] Handheld **Touchscreen** menu support (`hidGetTouchScreenStates()` in C11) & local user-built **NRO-to-NSP Forwarder** guide (strictly BYO keys; never distributed here)
-  - [ ] Full bilingual documentation (`README.md` / `README_ID.md`) & user guide sync
+- **`v0.6.0 BETA` (Debug Menu, Walkman, Touchscreen & Docs)**
+  - [x] 2-column categorized **Debug & Cheat Menu** (`Player`, `Character`, `Wanted`, `Weapons`, `Vehicles`, `World`, `Ped/Traffic`, `Teleport`, `Settings`, `Audio`) + persistent `settings.ini` preferences
+  - [x] **Ped Spawner & Safe Player Skin Changer** (with `RESTORE CJ`, streaming/clothes crash guards & quick presets)
+  - [x] **Walkman Mode** (radio & User Tracks on foot) and User Track skip / frame-rate fixes
+  - [x] Handheld **Touchscreen** support for menus, map & Debug Menu (`hidGetTouchScreenStates()` in C11)
+  - [x] Render-queue heap overrun fix (`ES2Shader::Select()`) with dynamic queue growth
+  - [x] Local user-built [**NRO-to-NSP Forwarder** guide](docs/nro-to-nsp-forwarder.md) (strictly BYO keys; never distributed here)
+  - [x] Bilingual documentation sync (`README.md` / `README_ID.md`)
+  - [ ] Final beta-tester QA, release checksums & `v0.6.0-beta` tag
 - **`v0.7.0 BETA` (Graphics & Frame Pacing)**
   - [ ] Handheld (720p) & Docked (1080p) frame pacing, `rq_wait` render-queue spike reduction, and stock-clock 60 FPS tuning
 - **`v0.8.0 – v1.0.0` (Feature Freeze, CLEO Research, RC & Stable)**

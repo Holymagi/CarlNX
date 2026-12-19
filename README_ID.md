@@ -14,8 +14,8 @@
 </p>
 
 <p>
-  <a href="https://github.com/Holymagi/CarlNX/releases/tag/v0.5.0-beta">
-    <img src="https://img.shields.io/badge/Rilis-v0.5.0%20BETA-brightgreen?style=for-the-badge&logo=github" alt="v0.5.0 BETA">
+  <a href="https://github.com/Holymagi/CarlNX/releases">
+    <img src="https://img.shields.io/badge/Rilis-v0.6.0%20BETA-brightgreen?style=for-the-badge&logo=github" alt="v0.6.0 BETA">
   </a>
   <a href="LICENSE">
     <img src="https://img.shields.io/badge/Lisensi-GPL--3.0--or--later-orange?style=for-the-badge&logo=gnu" alt="GPL-3.0-or-later">
@@ -29,7 +29,7 @@
 
 <p>
   <a href="#-unduh--pemasangan">Unduh & Pasang</a> •
-  <a href="#-status-saat-ini-v050-beta">Status</a> •
+  <a href="#-status-saat-ini-v060-beta">Status</a> •
   <a href="#-arsitektur--build-dari-source">Build dari Source</a> •
   <a href="#-faq-dukungan-mod">FAQ Mod</a> •
   <a href="#-catatan-antivirus--checksum-sha-256">SHA-256</a> •
@@ -54,33 +54,36 @@
 
 ---
 
-## ✨ Sorotan Utama (`v0.5.0 BETA`)
-- **Perbaikan Interior Hening & Audio OpenAL 48 kHz Asli:** Menghilangkan jeda/*input lag* ~2,8 detik di interior hening (seperti rumah CJ), otomatis membuat `alsoft.ini` (`frequency=48000` lewat `ALSOFT_CONF`) agar tidak terjadi *double-resampling* 44,1 kHz, menambahkan cache *seek table* `dr_mp3` untuk User Tracks, serta memperbaiki nama stasiun radio yang terpotong di `carlnx.log`.
-- **Kalibrasi Kontrol Analog & Pilihan Layout:** Menambahkan *2D radial deadzone* sejati dengan saturasi luar 96% dan kurva respons, kalibrasi trigger analog **`ZL`/`ZR`**, penggabungan multi-controller Pad 0 (Handheld/Docked), *release latch* tombol muka pada `CMenuSystem`, pelindung navigasi menu/slider Pause berbasis *Schmitt-trigger*, serta opsi permanen **Control Layout (`MODERN` / `PS2 CLASSIC`)** + **Stick Deadzone (`10%–22%`)** yang tersimpan ke `settings.ini`.
-- **Dukungan Overlay SaltyNX / Status Monitor:** Modul native C11 `libnx` (`switch_saltynx.c`) yang melaporkan **FPS** dan **resolusi** langsung (`720p` Handheld / `1080p` Docked) ke Status Monitor Overlay & Ultrahand jika **SaltyNX ≥ 0.7.0** terpasang (aman tanpa beban jika tidak terpasang; bisa diatur lewat `SaltyNXOverlay=1` di `settings.ini`).
-- **PC GUI Installer Baru (`v0.5.0` `--onedir` `.zip`):** Beralih dari `--onefile` ke `--onedir` (`CarlNX_Installer_v0.5.0_win64.zip`, **19,13 MiB**) lengkap dengan metadata PE Windows (`FileVersionInfo`), ikon aplikasi kustom, pemangkasan modul tak terpakai, serta staging splash `1024×1024` saat *build* (ketajaman QR Komunitas 1:1 tetap identik piksel demi piksel)—lolos **SentinelOne Static ML** sambil tetap mempertahankan alur BYOA dwibahasa (**EN / ID**).
-- **Performa & Stabilitas Teruji:** **58–60 FPS** di mode Handheld (OC ringan) / **46–52 FPS rata-rata** di clock standar, **teruji stabil 8+ jam**, 338 lagu MP3 User Tracks (`dr_mp3`), paket opsional **PS2 Visual Effects** berbasis aset murni (tanpa penurunan FPS), **HD Rumble** native `libnx`, dan ikon Switch **Kenney CC0**.
+## ✨ Sorotan Utama (`v0.6.0 BETA`)
+- **Mode Walkman:** Dengarkan stasiun radio apa pun atau User Tracks Anda **saat berjalan kaki**. Stasiun di mobil tetap berlanjut ketika Anda turun, dan musik otomatis mengalah pada suara latar interior serta cutscene. Aktifkan di kategori **`AUDIO`** pada Menu Debug.
+- **Layar Sentuh Handheld:** Ketuk dan geser di menu Utama/Pause, peta (geser, cubit untuk zoom, tekan lama untuk waypoint), dan Menu Debug. Nonaktif saat bermain dan di mode Docked, dan pointer mouse PC tidak lagi muncul di menu.
+- **Perombakan Menu Debug & Cheat (`L3 + R3`):** 10 kategori dalam tata letak 2 kolom, **Ped Spawner**, dan **Player Skin Changer Aman** dengan preset cepat serta `RESTORE CJ`. Preferensi tersimpan di `settings.ini`.
+- **Perbaikan Crash Render Queue:** Memperbaiki *heap overrun* yang bisa merusak memori ketika sebuah shader pertama kali dipakai saat *render queue* hampir penuh. Kapasitas *queue* kini juga bertambah otomatis untuk data berukuran besar.
+- **Perbaikan User Tracks:** Menghapus batas ~30 FPS yang bisa muncul saat User Tracks diputar, dan membuat pergantian lagu aman ketika lagu berikutnya masih dimuat.
+- **Soak Test di Perangkat Asli:** Sesi Handheld **3 jam 43 menit** pada **50–60 FPS** dengan **459 User Tracks**, termasuk sekitar satu jam *sleep/wake*, keluar dengan bersih tanpa *overrun* pada *render queue*.
 
 ---
 
-## 📊 Status Saat Ini (`v0.5.0 BETA`)
+## 📊 Status Saat Ini (`v0.6.0 BETA`)
 
 | Komponen | Status | Detail |
 | :--- | :---: | :--- |
 | **Boot & Tampilan** | ✅ | Boot bersih lewat Title Takeover; auto-skala **720p Handheld / 1080p Docked**; splash intro RenderWare native |
-| **In-Game / Free Roam** | ✅ | `cdstream` stabil (`pread` + mutex); *stall* interior hening tuntas; 58–60 FPS (OC ringan) / 46–52 FPS rata-rata (standar) |
+| **In-Game / Free Roam** | ✅ | `cdstream` stabil (`pread` + mutex); *stall* interior hening dan *heap overrun* pada *render queue* tuntas; 50–60 FPS Handheld pada *soak test* `v0.6.0` |
 | **Audio (SFX, Dialog & Radio)** | ✅ | **OpenAL Soft 1.21.1** (`48000 Hz` asli via auto-`alsoft.ini`) + **Vorbis** dari file `audio/` PC v1.0 asli |
-| **User Track Player** | ✅ | Mendukung `.mp3` (`dr_mp3` dengan *seek table*), `.ogg`, dan `.wav` di `user/User Tracks/` |
+| **User Track Player** | ✅ | Mendukung `.mp3` (`dr_mp3` dengan *seek table*), `.ogg`, dan `.wav` di `user/User Tracks/`; pergantian lagu yang aman |
+| **Mode Walkman** | ✅ | Radio & User Tracks saat berjalan kaki; pengaktifan dan pilihan stasiun di kategori `AUDIO` pada Menu Debug |
+| **Layar Sentuh Handheld** | ✅ | Menu Utama/Pause, peta & Menu Debug; nonaktif saat bermain dan di mode Docked |
 | **Simpan / Muat & Timpa** | ✅ | Penyimpanan atomik `sdmc:/` — seluruh **8 slot PC v1.0** (`GTASAsf1..8.b`) & `settings.ini` |
 | **PC GUI Installer (`v0.5.0`)** | ✅ | Installer Windows dwibahasa **EN / ID** (`--onedir` `.zip`, `19,13 MiB`), metadata PE, cek PC v1.0 & 16-stream (`>= 2,4 GB`), patcher BYOA `loadscs.txd` |
 | **Kontrol, Pertarungan & Rumble** | ✅ | 2D radial deadzone, pilihan **`MODERN` / `PS2 CLASSIC`**, analog `ZL`/`ZR` terkalibrasi, HD Rumble, ikon Switch & senjata ber-scope |
-| **SaltyNX / Status Monitor** | ✅ | Menampilkan FPS & resolusi (`720p`/`1080p`) di Status Monitor / Ultrahand (butuh SaltyNX ≥ 0.7.0; aman nonaktif otomatis jika tidak ada) |
+| **SaltyNX / Status Monitor** | ✅ | Menampilkan FPS & resolusi (`720p`/`1080p`) langsung dari `gta_sa.nro`, tanpa forwarder (butuh SaltyNX ≥ 0.7.0; aman nonaktif otomatis jika tidak ada) |
 | **PS2 Visual Effects** | ✅ | Paket opsional aset murni (`timecyc.dat`, `SEABED.IPL`, `effects.fxp`, `effectsPC.txd`) |
-| **Menu Debug & Cheat** | ✅ | Tekan **`L3 + R3`** — nol beban FPS saat ditutup (perombakan kategori 2 kolom & *skin changer* dalam QA untuk `v0.6.0`) |
+| **Menu Debug & Cheat** | ✅ | Tekan **`L3 + R3`** — 10 kategori, Ped Spawner & Player Skin Changer Aman; nol beban FPS saat ditutup |
 | **Mod Manual & GXT** | ✅ | Mod pengganti file langsung (`gta3.img`, tekstur, data, `.gxt`) didukung |
 | **CLEO & ModLoader (`.asi`)** | ❌ | Belum didukung di Switch (ditargetkan untuk riset & kolaborasi komunitas pada `v0.8.0–v1.0.0`) |
 | **Log Diagnostik & Keluar** | ✅ | `user/carlnx.log` aman dari crash (rotasi `carlnx.prev.log`, nama radio bersih) & keluar rapi ke `hbmenu` / HOME Menu |
-| **Video Intro / Cutscene** | ⏸️ | Dilewati secara default (sengaja ditunda di luar `v0.5.0` demi menjaga ukuran `.nro` tetap ramping serta stabilitas audio/frame saat boot) |
+| **Video Intro / Cutscene** | ⏸️ | Dilewati secara default (sengaja ditunda demi menjaga ukuran `.nro` tetap ramping serta stabilitas audio/frame saat boot) |
 
 ---
 
@@ -90,11 +93,11 @@
 - Nintendo Switch dengan **Atmosphere CFW**
 - File game asli **GTA: San Andreas PC v1.0** (termasuk seluruh 16 file `audio/streams`, `>= 2,4 GB`)
 - **Rekomendasi Penyimpanan:** **microSD kelas A2** berformat **FAT32** untuk kecepatan baca acak (*streaming*) optimal dan stabilitas HorizonOS
-- *(Opsional)* **SaltyNX ≥ 0.7.0** + Status Monitor Overlay / Ultrahand untuk telemetri FPS & resolusi
+- *(Opsional)* **SaltyNX ≥ 0.7.0** + Status Monitor Overlay / Ultrahand untuk telemetri FPS & resolusi (berfungsi langsung dari `gta_sa.nro`, tanpa forwarder)
 - Rilis resmi hanya mendistribusikan **`.nro`** (independen terhadap versi firmware, tanpa kunci *keygen*)
 
 ### Opsi 1: PC GUI Installer (Direkomendasikan — Windows)
-1. Unduh **`CarlNX_v0.5.0_BETA.zip`** dan **`CarlNX_Installer_v0.5.0_win64.zip`** dari [**GitHub Release v0.5.0 BETA**](https://github.com/Holymagi/CarlNX/releases/tag/v0.5.0-beta), lalu ekstrak kedua arsipnya.
+1. Unduh **`CarlNX_v0.6.0_BETA.zip`** dan **`CarlNX_Installer_v0.5.0_win64.zip`** dari [**GitHub Releases**](https://github.com/Holymagi/CarlNX/releases), lalu ekstrak kedua arsipnya. *(Sampai `v0.6.0 BETA` di-tag, unduhan terbaru adalah [`v0.5.0 BETA`](https://github.com/Holymagi/CarlNX/releases/tag/v0.5.0-beta).)*
    - *Penting:* Biarkan folder `_internal/` tetap berada di dalam `CarlNX_Installer_v0.5.0/` berdampingan dengan `CarlNX_Installer.exe` (jangan memindahkan file `.exe` sendirian).
 2. Jalankan **`CarlNX_Installer.exe`** (mendukung pergantian bahasa **EN / ID** secara langsung; otomatis mendeteksi `gta_sa.nro` jika diletakkan di sebelah folder atau di `switch/CarlNX/`).
 3. Pilih folder asli **GTA: San Andreas PC v1.0** Anda dan folder tujuan di SD Switch (`sdmc:/switch/CarlNX/`).
@@ -117,7 +120,7 @@ sdmc:/switch/CarlNX/
 └── user/
     ├── User Tracks/         # Musik kustom .mp3 / .ogg / .wav
     ├── alsoft.ini           # Dibuat otomatis (frequency=48000) untuk OpenAL Soft
-    ├── settings.ini         # Dibuat otomatis (ControllerLayout, StickDeadzone, SaltyNXOverlay)
+    ├── settings.ini         # Dibuat otomatis (ControllerLayout, StickDeadzone, SaltyNXOverlay, WalkmanEnabled)
     ├── carlnx.log           # Log diagnostik runtime (rotasi ke carlnx.prev.log)
     ├── carlnx_install.log   # Dibuat oleh CarlNX Installer
     └── GTASAsf1..8.b        # Slot savegame (kompatibel PC v1.0)
@@ -125,8 +128,12 @@ sdmc:/switch/CarlNX/
 
 </details>
 
+### Opsional: Forwarder HOME Menu
+Title Takeover saja sudah cukup. Jika ingin ikon di HOME Menu, lihat [**panduan NRO-to-NSP forwarder lokal**](docs/nro-to-nsp-forwarder.md) (berbahasa Inggris; buat sendiri dengan kunci milik Anda; tidak ada `.nsp` atau kunci yang didistribusikan di sini).
+
 ### Kontrol Cepat
-- **`L3 + R3`**: Buka / Tutup **Menu Debug & Cheat** 2 kolom
+- **`L3 + R3`**: Buka / Tutup **Menu Debug & Cheat** 2 kolom (Mode Walkman ada di kategori **`AUDIO`**)
+- **Layar Sentuh (khusus menu di mode Handheld)**: Ketuk opsi & geser slider; di peta, geser untuk berpindah, cubit untuk zoom, dan tekan lama untuk memasang waypoint
 - **Options → Controller Setup**: Pilih layout **`MODERN`** atau **`PS2 CLASSIC`** serta atur **`STICK DEADZONE`** (`10% / 14% / 18% / 22%`)
 - **`ZL` / `ZR`**: Bidik / *Lock-On* (dengan indikator nyawa NPC 3 segitiga) & Tembak *(Jalan Kaki, termasuk senjata ber-scope)*; Rem/Mundur & Gas Analog *(Kendaraan)*
 - **`L` / `R` / `A` (Kendaraan)**: Lihat Kiri (`L`), Lihat Kanan (`R`), Lihat Belakang (`L + R`), Rem Tangan (`A`)
@@ -150,7 +157,7 @@ cmake -S port/linux -B build/switch \
   -DGTASA_PORT_AUDIO=openal \
   -DGTASA_PORT_USERTRACKS=drmp3 \
   -DCARLNX_BETA_BUILD=ON \
-  -DGTASA_NRO_VERSION=0.5.0
+  -DGTASA_NRO_VERSION=0.6.0
 
 cmake --build build/switch --target gta_sa_nro -j$(nproc)
 ```
@@ -173,10 +180,12 @@ Binary keluaran: `build/switch/gta_sa.nro`. Lihat [`CONTRIBUTING.md`](CONTRIBUTI
 > **Info *False Positive* `CarlNX_Installer`:** Mulai `v0.5.0`, installer Windows dikemas menggunakan **PyInstaller `--onedir --noupx`** di dalam arsip `.zip` bersih dengan metadata PE `FileVersionInfo` lengkap serta pemangkasan modul native. Karena merupakan *build* open-source tanpa sertifikat *code-signing* berbayar, **2/69** mesin heuristik agresif di VirusTotal (`SecureAge`, `Skyhigh (SWG)`) mungkin masih menandai `CarlNX_Installer.exe`—sementara **SentinelOne Static ML** dan seluruh antivirus utama (`BitDefender`, `CrowdStrike`, `Avast`, `AVG`, `Windows Defender`, `ClamAV`, dll.) melaporkan **Undetected (Bersih)**.
 > Anda selalu dapat memeriksa atau menjalankan skrip Python sumber terbukanya secara langsung: [`tools/installer/carlnx_installer.py`](tools/installer/carlnx_installer.py) dan [`tools/installer/carlnx_txd_patcher.py`](tools/installer/carlnx_txd_patcher.py).
 
-| File (`v0.5.0 BETA`) | SHA-256 |
+| File | SHA-256 |
 | :--- | :--- |
+| `CarlNX_v0.6.0_BETA.zip` | `TBD` |
+| `switch/CarlNX/gta_sa.nro` (`v0.6.0 BETA`) | `TBD` |
 | `CarlNX_v0.5.0_BETA.zip` | `353bfee5798db9736d5dbc7e8c891f85b271db03bf9e769937a957900d67a2a2` |
-| `switch/CarlNX/gta_sa.nro` | `8371a320c92071b831a77bb19f208a23fb66384091d10b05fe2c818f72473743` |
+| `switch/CarlNX/gta_sa.nro` (`v0.5.0 BETA`) | `8371a320c92071b831a77bb19f208a23fb66384091d10b05fe2c818f72473743` |
 | `CarlNX_Installer_v0.5.0_win64.zip` | `7b86d9bfe1715c50e1dc94078d23861667e7451cefba24d29a4729fb518580c2` |
 | `CarlNX_Installer_v0.5.0/CarlNX_Installer.exe` | `ed966eec598dd0f58a223d922989d2733707f8eb1bb2dd7670fc0b916a12859b` |
 
@@ -185,7 +194,7 @@ Binary keluaran: `build/switch/gta_sa.nro`. Lihat [`CONTRIBUTING.md`](CONTRIBUTI
 ## 🐞 Masalah yang Diketahui
 
 ### Ditargetkan untuk `v0.7.0`
-- Sesekali terjadi lonjakan frame akibat *render queue* (`rq_wait`) saat teleportasi peta, jepretan Kamera/Galeri, atau adegan padat hujan/alpha (terpisah dari masalah audio interior yang sudah tuntas di `v0.5.0`).
+- Sesekali terjadi lonjakan frame akibat *render queue* (`rq_wait`) saat teleportasi peta, jepretan Kamera/Galeri, atau adegan padat hujan/alpha (terpisah dari *heap overrun* yang sudah diperbaiki di `v0.6.0`).
 - Video intro/cutscene `.mpg` di `movies/` tetap dilewati secara default demi menjaga ukuran `.nro` dan stabilitas boot.
 
 ---
@@ -193,11 +202,15 @@ Binary keluaran: `build/switch/gta_sa.nro`. Lihat [`CONTRIBUTING.md`](CONTRIBUTI
 ## 🛠️ Peta Jalan (Roadmap)
 
 ### Aktif & Mendatang
-- **`v0.6.0 BETA` (Perombakan Cheat/Debug, Skin Changer, Dokumentasi & Forwarder)**
-  - [ ] **Menu Debug & Cheat** 2 kolom lengkap berkategori (`Player`, `Character`, `Wanted`, `Weapons`, `Vehicles`, `World`, `Ped/Traffic`, `Teleport`, `Settings`) + preferensi permanen di `settings.ini` *(PR #1 dalam QA)*
-  - [ ] **Ped Spawner & Player Skin Changer Aman** (dengan tombol wajib `RESTORE CJ`, pengaman *crash* *streaming*/pakaian & preset cepat) *(PR #1 dalam QA)*
-  - [ ] Dukungan **Touchscreen** Handheld untuk menu (`hidGetTouchScreenStates()` di C11) & panduan pembuatan **NRO-to-NSP Forwarder** lokal oleh pengguna (murni BYO keys; tidak pernah didistribusikan di sini)
-  - [ ] Pembaruan dokumentasi dwibahasa (`README.md` / `README_ID.md`) & panduan pengguna secara menyeluruh
+- **`v0.6.0 BETA` (Menu Debug, Walkman, Layar Sentuh & Dokumentasi)**
+  - [x] **Menu Debug & Cheat** 2 kolom berkategori (`Player`, `Character`, `Wanted`, `Weapons`, `Vehicles`, `World`, `Ped/Traffic`, `Teleport`, `Settings`, `Audio`) + preferensi permanen di `settings.ini`
+  - [x] **Ped Spawner & Player Skin Changer Aman** (dengan `RESTORE CJ`, pengaman *crash* *streaming*/pakaian & preset cepat)
+  - [x] **Mode Walkman** (radio & User Tracks saat berjalan kaki) serta perbaikan pergantian lagu / *frame rate* User Tracks
+  - [x] Dukungan **Layar Sentuh** Handheld untuk menu, peta & Menu Debug (`hidGetTouchScreenStates()` di C11)
+  - [x] Perbaikan *heap overrun* pada *render queue* (`ES2Shader::Select()`) dengan kapasitas *queue* dinamis
+  - [x] [Panduan **NRO-to-NSP Forwarder**](docs/nro-to-nsp-forwarder.md) lokal buatan pengguna (murni BYO keys; tidak pernah didistribusikan di sini)
+  - [x] Sinkronisasi dokumentasi dwibahasa (`README.md` / `README_ID.md`)
+  - [ ] QA akhir oleh beta tester, checksum rilis & tag `v0.6.0-beta`
 - **`v0.7.0 BETA` (Grafis & Frame Pacing)**
   - [ ] Optimasi *frame pacing* Handheld (720p) & Docked (1080p), pengurangan lonjakan `rq_wait`, serta penyetelan 60 FPS di clock standar
 - **`v0.8.0 – v1.0.0` (Feature Freeze, Riset CLEO, RC & Stabil)**
