@@ -3,7 +3,8 @@
 // spawner, and native CCheat hooks. Port-only code: nothing here is part of the original game.
 //
 // Pad.cpp owns the L3 + R3 toggle, the input-bleed suppression and the release latches; it calls
-// CarlNXDebugMenuOnToggle / CarlNXDebugMenuOnInput / CarlNXDebugMenuTickCheats. hud.cpp draws the menu and the
+// CarlNXDebugMenuOnToggle / CarlNXDebugMenuOnInput / CarlNXDebugMenuOnTouch / CarlNXDebugMenuTickCheats. hud.cpp draws
+// the menu and the
 // FPS / watermark overlay through the CarlNXHud* / CarlNXTelemetry* functions below.
 #ifdef __SWITCH__
 
@@ -12,11 +13,15 @@
 #include "../Animation/CutsceneMgr.h"
 #include "../Audio/PC/GameAudioEvents.h"
 #include "../Audio/AudioEngine.h"
+#include "../Audio/AEUserRadioTrackManager.h"
+#include "../Audio/CarlNXWalkman.h"
+#include "../Audio/RadioStations.h"
 #include "../Clothes/clothes.h"
 #include "../Collision/ColStore.h"
 #include "../Control/replay.h"
 #include "../Control/script.h"
 #include "../Core/Camera.h"
+#include "../Core/CarlNXTouch.h"
 #include "../Core/Clock.h"
 #include "../Core/Game.h"
 #include "../Core/General.h"
@@ -81,11 +86,13 @@ enum CarlNXDebugCategory
     CAT_PEDS,
     CAT_TELEPORT,
     CAT_SETTINGS,
+    CAT_AUDIO,  // last: DbgLastCategory in settings.ini is an index into these
     CAT_COUNT
 };
 
 static const char *const kCategoryNames[CAT_COUNT] = {
     "PLAYER", "CHARACTER", "WANTED", "WEAPONS", "VEHICLES", "WORLD", "PED / TRAFFIC", "TELEPORT", "SETTINGS",
+    "AUDIO",
 };
 
 enum CarlNXDebugCheatMask
@@ -193,6 +200,13 @@ enum CarlNXDebugItemId
     IT_SAVE,
     IT_DEFAULTS,
     IT_CLEAR_CHEATS,
+
+    // AUDIO
+    IT_WALKMAN,
+    IT_WALKMAN_STATION,
+    IT_WALKMAN_STATUS,
+    IT_NEXT_USER_TRACK,
+    IT_USER_TRACKS,
 
     // ranges
     IT_TF_BASE     = 100,  // + TwinFauza preset index
@@ -501,6 +515,16 @@ static const CarlNXDebugItem kItemsSettings[] = {
     DBG_I(IT_CLEAR_CHEATS,  "Disable All Cheats"),
 };
 
+static const CarlNXDebugItem kItemsAudio[] = {
+    DBG_H("WALKMAN MODE"),
+    DBG_I(IT_WALKMAN,         "Walkman (Radio On Foot)"),
+    DBG_I(IT_WALKMAN_STATION, "Station"),
+    DBG_I(IT_WALKMAN_STATUS,  "Status"),
+    DBG_H("USER TRACKS"),
+    DBG_I(IT_NEXT_USER_TRACK, "Next User Track"),
+    DBG_I(IT_USER_TRACKS,     "Tracks Found"),
+};
+
 #undef DBG_H
 #undef DBG_I
 
@@ -522,6 +546,7 @@ static const CarlNXDebugItem *GetCategoryItems(int cat, int *outCount)
     case CAT_WORLD:     DBG_RET(kItemsWorld);
     case CAT_PEDS:      DBG_RET(kItemsPeds);
     case CAT_TELEPORT:  DBG_RET(kItemsTeleport);
+    case CAT_AUDIO:     DBG_RET(kItemsAudio);
     default:            DBG_RET(kItemsSettings);
     }
 #undef DBG_RET
@@ -553,6 +578,7 @@ static float s_scrollPos[CAT_COUNT];        // eased first visible row
 static int   s_scrollTarget[CAT_COUNT];
 static bool  s_selectionInit         = false;
 static int   s_horizRepeatCount      = 0;
+static bool  s_touchDragging         = false;  // a finger holds the list: no easing, and the selection can leave it
 
 // CHARACTER
 static int   s_skinHeldModel = -1;  // the non-CJ ped model the player wears (mission-required ref held), or -1
@@ -653,6 +679,7 @@ static void SaveAllDebugPrefs()
     SaveDebugHudPrefs();
     WriteRegistryString("DbgActionLog",    s_showActionLog ? "1" : "0");
     WriteRegistryString("DbgLastCategory", cat);
+    CarlNXWalkmanSavePrefs();
 }
 
 static void SetDebugStatus(const char *msg, bool isError)
@@ -1476,6 +1503,7 @@ static bool IsAdjustableItem(int item)
     case IT_TIME:
     case IT_SPEED:
     case IT_WEATHER:
+    case IT_WALKMAN_STATION:
         return true;
     default:
         return false;
@@ -1499,6 +1527,10 @@ static bool IsCutsceneAllowedItem(int item)
     case IT_SKIP_CUTSCENE:
     case IT_TF_MODE:
     case IT_PED_ID:
+    case IT_WALKMAN:
+    case IT_WALKMAN_STATION:
+    case IT_WALKMAN_STATUS:
+    case IT_USER_TRACKS:
         return true;
     default:
         return false;
@@ -1569,6 +1601,10 @@ static void AdjustItemValue(int item, int dir)
             s_weatherSel = kWeatherNameCount - 1;
         if (s_weatherSel >= kWeatherNameCount)
             s_weatherSel = -1;
+    }
+    else if (item == IT_WALKMAN_STATION)
+    {
+        CarlNXWalkmanStepStation(dir);
     }
     AudioEngine.ReportFrontendAudioEvent(AUDIO_EVENT_FRONTEND_HIGHLIGHT, 0.0f, 1.0f);
 }
@@ -1882,6 +1918,7 @@ static int ExecuteItem(int item)
         s_showWatermark = true;
         s_showActionLog = true;
         s_category      = CAT_PLAYER;
+        CarlNXWalkmanSetEnabled(false);
         SaveAllDebugPrefs();
         DebugMenuOk("Settings restored to defaults");
         ActionLog("SETTINGS -> DEFAULTS");
@@ -1890,6 +1927,34 @@ static int ExecuteItem(int item)
         DisableAllMenuCheats();
         DebugMenuOk("All cheats disabled");
         ActionLog("CHEATS -> ALL OFF");
+        break;
+
+    // AUDIO
+    case IT_WALKMAN:
+        CarlNXWalkmanSetEnabled(!CarlNXWalkmanIsEnabled());
+        DebugMenuOk(CarlNXWalkmanIsEnabled() ? "Walkman Mode: ON" : "Walkman Mode: OFF");
+        ActionLog("WALKMAN -> %s", CarlNXWalkmanIsEnabled() ? "ON" : "OFF");
+        break;
+    case IT_WALKMAN_STATION:
+        CarlNXWalkmanStepStation(1);
+        break;
+    case IT_NEXT_USER_TRACK:
+    {
+        const char *error = CarlNXWalkmanSkipUserTrack();
+        if (error)
+            DebugMenuError(error);
+        else
+        {
+            DebugMenuOk("Next User Track");
+            ActionLog("USER TRACK -> NEXT");
+        }
+        break;
+    }
+    case IT_USER_TRACKS:
+        if (userTracksStuff.HasTracks())
+            DebugMenuOk("Rescan: Options > Audio Setup");
+        else
+            DebugMenuError("Add files to user/User Tracks, then rescan in Audio Setup");
         break;
     default:
         break;
@@ -2241,6 +2306,36 @@ static void GetItemDisplay(int item, const char *tableLabel, bool sel, const Car
             col   = ctx.onMission ? kColWarn : kColDim;
             dim   = !ctx.onMission;
             break;
+        case IT_WALKMAN:
+            right = OnOff(CarlNXWalkmanIsEnabled(), &col);
+            break;
+        case IT_WALKMAN_STATION:
+        {
+            const GxtChar *name = AudioEngine.GetRadioStationName(CarlNXWalkmanGetStation());
+            snprintf(rightBuf, sizeof(rightBuf), "~<~ %s ~>~", name ? (const char *)name : "?");
+            right = rightBuf;
+            col   = kColGold;
+            break;
+        }
+        case IT_WALKMAN_STATUS:
+            right = CarlNXWalkmanStateText();
+            col   = CarlNXWalkmanIsActive() ? kColOn : kColDim;
+            break;
+        case IT_NEXT_USER_TRACK:
+            if (!AudioEngine.IsRadioOn() || AudioEngine.GetCurrentRadioStationID() != RS_MP3)
+            {
+                right = "NOT ON USER TRACKS";
+                col   = kColDim;
+                dim   = true;
+            }
+            else
+                right = sel ? "SKIP" : "READY";
+            break;
+        case IT_USER_TRACKS:
+            snprintf(rightBuf, sizeof(rightBuf), "%d", (int)userTracksStuff.GetNumTracks());
+            right = rightBuf;
+            col   = userTracksStuff.HasTracks() ? kColOn : kColDim;
+            break;
         default:
             break;
         }
@@ -2340,23 +2435,26 @@ static void DrawCarlNXDebugMenuImpl()
     if (sel < 0 || sel >= count || items[sel].kind != IK_ITEM)
         sel = FirstSelectable(items, count);
 
-    // keep the selection inside the window (one row of context above it shows its subheader)
-    int &target = s_scrollTarget[s_category];
-    if (sel - 1 < target)
-        target = sel - 1;
-    if (sel + 1 >= target + kVisibleRows)
-        target = sel + 2 - kVisibleRows;
-    if (target > count - kVisibleRows)
-        target = count - kVisibleRows;
-    if (target < 0)
-        target = 0;
     float &scroll = s_scrollPos[s_category];
-    float ease = dt * 14.0f;
-    if (ease > 1.0f)
-        ease = 1.0f;
-    scroll += ((float)target - scroll) * ease;
-    if (CMaths::Abs(scroll - (float)target) < 0.01f)
-        scroll = (float)target;
+    if (!s_touchDragging)
+    {
+        // keep the selection inside the window (one row of context above it shows its subheader)
+        int &target = s_scrollTarget[s_category];
+        if (sel - 1 < target)
+            target = sel - 1;
+        if (sel + 1 >= target + kVisibleRows)
+            target = sel + 2 - kVisibleRows;
+        if (target > count - kVisibleRows)
+            target = count - kVisibleRows;
+        if (target < 0)
+            target = 0;
+        float ease = dt * 14.0f;
+        if (ease > 1.0f)
+            ease = 1.0f;
+        scroll += ((float)target - scroll) * ease;
+        if (CMaths::Abs(scroll - (float)target) < 0.01f)
+            scroll = (float)target;
+    }
 
     // ---- panel background ----
     DbgRect(kPanelX - 1.0f, kPanelY - 1.0f, kPanelX + kPanelW + 1.0f, kPanelY + kPanelH + 1.0f, CRGBA(40, 70, 70, 170));
@@ -2553,6 +2651,7 @@ void CarlNXDebugMenuDraw()
 
 extern "C" void CarlNXDebugMenuOnToggle(int open)
 {
+    s_touchDragging = false;
     EnsureDebugPrefsLoaded();
     EnsureSelectionInit();
     if (open)
@@ -2637,6 +2736,135 @@ extern "C" int CarlNXDebugMenuOnInput(int catDelta, int rowDelta, int horizDelta
             return ExecuteItem(cur.id);
     }
     return 0;
+}
+
+// the row of a pane at a touch's y, as the highlights are drawn: from 1.5 above the row's text. -1: not on the rows
+static int TouchedRow(float y)
+{
+    const float top = kListTop - 1.5f;
+    if (y < top || y >= kListBottom)
+        return -1;
+    return (int)((y - top) / kRowH);
+}
+
+// the list stays where a finger left it, so the selection comes along: the nearest item DrawMenu won't scroll back for
+static void EndTouchScroll()
+{
+    int count = 0;
+    const CarlNXDebugItem *items = GetCategoryItems(s_category, &count);
+    const int maxTarget = count > kVisibleRows ? count - kVisibleRows : 0;
+    const int target = (int)(s_scrollPos[s_category] + 0.5f);
+    const int sel = s_selected[s_category];
+    int best = -1;
+    for (int i = 0; i < count; i++)
+    {
+        if (items[i].kind != IK_ITEM || (i - 1 < target && target > 0) ||
+            (i + 1 >= target + kVisibleRows && target < maxTarget))
+            continue;
+        if (best < 0 || abs(i - sel) < abs(best - sel))
+            best = i;
+    }
+    if (best >= 0)
+        s_selected[s_category] = best;
+    s_scrollTarget[s_category] = target;
+}
+
+// A finger on the handheld's screen, in the HUD units the menu is drawn in (CarlNXTouch.cpp). A tap on a category opens
+// it; a tap on an item selects it and a second one runs it, or steps a value down or up at the row's right end; a drag
+// scrolls the items. Returns 1 as CarlNXDebugMenuOnInput does.
+extern "C" int CarlNXDebugMenuOnTouch(int phase, float x, float y)
+{
+    static bool  s_down = false;
+    static float s_startX = 0.0f, s_startY = 0.0f, s_startScroll = 0.0f;
+    const float kDragSlop = 8.0f;
+
+    if (!g_carlNXDebugMenuOpen)
+        return 0;
+
+    EnsureDebugPrefsLoaded();
+    EnsureSelectionInit();
+
+    int count = 0;
+    const CarlNXDebugItem *items = GetCategoryItems(s_category, &count);
+
+    if (phase == CARLNX_TOUCH_BEGIN)
+    {
+        s_down          = true;
+        s_touchDragging = false;
+        s_startX        = x;
+        s_startY        = y;
+        s_startScroll   = s_scrollPos[s_category];
+        return 0;
+    }
+    if (!s_down)
+        return 0;
+
+    const bool onItems = s_startX >= kItemsX && s_startX < kItemsX + kItemsW;
+    if (phase == CARLNX_TOUCH_MOVE)
+    {
+        if (CMaths::Abs(x - s_startX) > kDragSlop || CMaths::Abs(y - s_startY) > kDragSlop)
+        {
+            if (onItems && TouchedRow(s_startY) >= 0 && count > kVisibleRows)
+                s_touchDragging = true;
+            else
+                s_down = false;  // neither a tap nor a scroll
+        }
+        if (s_touchDragging)
+        {
+            float scroll = s_startScroll - (y - s_startY) / kRowH;
+            if (scroll > (float)(count - kVisibleRows))
+                scroll = (float)(count - kVisibleRows);
+            if (scroll < 0.0f)
+                scroll = 0.0f;
+            s_scrollPos[s_category] = scroll;
+        }
+        return 0;
+    }
+
+    s_down = false;
+    if (s_touchDragging)
+    {
+        s_touchDragging = false;
+        EndTouchScroll();
+        return 0;
+    }
+    const int row = TouchedRow(s_startY);
+    if (phase != CARLNX_TOUCH_END || row < 0)
+        return 0;
+
+    if (s_startX >= kSidebarX && s_startX < kSidebarX + kSidebarW)
+    {
+        if (row < CAT_COUNT && (row != s_category || s_focusItems))
+        {
+            s_category   = row;
+            s_focusItems = 0;
+            AudioEngine.ReportFrontendAudioEvent(AUDIO_EVENT_FRONTEND_HIGHLIGHT, 0.0f, 1.0f);
+        }
+        return 0;
+    }
+    if (!onItems)
+        return 0;
+
+    const int index = (int)((s_startY - (kListTop - 1.5f)) / kRowH + s_startScroll);
+    if (index < 0 || index >= count || items[index].kind != IK_ITEM)
+        return 0;
+    if (!s_focusItems || s_selected[s_category] != index)
+    {
+        s_focusItems = 1;
+        s_selected[s_category] = index;
+        AudioEngine.ReportFrontendAudioEvent(AUDIO_EVENT_FRONTEND_HIGHLIGHT, 0.0f, 1.0f);
+        return 0;
+    }
+
+    const float kValueW = 100.0f;
+    const float valueX = kItemsX + kItemsW - kValueW;
+    if (s_startX >= valueX && IsAdjustableItem(items[index].id))
+    {
+        s_horizRepeatCount = 0;
+        AdjustItemValue(items[index].id, s_startX < valueX + kValueW * 0.5f ? -1 : 1);
+        return 0;
+    }
+    return ExecuteItem(items[index].id);
 }
 
 extern "C" void CarlNXDebugMenuTickCheats(void)

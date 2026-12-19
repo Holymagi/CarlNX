@@ -51,6 +51,7 @@ CPad Pads[MAX_PADS];
 
 #ifdef __SWITCH__
 #include "../FrontEnd/MenuSystem.h"
+#include "CarlNXTouch.h"
 extern "C" {
 void PortSwitchRumbleHint(int profile);
 void PortSwitchRumbleTrigger(int profile, float intensity, int durationMs);
@@ -62,6 +63,7 @@ extern int g_carlNXDebugMenuOpen;
 extern int g_carlNXActiveCheatMask;
 void CarlNXDebugMenuOnToggle(int open);
 int  CarlNXDebugMenuOnInput(int catDelta, int rowDelta, int horizDelta, int horizRepeat, int confirm);
+int  CarlNXDebugMenuOnTouch(int phase, float x, float y);
 void CarlNXDebugMenuTickCheats(void);
 void CarlNXRefreshHelpMessageForMenuState(int menuActive);
 int  CarlNXGetSwitchControlLayout(void);
@@ -2474,6 +2476,19 @@ static void ProcessCarlNXDebugMenuInput(bool btnA, bool btnB, bool btnL, bool bt
         }
     }
 
+    // the touchscreen, after the buttons: none of it reaches the mouse while the menu is open (CarlNXTouch.cpp)
+    int touchPhase;
+    float touchX, touchY;
+    if (g_carlNXDebugMenuOpen && !injectCutsceneSkip && CarlNXTouchTakeDebugEvent(&touchPhase, &touchX, &touchY))
+    {
+        injectCutsceneSkip = CarlNXDebugMenuOnTouch(touchPhase, touchX, touchY);
+        if (!g_carlNXDebugMenuOpen)
+        {
+            s_dbgSuppressRelease = true;
+            s_dbgReleaseSettleMs = nowMs + 80;
+        }
+    }
+
     // One-shot native skip press for "Skip Active Cutscene": OldState.ButtonCross is 0 above, so CPad::Update
     // produces a single ButtonCrossJustDown() consumed by CCutsceneMgr::IsCutsceneSkipButtonBeingPressed().
     if (injectCutsceneSkip)
@@ -2598,6 +2613,9 @@ void CPad::UpdatePads()
     // ME (#3296): libGTASA's bLoriderGame, bSteeringSelection and static bLastLock belong to mobile's touch-widget and
     // pointer-lock code ahead of the pad updates (Android's text), which PC doesn't have (rvn, 2026-11-21)
     Pads[0].UpdateMouse();
+#ifdef __SWITCH__
+    CarlNXTouchUpdate();
+#endif
     CapturePad(0);
 
     // Fix from SilentPatch (MIT, by Silent): the keyboard's new state is taken before the pads read it. PC took it

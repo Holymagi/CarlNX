@@ -111,6 +111,9 @@ enum eTalkRadioShows
 // PC only, not in Android: the user track player. 4f3250 picks the next user track by the play mode, 4f3330 returns the
 // play mode (FrontEndMenuManager.m_PrefsPlayMode) and 4f3340 takes the track playing now.
 #include "AEUserRadioTrackManager.h"
+#ifdef __SWITCH__
+#include "CarlNXWalkman.h"
+#endif
 
 // the talk shows' lengths and each station's restricted adverts and news, from Android: the original's .data has them
 // after RadioLookup.h's tables
@@ -330,6 +333,13 @@ void CAERadioTrackManager::Service(int TrackPlayTime)
              userTracksStuff.GetPlayMode() == AE_PLAY_MODE_RADIO) &&
             CPad::GetPad(0)->UserTrackSkipButtonJustPressed())
         {
+#ifdef __SWITCH__
+            // PC's wait below for the stream to stop runs on the game's thread, and the stream thread can't stop it
+            // while it's opening tracks: the game stands still. Walkman's skip has the same effect without the wait, and
+            // refuses while the last one is still loading
+            if (!CarlNXWalkmanSkipUserTrack())
+                break;
+#else
             StopRadio(NULL, true);
             while (IsRadioOn())
             {
@@ -337,6 +347,7 @@ void CAERadioTrackManager::Service(int TrackPlayTime)
                 AEAudioHardware.Service();
             }
             StartRadio(m_ActiveSettings.StationID, m_ActiveSettings.BassSetting, m_ActiveSettings.BassFactor, true);
+#endif
         }
 
         CheckForPause();
@@ -816,6 +827,15 @@ Bool8 CAERadioTrackManager::IsRadioOn()
     return true;
 }
 
+#ifdef __SWITCH__
+Bool8 CAERadioTrackManager::IsReadyToSkipUserTrack()
+{
+    return m_nRadioStatus == RADIO_PLAYING && !m_bStationChangePending && m_nRetunesPending == 0 &&
+           m_nPreviousRetunesPending == 0 && m_ActiveSettings.StationID == RS_MP3 &&
+           AEAudioHardware.GetTrackPlayTime() >= 0 && !AEAudioHardware.IsTrackLoading();
+}
+#endif
+
 Bool8 CAERadioTrackManager::HasRadioRetuneJustStarted()
 {
     return m_bRetuneStartedThisFrame;
@@ -854,8 +874,13 @@ void CAERadioTrackManager::DisplayRadioStationName()
     char *pStationName;
 
     // PC tests the replay where Android tests the vehicle for a BMX or a train
+#ifdef __SWITCH__
+    if (TIMER_NOT_PAUSED && !TheCamera.m_WideScreenOn && (FindPlayerVehicle() || CarlNXWalkmanIsActive()) &&
+        CReplay::Mode != REPLAY_MODE_PLAYBACK)
+#else
     if (TIMER_NOT_PAUSED && !TheCamera.m_WideScreenOn && FindPlayerVehicle() &&
         CReplay::Mode != REPLAY_MODE_PLAYBACK)
+#endif
     {
         if (m_bDisplayNewStationName && IsVehicleRadioActive())
         {

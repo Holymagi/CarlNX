@@ -450,9 +450,23 @@ int CAEStreamingChannel::SetNextStream(CAEStreamingDecoder *stream)
     return 0;
 }
 
+#ifdef __SWITCH__
+// CarlNX: a decoder's failure is -1 (CAudioFileQT::FillBuffer), which as an unsigned long put the callers' memcpy and
+// memset sizes and offsets outside the buffer. Nothing decoded is 0
+static unsigned long DecodeInto(CAEStreamingDecoder *pStream, void *pBuf, unsigned long dwSize)
+{
+    long got = pStream->FillBuffer(pBuf, dwSize);
+    if (got <= 0)
+        return 0;
+    return (unsigned long)got < dwSize ? (unsigned long)got : dwSize;
+}
+#else
+#define DecodeInto(pStream, pBuf, dwSize) (pStream)->FillBuffer(pBuf, dwSize)
+#endif
+
 unsigned long CAEStreamingChannel::FillBuffer(void *pBuf, unsigned long dwSize)
 {
-    unsigned long read = m_pCurrentStream->FillBuffer(pBuf, dwSize);
+    unsigned long read = DecodeInto(m_pCurrentStream, pBuf, dwSize);
 
     if (read < dwSize)
     {
@@ -462,7 +476,17 @@ unsigned long CAEStreamingChannel::FillBuffer(void *pBuf, unsigned long dwSize)
             {
                 m_pCurrentStream->SetCursor(1);
                 // the ports' (#4835): the address in a pointer-sized integer (Windows' 64-bit unsigned long is 32 bits)
+#ifdef __SWITCH__
+                unsigned long got = DecodeInto(m_pCurrentStream, (void *)((uintptr_t)pBuf + read), dwSize - read);
+                if (got == 0)
+                {
+                    m_trackStatus = STREAM_STATUS_STARVED;  // nothing to loop: not for ever
+                    break;
+                }
+                read += got;
+#else
                 read += m_pCurrentStream->FillBuffer((void *)((uintptr_t)pBuf + read), dwSize - read);
+#endif
             }
         }
         else if (m_pNextStream)
@@ -474,7 +498,7 @@ unsigned long CAEStreamingChannel::FillBuffer(void *pBuf, unsigned long dwSize)
                 m_pCurrentStream = m_pNextStream;
                 m_pNextStream = NULL;
                 // the ports' (#4835): the address in a pointer-sized integer (Windows' 64-bit unsigned long is 32 bits)
-                read += m_pCurrentStream->FillBuffer((void *)((uintptr_t)pBuf + read), dwSize - read);
+                read += DecodeInto(m_pCurrentStream, (void *)((uintptr_t)pBuf + read), dwSize - read);
             }
             else
             {

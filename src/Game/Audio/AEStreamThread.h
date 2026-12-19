@@ -30,6 +30,9 @@ class CAEStreamThread
     int m_activeTrackID;  // 0x30
     int m_playingTrackID;  // 0x34
     CRITICAL_SECTION m_mutex;  // 0x38
+#ifdef __SWITCH__
+    int m_nLoading;  // the thread is opening a request's tracks (outside m_mutex); atomic
+#endif
 public:
     CAEStreamThread();
     ~CAEStreamThread();
@@ -47,6 +50,9 @@ public:
     int GetActiveTrackID();
     int GetPlayingTrackID();
     bool IsUserTrack();
+#ifdef __SWITCH__
+    bool IsTrackLoading();
+#endif
 private:
     void Service();
     static DWORD WINAPI MainLoop(void *pData);

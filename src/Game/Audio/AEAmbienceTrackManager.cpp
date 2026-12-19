@@ -10,6 +10,9 @@
 #include "AudioTracks.h"
 #include "RadioStations.h"
 #include "audiozones.h"
+#ifdef __SWITCH__
+#include "CarlNXWalkman.h"
+#endif
 #include "PC/GameAudioEvents.h"
 #include "../Control/gamelogic.h"
 #include "../Core/Game.h"
@@ -406,6 +409,11 @@ void CAEAmbienceTrackManager::UpdateAmbienceTrackAndVolume()
             }
         }
     }
+
+#ifdef __SWITCH__
+    // Walkman Mode gives way to a zone's own ambience (read only: nothing here depends on it)
+    CarlNXWalkmanReportZoneAmbience(AudioZoneSound >= 0 && (NewAmbienceTrackID >= 0 || m_nAmbienceRadioStation >= 0));
+#endif
 
     if (m_nAmbienceRadioStation >= 0)
     {

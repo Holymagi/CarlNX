@@ -33,6 +33,9 @@
 #include "../Vehicles/train.h"
 #include "../Core/ModelIds.h"
 #include "../Control/replay.h"
+#ifdef __SWITCH__
+#include "CarlNXWalkman.h"
+#endif
 
 enum
 {
@@ -1452,6 +1455,10 @@ void CAEVehicleAudioEntity::StaticService()
 
 tVehicleAudioSettings *CAEVehicleAudioEntity::StaticGetPlayerVehicleAudioSettingsForRadio()
 {
+#ifdef __SWITCH__
+    if (!s_pVehicleAudioSettingsForRadio)
+        return CarlNXWalkmanGetRadioSettings();  // NULL unless Walkman Mode has the radio
+#endif
     return s_pVehicleAudioSettingsForRadio;
 }
 
@@ -3500,6 +3507,9 @@ void CAEVehicleAudioEntity::JustGotOutOfVehicleAsDriver()
 
 void CAEVehicleAudioEntity::TurnOnRadioForVehicle()
 {
+#ifdef __SWITCH__
+    CarlNXWalkmanOnVehicleEnter();
+#endif
     s_pPlayerAttachedForRadio = (CVehicle *)((CVehicle *)m_pGameEntity)->pDriver;
     s_pVehicleAudioSettingsForRadio = &m_VehicleAudioSetting;
 
@@ -3551,6 +3561,9 @@ void CAEVehicleAudioEntity::TurnOffRadioForVehicle()
         break;
     }
 
+#ifdef __SWITCH__
+    CarlNXWalkmanOnVehicleExit(&m_VehicleAudioSetting);
+#endif
     s_pPlayerAttachedForRadio = NULL;
     s_pVehicleAudioSettingsForRadio = NULL;
 }

@@ -78,7 +78,7 @@
 | **Save / Load & Overwrite** | ✅ | Atomic `sdmc:/` saves — all **8 PC v1.0 slots** (`GTASAsf1..8.b`) & `settings.ini` |
 | **Controls, Combat & Rumble** | ✅ | 2D radial deadzone, **`MODERN` / `PS2 CLASSIC`** toggle, calibrated analog `ZL`/`ZR`, HD Rumble, Switch icons & scoped weapons |
 | **SaltyNX / Status Monitor** | ✅ | Live FPS & resolution (`720p`/`1080p`) in Status Monitor / Ultrahand directly from `gta_sa.nro` (requires SaltyNX ≥ 0.7.0) |
-| **PC GUI Installer** | ✅ | Bilingual **EN / ID** Windows `--onedir` `.zip` (`19.13 MiB`), PE metadata, PC v1.0 & 16-stream (`>= 2.4 GB`) checks, BYOA `loadscs.txd` patcher |
+| **PC GUI Installer (`v0.5.0`)** | ✅ | Compatible with `v0.6.0 BETA`; bilingual **EN / ID** Windows `--onedir` `.zip` (`19.13 MiB`), PE metadata, PC v1.0 & 16-stream (`>= 2.4 GB`) checks, BYOA `loadscs.txd` patcher |
 | **PS2 Visual Effects** | ✅ | Optional pure-asset pack (`timecyc.dat`, `SEABED.IPL`, `effects.fxp`, `effectsPC.txd`) — zero FPS hit |
 | **Manual Mods & GXT** | ✅ | Direct file-replacement mods (`gta3.img`, textures, data, `.gxt`) supported |
 | **CLEO & ModLoader (`.asi`)** | ❌ | Not yet supported on Switch (**CLEO `.cs`** targeted for **`v1.0.0-RC1`** after vanilla feature freeze; ModLoader long-term research) |
@@ -97,7 +97,8 @@
 - Official releases distribute **`.nro` only** (firmware-independent, no keygen lock). If you want a HOME Menu shortcut, follow our local-only, bring-your-own-keys guide in [`docs/nro-to-nsp-forwarder.md`](docs/nro-to-nsp-forwarder.md).
 
 ### Option 1: PC GUI Installer (Recommended — Windows)
-1. Download the latest **`CarlNX_v0.6.0_BETA.zip`** and **`CarlNX_Installer_*_win64.zip`** from [**GitHub Releases**](https://github.com/Holymagi/CarlNX/releases) and extract both archives.
+1. Download **`CarlNX_v0.6.0_BETA.zip`** from [**GitHub Releases**](https://github.com/Holymagi/CarlNX/releases) and [**`CarlNX_Installer_v0.5.0_win64.zip`**](https://github.com/Holymagi/CarlNX/releases/tag/v0.5.0-beta) from the `v0.5.0-beta` release, then extract both archives.
+   - *`v0.6.0 BETA` is an `.nro`-only release:* the `v0.5.0` installer remains fully compatible for new setups. **Already on `v0.5.0`?** Just overwrite `sdmc:/switch/CarlNX/gta_sa.nro` with the new one; no reinstall is needed.
    - *Important:* Keep the `_internal/` folder alongside `CarlNX_Installer.exe` (do not move the `.exe` out by itself).
 2. Run **`CarlNX_Installer.exe`** (supports live **EN / ID** language toggle; auto-detects `gta_sa.nro` if placed beside the folder or in `switch/CarlNX/`).
 3. Select your original **GTA: San Andreas PC v1.0** folder and your Switch SD target folder (`sdmc:/switch/CarlNX/`).
@@ -179,9 +180,9 @@ Output binary: `build/switch/gta_sa.nro`. See [`CONTRIBUTING.md`](CONTRIBUTING.m
 
 | File (`v0.6.0 BETA` — Release Checksums) | SHA-256 |
 | :--- | :--- |
-| `CarlNX_v0.6.0_BETA.zip` | `TBD (filled upon final v0.6.0-beta tag)` |
-| `switch/CarlNX/gta_sa.nro` | `TBD (filled upon final v0.6.0-beta tag)` |
-| `CarlNX_Installer_v0.5.0_win64.zip` *(compatible)* | `7b86d9bfe1715c50e1dc94078d23861667e7451cefba24d29a4729fb518580c2` |
+| `CarlNX_v0.6.0_BETA.zip` | `64d6b8f036fb40bc2b53cd7eb63edb56cf7098e68239f12fdc84b2319d5a3a2f` |
+| `switch/CarlNX/gta_sa.nro` | `87fb1c72159865435e47fce3044005f4cc06b453a173304ddce44a8f45753b7a` |
+| `CarlNX_Installer_v0.5.0_win64.zip` *(from `v0.5.0-beta`, compatible)* | `7b86d9bfe1715c50e1dc94078d23861667e7451cefba24d29a4729fb518580c2` |
 
 ---
 
@@ -203,7 +204,8 @@ Output binary: `build/switch/gta_sa.nro`. See [`CONTRIBUTING.md`](CONTRIBUTING.m
   - [x] Walkman Mode (on-foot radio) + User Tracks skip & `GetBeatInfo` FPS/crash hardening
   - [x] Handheld Touchscreen menu/map support + hidden PC frontend cursor + `ES2Shader::Select()` render-queue heap fix
   - [x] Local BYO-keys NRO-to-NSP Forwarder guide & legacy `v0.3.0` binary cleanup
-  - [ ] Final community hardware QA (**Poro**), final release SHA-256 checksums & `v0.6.0-beta` tag
+  - [x] Release SHA-256 checksums (`.nro`-only release, `v0.5.0` installer reused)
+  - [ ] Final community hardware QA (**Poro**) & `v0.6.0-beta` tag
 - **`v0.7.0 BETA` (Diagnostic Logging, Intro Videos & Performance/Audio Polish)**
   - [ ] **PR #1 — Diagnostic Logging Overhaul (`carlnx.log`)**: Startup path & config audit, privacy-safe Switch hardware vs. emulator fingerprint (HOS FW, console model, Atmosphere/Exosphere, clocks), non-blocking telemetry I/O, engine/OpenAL/GL error capture, and `__libnx_exception_handler` crash offsets
   - [ ] **PR #2 — Boot Intro Video Restoration**: Lightweight playback of `movies/Logo.mpg` & `movies/GTAtitles.mpg` with BYOA fallback and controller/touchscreen skip

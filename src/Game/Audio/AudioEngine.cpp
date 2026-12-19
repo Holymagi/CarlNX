@@ -36,6 +36,9 @@
 #include "../Core/player.h"
 
 #include "AEUserRadioTrackManager.h"
+#ifdef __SWITCH__
+#include "CarlNXWalkman.h"
+#endif
 
 // IsForeground, for Shutdown
 #include "../win/osw.h"
@@ -71,6 +74,9 @@ void CAudioEngine::Service()
 
     AECutsceneTrackManager.Service(TrackPlayTime);
     AEAmbienceTrackManager.Service(TrackPlayTime);
+#ifdef __SWITCH__
+    CarlNXWalkmanTick();
+#endif
     AERadioTrackManager.Service(TrackPlayTime);
 
     // A memory-safety fix of PC's own code (#4427, ubG; GTA_FIXES: the wiki's Fixes page): InitialisePostLoading
@@ -148,6 +154,9 @@ void CAudioEngine::InitialisePostLoading()
 
 void CAudioEngine::Reset()
 {
+#ifdef __SWITCH__
+    CarlNXWalkmanSuspend();
+#endif
     AESoundManager.Service();
 
     if (IsRadioOn())
@@ -464,6 +473,9 @@ void CAudioEngine::PlayRadioAnnouncement(UInt32 AnnouncementID)
 
 void CAudioEngine::PreloadCutsceneTrack(Int16 TrackID, Bool8 bWaitForPreload)
 {
+#ifdef __SWITCH__
+    CarlNXWalkmanSuspend();
+#endif
     if (IsRadioOn())
     {
         m_nActiveRadioStationBeforeCutscene = AERadioTrackManager.GetCurrentRadioStationID();
@@ -546,6 +558,9 @@ Int8 CAudioEngine::GetCutsceneTrackStatus()
 
 void CAudioEngine::PreloadBeatTrack(Int16 BeatTrack)
 {
+#ifdef __SWITCH__
+    CarlNXWalkmanSuspend();
+#endif
     if (IsRadioOn())
     {
         m_nActiveRadioStationBeforeCutscene = AERadioTrackManager.GetCurrentRadioStationID();

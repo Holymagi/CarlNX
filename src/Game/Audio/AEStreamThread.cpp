@@ -29,6 +29,13 @@ bool CAEStreamThread::Initialise(CAEStreamingChannel *pStreamingChannel)
     m_bNeedService = false;
     m_bInvalidTrack = false;
     m_bShouldStop = false;
+#ifdef __SWITCH__
+    m_nLoading = 0;
+    m_bUserTrack = false;
+    m_bUserNextTrack = false;
+    m_trackID = (unsigned int)-1;
+    m_nextTrackID = -1;
+#endif
 
     m_playingTrackID = pStreamingChannel->GetPlayingTrackID();
     m_playTime = pStreamingChannel->GetPlayTime();
@@ -196,6 +203,11 @@ void CAEStreamThread::Service()
 
     bool bSamePlayingTrack = (NextTrackID != -1 && m_pStreamingChannel->GetPlayingTrackID() == TrackID);
 
+#ifdef __SWITCH__
+    // before the request is taken, so that IsTrackLoading sees one or the other
+    __atomic_store_n(&m_nLoading, 1, __ATOMIC_SEQ_CST);
+    __atomic_thread_fence(__ATOMIC_SEQ_CST);
+#endif
     m_bNeedService = false;
 
     LeaveCriticalSection(&m_mutex);
@@ -224,7 +236,15 @@ void CAEStreamThread::Service()
             track = new CAEVorbisDecoder(m_pTrackLoader->GetDataStream(TrackID), false);
 
         if (track && track->Initialise())
+        {
+#ifdef __SWITCH__
+            // CarlNX: a track of no length has no place to start from (a division by zero)
+            const long LengthMs = track->GetStreamLengthMs();
+            track->SetCursor(LengthMs > 0 ? StartOffsetMs % LengthMs : 0);
+#else
             track->SetCursor(StartOffsetMs % track->GetStreamLengthMs());
+#endif
+        }
         else
         {
             delete track;
@@ -238,6 +258,9 @@ void CAEStreamThread::Service()
     {
         delete track;
         delete nextTrack;
+#ifdef __SWITCH__
+        __atomic_store_n(&m_nLoading, 0, __ATOMIC_SEQ_CST);  // the newer request still counts (m_bNeedService)
+#endif
         LeaveCriticalSection(&m_mutex);
         return;
     }
@@ -300,6 +323,9 @@ void CAEStreamThread::Service()
         }
     }
 
+#ifdef __SWITCH__
+    __atomic_store_n(&m_nLoading, 0, __ATOMIC_SEQ_CST);
+#endif
     LeaveCriticalSection(&m_mutex);
 }
 
@@ -330,3 +356,28 @@ void CAEStreamThread::StopTrack()
 {
     m_bShouldStop = true;
 }
+
+#ifdef __SWITCH__
+// CarlNX: both for the game's thread, which is the one that makes the requests (PlayTrack, StopTrack). Neither takes
+// m_mutex, which the stream thread holds while it decodes a new track's first buffer
+
+// whether the active track is one of the user's, whose IDs are the user tracks' own and mean nothing to CAETrackLoader
+bool CAEStreamThread::IsUserTrack()
+{
+    const int ActiveTrackID = m_activeTrackID;
+
+    if (ActiveTrackID == (int)m_trackID)
+        return m_bUserTrack;
+    if (ActiveTrackID == m_nextTrackID)
+        return m_bUserNextTrack;
+    // the track before the last request, until that one's is in
+    return m_bUserTrack || m_bUserNextTrack;
+}
+
+// whether a request is waiting, being opened, or waiting to stop
+bool CAEStreamThread::IsTrackLoading()
+{
+    return __atomic_load_n(&m_bNeedService, __ATOMIC_SEQ_CST) || __atomic_load_n(&m_nLoading, __ATOMIC_SEQ_CST) != 0 ||
+           __atomic_load_n(&m_bShouldStop, __ATOMIC_SEQ_CST);
+}
+#endif

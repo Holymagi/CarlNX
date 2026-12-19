@@ -462,6 +462,11 @@ bool PortWindowInitialise()
     // non-Latin layout (Russian's, Greek's), the default's other half, which keeps those layouts' letter keys working.
     // Classic SDL 2 has no such option and gives the digits
     SDL_SetHint("SDL_KEYCODE_OPTIONS", "latin_letters");
+#ifdef __SWITCH__
+    // a finger isn't a mouse: CarlNXTouch.cpp reads the touchscreen, in the menus only, and SDL's made-up mouse events
+    // would reach play and the Debug Menu as well
+    SDL_SetHint(SDL_HINT_TOUCH_MOUSE_EVENTS, "0");
+#endif
     if (SDL_Init(SDL_INIT_VIDEO | SDL_INIT_EVENTS) != 0) {
         fprintf(stderr, "SDL_Init: %s\n", SDL_GetError());
         return false;
@@ -1143,7 +1148,12 @@ void PortWindowWarpMouse(int x, int y)
     SDL_WarpMouseInWindow(window, x, y);
 }
 
+#ifdef __SWITCH__
+// CarlNX: no mouse, so no pointer, whatever the menu asks for
+void PortWindowShowCursor(bool) { SDL_ShowCursor(SDL_DISABLE); }
+#else
 void PortWindowShowCursor(bool show) { SDL_ShowCursor(show ? SDL_ENABLE : SDL_DISABLE); }
+#endif
 
 static void UpdateRelativeMouse()
 {

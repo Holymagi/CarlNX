@@ -59,7 +59,7 @@
 - **Radio Jalan Kaki ("Walkman Mode") & Penguatan User Tracks:** Dengarkan stasiun radio mana pun atau MP3 User Tracks saat berjalan kaki lewat tab **`AUDIO`** di Debug Menu tanpa menambah sumber OpenAL ekstra atau merusak *ambience* interior. Dilengkapi carryover stasiun masuk/keluar kendaraan (fallback `RS_POLICE_BAND`), *guard* skip siap-dekode (Debug Menu & tombol skip kendaraan), serta perbaikan bug `GetBeatInfo` penyebab *cap* FPS/crash User Tracks dan *edge case* decoder audio.
 - **Navigasi Layar Sentuh (Touchscreen) Handheld Native:** Input sentuh C11 `libnx` (`hidGetTouchScreenStates()`) melalui `CarlNXTouch.cpp` untuk menu Pause/Utama (tap & slider), Peta Pause (geser pan, cubit 2 jari *pinch-zoom*, tahan lama *waypoint*), Debug Menu (tab, aksi 2x tap, geser gulir, ubah nilai), dan *skip* intro. Dinonaktifkan penuh saat gameplay normal & mode Docked, serta kursor panah mouse PC disembunyikan di Switch.
 - **Perbaikan Kritis Heap Corruption Render-Queue:** Memperbaiki *memory overwrite* langka di `ES2Shader::Select()` ketika shader baru memasukkan 1.316 byte konstanta PC ke ruang reservasi lama Android 1.024 byte—kini diamankan menjadi 2.048 byte dengan pertumbuhan queue dinamis dan pencatatan pengaman `[RenderQueue] OVERRUN` (teruji lolos **soak test 3 jam 43 menit di Switch Handheld asli** tanpa *crash*/*overrun* dengan 459 lagu User Tracks di 51–60 FPS).
-- **Panduan NRO-to-NSP Forwarder Lokal & Kebersihan Repo:** Menambahkan panduan ringkas, legal-safe, lokal murni *bring-your-own-keys* ([`docs/nro-to-nsp-forwarder.md`](docs/nro-to-nsp-forwarder.md)) serta menghapus biner lama `release/v0.3.0/gta_sa.nro` dari riwayat git.
+- **Panduan NRO-to-NSP Forwarder Lokal & Kebersihan Repo:** Menambahkan panduan ringkas, legal-safe, lokal murni *bring-your-own-keys* ([`docs/nro-to-nsp-forwarder.md`](docs/nro-to-nsp-forwarder.md)) serta menghapus biner lama `release/v0.3.0/gta_sa.nro` dari pelacakan git.
 - **Fondasi Teruji (`v0.5.0` Dipertahankan):** Fix audio interior sunyi, konfigurasi OpenAL `alsoft.ini`, *deadzone* radial 2D + toggle layout `MODERN`/`PS2 CLASSIC`, telemetri FPS & resolusi **SaltyNX / Status Monitor** native C11, **58–60 FPS** Handheld (OC tipis) / **46–52 FPS rata-rata** (*stock*), HD Rumble, dan ikon Switch **Kenney CC0**.
 
 ---
@@ -78,7 +78,7 @@
 | **Simpan / Muat & Timpa** | ✅ | Penyimpanan atomik `sdmc:/` — seluruh **8 slot PC v1.0** (`GTASAsf1..8.b`) & `settings.ini` |
 | **Kontrol, Tempur & Getar** | ✅ | Deadzone radial 2D, toggle **`MODERN` / `PS2 CLASSIC`**, trigger analog `ZL`/`ZR`, HD Rumble, ikon Switch & senjata *scope* |
 | **SaltyNX / Status Monitor** | ✅ | Live FPS & resolusi (`720p`/`1080p`) di Status Monitor / Ultrahand langsung dari `gta_sa.nro` (butuh SaltyNX ≥ 0.7.0) |
-| **PC GUI Installer** | ✅ | Installer Windows `--onedir` `.zip` dwibahasa **EN / ID** (`19.13 MiB`), metadata PE, cek PC v1.0 & 16 stream (`>= 2.4 GB`), patcher BYOA `loadscs.txd` |
+| **PC GUI Installer (`v0.5.0`)** | ✅ | Kompatibel dengan `v0.6.0 BETA`; installer Windows `--onedir` `.zip` dwibahasa **EN / ID** (`19.13 MiB`), metadata PE, cek PC v1.0 & 16 stream (`>= 2.4 GB`), patcher BYOA `loadscs.txd` |
 | **Efek Visual PS2** | ✅ | Paket aset murni opsional (`timecyc.dat`, `SEABED.IPL`, `effects.fxp`, `effectsPC.txd`) — nol penurunan FPS |
 | **Mod Manual & GXT** | ✅ | Mod timpa file langsung (`gta3.img`, tekstur, data, paket bahasa `.gxt`) didukung |
 | **CLEO & ModLoader (`.asi`)** | ❌ | Belum didukung di Switch (**CLEO `.cs`** ditargetkan di **`v1.0.0-RC1`** setelah *vanilla feature freeze*; ModLoader riset jangka panjang) |
@@ -97,7 +97,8 @@
 - Rilis resmi hanya mendistribusikan **`.nro`** (bebas versi firmware, tanpa kunci *keygen*). Jika ingin pintasan HOME Menu, ikuti panduan lokal murni *bring-your-own-keys* di [`docs/nro-to-nsp-forwarder.md`](docs/nro-to-nsp-forwarder.md).
 
 ### Opsi 1: PC GUI Installer (Disarankan — Windows)
-1. Unduh **`CarlNX_v0.6.0_BETA.zip`** dan **`CarlNX_Installer_*_win64.zip`** terbaru dari [**GitHub Releases**](https://github.com/Holymagi/CarlNX/releases) lalu ekstrak keduanya.
+1. Unduh **`CarlNX_v0.6.0_BETA.zip`** dari [**GitHub Releases**](https://github.com/Holymagi/CarlNX/releases) dan [**`CarlNX_Installer_v0.5.0_win64.zip`**](https://github.com/Holymagi/CarlNX/releases/tag/v0.5.0-beta) dari rilis `v0.5.0-beta`, lalu ekstrak keduanya.
+   - *`v0.6.0 BETA` adalah rilis khusus `.nro`:* installer `v0.5.0` tetap kompatibel penuh untuk pemasangan baru. **Sudah memakai `v0.5.0`?** Cukup timpa `sdmc:/switch/CarlNX/gta_sa.nro` dengan yang baru; tidak perlu instal ulang.
    - *Penting:* Biarkan folder `_internal/` tetap berada di sebelah `CarlNX_Installer.exe` (jangan memindahkan file `.exe` sendirian).
 2. Jalankan **`CarlNX_Installer.exe`** (mendukung tombol ganti bahasa **EN / ID**; otomatis mendeteksi `gta_sa.nro` jika diletakkan di sebelah folder atau di `switch/CarlNX/`).
 3. Pilih folder asli **GTA: San Andreas PC v1.0** dan folder tujuan SD Switch (`sdmc:/switch/CarlNX/`).
@@ -179,9 +180,9 @@ Output biner: `build/switch/gta_sa.nro`. Lihat [`CONTRIBUTING.md`](CONTRIBUTING.
 
 | File (`v0.6.0 BETA` — Checksum Rilis) | SHA-256 |
 | :--- | :--- |
-| `CarlNX_v0.6.0_BETA.zip` | `TBD (diisi saat tag final v0.6.0-beta)` |
-| `switch/CarlNX/gta_sa.nro` | `TBD (diisi saat tag final v0.6.0-beta)` |
-| `CarlNX_Installer_v0.5.0_win64.zip` *(kompatibel)* | `7b86d9bfe1715c50e1dc94078d23861667e7451cefba24d29a4729fb518580c2` |
+| `CarlNX_v0.6.0_BETA.zip` | `64d6b8f036fb40bc2b53cd7eb63edb56cf7098e68239f12fdc84b2319d5a3a2f` |
+| `switch/CarlNX/gta_sa.nro` | `87fb1c72159865435e47fce3044005f4cc06b453a173304ddce44a8f45753b7a` |
+| `CarlNX_Installer_v0.5.0_win64.zip` *(dari `v0.5.0-beta`, kompatibel)* | `7b86d9bfe1715c50e1dc94078d23861667e7451cefba24d29a4729fb518580c2` |
 
 ---
 
@@ -203,7 +204,8 @@ Output biner: `build/switch/gta_sa.nro`. Lihat [`CONTRIBUTING.md`](CONTRIBUTING.
   - [x] Walkman Mode (radio jalan kaki) + penguatan skip User Tracks & fix FPS/crash `GetBeatInfo`
   - [x] Dukungan Touchscreen Handheld menu/peta + sembunyikan kursor mouse PC + fix *heap* render-queue `ES2Shader::Select()`
   - [x] Panduan lokal BYO-keys NRO-to-NSP Forwarder & penghapusan biner lama `v0.3.0`
-  - [ ] QA *hardware* akhir (**Poro**), checksum SHA-256 final & tag `v0.6.0-beta`
+  - [x] Checksum SHA-256 rilis (rilis khusus `.nro`, memakai ulang installer `v0.5.0`)
+  - [ ] QA *hardware* akhir (**Poro**) & tag `v0.6.0-beta`
 - **`v0.7.0 BETA` (Overhaul Log Diagnostik, Video Intro & Optimasi Performa/Audio)**
   - [ ] **PR #1 — Diagnostic Logging Overhaul (`carlnx.log`)**: Audit path & config saat boot, deteksi Switch Asli vs Emulator aman-privasi (HOS FW, model konsol, Atmosphere/Exosphere, clock), I/O telemetri *non-blocking*, penangkapan error engine/OpenAL/GL, dan offset crash `__libnx_exception_handler`
   - [ ] **PR #2 — Perbaikan Video Intro Boot**: Pemutaran ringan `movies/Logo.mpg` & `movies/GTAtitles.mpg` dengan fallback aman BYOA serta skip tombol/touchscreen
