@@ -536,10 +536,20 @@ endif()
 
 # The movies (phase 5, docs/linux-port.md#movies): osw.cpp's player on movie/dshow_ffmpeg.cpp's DirectShow, which
 # decodes with FFmpeg (libavformat, libavcodec, libswscale, libswresample) and draws with the renderer, so it needs the
-# GL ES 2 one; without them stubs/movie_null.cpp's DirectShow makes no graph and the movies are skipped
-set(GTASA_PORT_MOVIES "auto" CACHE STRING "The movies: ffmpeg, null, or auto (ffmpeg if found, with the GL ES 2 renderer)")
-set_property(CACHE GTASA_PORT_MOVIES PROPERTY STRINGS auto ffmpeg null)
-if((GLESV2_FOUND OR METAL_FOUND) AND NOT GTASA_PORT_MOVIES STREQUAL "null")
+# GL ES 2 one; without them stubs/movie_null.cpp's DirectShow makes no graph and the movies are skipped. The Switch's
+# decoder is pl_mpeg (movie/dshow_plmpeg.cpp on movie/pl_mpeg.h), which needs no library
+set(GTASA_PORT_MOVIES "auto" CACHE STRING
+    "The movies: ffmpeg, plmpeg, null, or auto (plmpeg on the Switch, else ffmpeg if found, with the GL ES 2 renderer)")
+set_property(CACHE GTASA_PORT_MOVIES PROPERTY STRINGS auto ffmpeg plmpeg null)
+set(MOVIES_PLMPEG OFF)
+if(GTASA_PORT_MOVIES STREQUAL "plmpeg" AND NOT GLESV2_FOUND AND NOT METAL_FOUND)
+  message(FATAL_ERROR "GTASA_PORT_MOVIES is plmpeg, but the GL ES 2 renderer isn't found")
+endif()
+if((GLESV2_FOUND OR METAL_FOUND) AND
+   (GTASA_PORT_MOVIES STREQUAL "plmpeg" OR (GTASA_PORT_MOVIES STREQUAL "auto" AND DEFINED ENV{DEVKITPRO})))
+  set(MOVIES_PLMPEG ON)
+  set(FFMPEG_FOUND OFF)  # an earlier configure's
+elseif((GLESV2_FOUND OR METAL_FOUND) AND NOT GTASA_PORT_MOVIES STREQUAL "null")
   pkg_check_modules(FFMPEG IMPORTED_TARGET libavformat libavcodec libavutil libswscale libswresample)
 endif()
 if(GTASA_PORT_MOVIES STREQUAL "ffmpeg" AND NOT FFMPEG_FOUND)
@@ -554,6 +564,15 @@ if(FFMPEG_FOUND)
     set_property(SOURCE movie/dshow_ffmpeg.cpp APPEND PROPERTY COMPILE_DEFINITIONS GTASA_PORT_MOVIE_SOUND)
   endif()
   message(STATUS "Linux port: movies FFmpeg")
+elseif(MOVIES_PLMPEG)
+  set(MOVIE_SOURCE movie/dshow_plmpeg.cpp movie/pl_mpeg.c)
+  # upstream's file as it is: its warnings aren't the port's
+  set_property(SOURCE movie/pl_mpeg.c APPEND PROPERTY COMPILE_OPTIONS -std=gnu11 -w)
+  if(OPENAL_FOUND)
+    # its sound on the port's DirectSound (audio/dsound_openal.cpp)
+    set_property(SOURCE movie/dshow_plmpeg.cpp APPEND PROPERTY COMPILE_DEFINITIONS GTASA_PORT_MOVIE_SOUND)
+  endif()
+  message(STATUS "Linux port: movies pl_mpeg")
 else()
   set(MOVIE_SOURCE stubs/movie_null.cpp)
   message(STATUS "Linux port: movies null")

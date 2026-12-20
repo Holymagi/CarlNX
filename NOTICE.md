@@ -13,6 +13,7 @@ This project is licensed under the **GNU General Public License v3.0 (GPL-3.0)**
 - **devkitPro / libnx** — Nintendo Switch homebrew toolchain
 - **OpenAL Soft** — Audio playback backend
 - **dr_mp3 (mackron)** — Single-header MP3 decoder for User Tracks
+- **pl_mpeg (Dominic Szablewski)** — Single-header MPEG-1 / MP2 decoder for the intro movies (MIT), unmodified from [phoboslab/pl_mpeg](https://github.com/phoboslab/pl_mpeg) commit `c871f2be022ece7ef4f64230b4fb8e1fb9eb6023`
 - **Kenney** — Nintendo Switch input prompt icons (CC0)
 
 ## Legal Disclaimer
