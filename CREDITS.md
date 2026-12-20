@@ -12,6 +12,7 @@ This project is licensed under the **GNU General Public License v3.0 (GPL-3.0)**
 - **Port & Development:** Holymagi, Fura, and Claude (AI-assisted development).
 - **Controller Prompt Icons:** [Kenney Input Prompts](https://kenney.nl/assets/input-prompts) (CC0).
 - **Audio & Libraries:** devkitPro / `libnx`, SDL2, OpenAL Soft, `dr_mp3`.
+- **Intro Movies:** [`pl_mpeg`](https://github.com/phoboslab/pl_mpeg) by Dominic Szablewski (MIT), pinned at commit `c871f2be022ece7ef4f64230b4fb8e1fb9eb6023`.
 
 ## Disclaimer
 CarlNX does **not** include any copyrighted game assets. Users must provide their own legally owned copy of *Grand Theft Auto: San Andreas* (PC v1.0).

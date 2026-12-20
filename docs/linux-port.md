@@ -1233,6 +1233,17 @@ window is away. `include/prerelease/dshow.h` declares the DirectShow subset that
 - As on PC, a key still held when the second movie starts skips it too (`NewState.CheckForInput()`); the frame loop
   waits 2 ms when no frame is due rather than spinning.
 
+**The Switch** has the same graph on pl_mpeg (`movie/dshow_plmpeg.cpp`, `-DGTASA_PORT_MOVIES=plmpeg`, `auto`'s choice
+there): one MIT header, `movie/pl_mpeg.h`, unmodified from commit `c871f2be022ece7ef4f64230b4fb8e1fb9eb6023`. What differs:
+
+- a missing, empty, stub, MPEG-2 or cut-off file is refused in `RenderFile` (one `[Movie]` line in `carlnx.log`) and its
+  state skipped; the search for a first frame reads about 4 MB at most;
+- the picture keeps its shape, with black bars;
+- if the sound's play cursor stands still for 1.5 s the movie goes on without sound, on the time between pumps;
+- a skip needs every button and finger up first, for each movie and after the HOME menu (`SwitchMovieSkipPressed`), so
+  a press skips one movie;
+- closing a movie logs its shown and dropped frames and the decode and draw times.
+
 ### Folders
 
 `platform/paths.cpp` (phase 6):

@@ -6,7 +6,8 @@
 // mouse, gtaTranslateShiftKey, InitUserDirectories' folders and CGamma. What is Windows' only has no counterpart: the
 // single-instance event, sticky keys, the multi-monitor dialog, the CPU, OS, DirectX and memory checks, the code
 // checksum and the DVD drive search. The movies are osw.cpp's own code (CreateVideoPlayer and the rest, the movie
-// states, their pause on focus) on movie/dshow_ffmpeg.cpp's DirectShow (FFmpeg). DirectInput's mouse and pads are
+// states, their pause on focus) on movie/dshow_ffmpeg.cpp's DirectShow (FFmpeg; the Switch's is
+// movie/dshow_plmpeg.cpp's, on pl_mpeg). DirectInput's mouse and pads are
 // osw.cpp's own code, on platform/dinput_port.cpp's DirectInput (the window layer's mouse and pads).
 #include "platform.h"
 
@@ -1048,10 +1049,69 @@ extern "C" BOOL WINAPI GetClientRect(HWND, LPRECT rect)
 
 extern "C" HWND WINAPI SetFocus(HWND window) { return window; }
 
+#ifdef __SWITCH__
+// The movies' skip (CarlNX v0.7.0). PC's test is of buttons that are down, so one press skipped both movies. Here a
+// press counts only after every button and finger has been up for a moment, and that starts afresh with each movie and
+// when the HOME menu or sleep is left: what was held or tapped there skips nothing. The sticks don't skip (they
+// drift). The touchscreen is read as it is, not through CarlNXTouch.cpp's click, whose own latch knows no focus
+extern "C" int PortSwitchTouchPoll(int *outIds, int *outX, int *outY, int maxPoints);  // switch_boot.c
+
+static bool movieSkipArmed;
+static unsigned long long movieSkipUpSince;  // everything up since then; 0: not yet
+static unsigned long long movieSkipLastLook;
+
+static void SwitchMovieSkipReset()
+{
+    movieSkipArmed = false;
+    movieSkipUpSince = 0;
+}
+
+static bool SwitchMovieSkipPressed()
+{
+    const unsigned long long UP_NS = 150000000ull, AWAY_NS = 500000000ull;
+    const unsigned long long now = PortNanoseconds();
+    // a gap with no focus event (sleep) is as a return to the game
+    if (now - movieSkipLastLook > AWAY_NS)
+        SwitchMovieSkipReset();
+    movieSkipLastLook = now;
+
+    const CControllerState &pad = CPad::GetPad(0)->NewState;
+    int id, x, y;
+    const char *what = NULL;
+    if (PortSwitchTouchPoll(&id, &x, &y, 1) > 0)
+        what = "touch";
+    else if (pad.DPadUp || pad.DPadDown || pad.DPadLeft || pad.DPadRight || pad.ButtonTriangle || pad.ButtonCross ||
+             pad.ButtonCircle || pad.ButtonSquare || pad.Start || pad.Select || pad.LeftShoulder1 ||
+             pad.LeftShoulder2 || pad.RightShoulder1 || pad.RightShoulder2 || pad.ShockButtonL || pad.ShockButtonR)
+        what = "button";
+    for (int i = 0; !what && i < JOYBUTTON_SIXTEEN; i++)
+        if (ControlsManager.m_NewJoyState.rgbButtons[i] & 0x80)
+            what = "button";
+
+    if (!movieSkipArmed) {
+        if (what)
+            movieSkipUpSince = 0;
+        else if (!movieSkipUpSince)
+            movieSkipUpSince = now;
+        else if (now - movieSkipUpSince >= UP_NS)
+            movieSkipArmed = true;
+        return false;
+    }
+    if (!what)
+        return false;
+    SwitchMovieSkipReset();
+    PortSwitchLogInfo("[Movie] skipped (%s)", what);
+    return true;
+}
+#endif
+
 // MainWndProc's WM_ACTIVATEAPP, its movie part: a movie pauses while the window is away and plays on when it's back;
 // going away while full screen at start-up means no movies
 static void ActivateMovie(bool active)
 {
+#ifdef __SWITCH__
+    SwitchMovieSkipReset();
+#endif
     switch (gGameState)
     {
     case GS_START_UP:
@@ -2387,6 +2447,9 @@ int main(int argc, char **argv)
                     CreateVideoPlayer(cmdShow, "movies\\Logo.mpg");
                 }
 
+#ifdef __SWITCH__
+                SwitchMovieSkipReset();
+#endif
                 gGameState = GS_LOGO_MPEG;
                 break;
 
@@ -2395,10 +2458,14 @@ int main(int argc, char **argv)
             case GS_LOGO_MPEG:
                 CPad::UpdatePads();
 
+#ifdef __SWITCH__
+                if (dontCreateVideoPlayer || !mediaControl || SwitchMovieSkipPressed())
+#else
                 if (dontCreateVideoPlayer || !mediaControl || ControlsManager.GetJoyButtonJustDown() ||
                     CPad::GetPad(0)->NewState.CheckForInput() || CPad::GetPad(0)->GetLeftMouseButtonJustDown() ||
                     CPad::GetPad(0)->GetReturnJustDown() || CPad::GetPad(0)->GetKeyJustDown(' ') ||
                     CPad::GetPad(0)->GetAltJustDown() || CPad::GetPad(0)->GetTabJustDown())
+#endif
                 {
                     gGameState++;
                 }
@@ -2408,10 +2475,14 @@ int main(int argc, char **argv)
             case GS_INTRO_MPEG:
                 CPad::UpdatePads();
 
+#ifdef __SWITCH__
+                if (dontCreateVideoPlayer || !mediaControl || SwitchMovieSkipPressed())
+#else
                 if (dontCreateVideoPlayer || !mediaControl || ControlsManager.GetJoyButtonJustDown() ||
                     CPad::GetPad(0)->NewState.CheckForInput() || CPad::GetPad(0)->GetLeftMouseButtonJustDown() ||
                     CPad::GetPad(0)->GetReturnJustDown() || CPad::GetPad(0)->GetKeyJustDown(' ') ||
                     CPad::GetPad(0)->GetAltJustDown() || CPad::GetPad(0)->GetTabJustDown())
+#endif
                 {
                     gGameState++;
                 }
@@ -2438,6 +2509,9 @@ int main(int argc, char **argv)
                     CreateVideoPlayer(cmdShow, "movies\\GTAtitles.mpg");
                 }
 
+#ifdef __SWITCH__
+                SwitchMovieSkipReset();
+#endif
                 gGameState = GS_INTRO_MPEG;
                 break;
 
@@ -2560,6 +2634,7 @@ int main(int argc, char **argv)
         CGame::Shutdown();
 #ifdef __SWITCH__
     PortSwitchRumbleStop();
+    StopVideoPlayer();  // closed from the HOME menu during a movie: its sound device and raster, before the renderer's
 #endif
     // osw.cpp shuts the audio engine down whatever the state, but it is only initialised in GS_INIT_ONCE
     // (CGame::InitialiseCoreDataAfterRW). Quitting during the start-up movies would reach Shutdown's
