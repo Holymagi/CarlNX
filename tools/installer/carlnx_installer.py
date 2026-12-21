@@ -33,10 +33,11 @@ except ImportError:
 # 1. KONFIGURASI & KONSTANTA
 # ==============================================================================
 class AppConfig:
-    APP_VERSION = "v0.5.0"
+    APP_VERSION = "v0.7.0"
     DISCORD_INVITE_URL = "https://discord.gg/zmZqHVWUhZ"
-    KOFI_URL = "https://ko-fi.com/projectganton"
-    DOWNGRADE_TOOLS_URL = "https://www.gtagarage.com/mods/show.php?id=24496"
+    # Sole donation link: Indonesia & International (cards, QRIS, e-wallets)
+    TAKO_URL = "https://tako.id/hananookleafproject/gift"
+    DOWNGRADE_TOOLS_URL = "https://github.com/Zalexanninev15/Jetpack-Downgrader/releases"
 
     # Bisa di-override saat build lewat env var CARLNX_LOG_SALT
     LOG_SIGNING_SALT = os.environ.get("CARLNX_LOG_SALT", "GANTON_RC_2026_SIG_V1")
@@ -129,7 +130,7 @@ class AppConfig:
 
 I18N: Dict[str, Dict[str, str]] = {
     "EN": {
-        "btn_kofi_no_icon": "Support Ko-fi",
+        "btn_tako": "Support (Tako)",
         "btn_discord_no_icon": "Discord Server",
         "lbl_build_profile": "Build Profile:",
         "lbl_output_target": "Output: {path}",
@@ -140,7 +141,7 @@ I18N: Dict[str, Dict[str, str]] = {
         "btn_browse": "Browse...",
         "btn_auto_detect": "Auto-Detect",
         "status_waiting": "Waiting for GTA San Andreas folder selection...",
-        "btn_downgrade": "GTA SA Downgrade Tools",
+        "btn_downgrade": "Jetpack Downgrader",
         "sec2_title": "2. Target SD Card / Switch Output Folder",
         "lbl_target": "Target:",
         "ph_sd_dir": "Select SD Card root (e.g. E:\\) or Switch output folder...",
@@ -213,13 +214,13 @@ I18N: Dict[str, Dict[str, str]] = {
         "val_no_models": "BLOCKED — 'models' folder not found. Make sure this is the GTA SA root folder.",
         "val_alt_exe": (
             "NOT v1.0 — Detected 'gta-sa.exe' without v1.0 'gta_sa.exe'.\n"
-            "Please downgrade to v1.0 using GTA SA Tools first."
+            "Please downgrade to v1.0 using Jetpack Downgrader first."
         ),
         "val_no_exe": "BLOCKED — 'gta_sa.exe' not found in the game folder.",
         "val_piracy_note": " | Note: repack/piracy traces detected.",
         "val_wrong_size": (
             "NOT v1.0 — 'gta_sa.exe' size: {exe_size} bytes.{piracy_note}\n"
-            "Please downgrade to GTA SA v1.0 using GTA SA Tools before installing."
+            "Please downgrade to GTA SA v1.0 using Jetpack Downgrader before installing."
         ),
         "val_bad_audio": "BLOCKED — {audio_msg}\nUse GTA SA PC v1.0 with Full Audio to avoid crashes/0 FPS.",
         "val_pirated_dwyor": (
@@ -244,7 +245,7 @@ I18N: Dict[str, Dict[str, str]] = {
         ),
     },
     "ID": {
-        "btn_kofi_no_icon": "Support Ko-fi",
+        "btn_tako": "Dukung (Tako)",
         "btn_discord_no_icon": "Discord Server",
         "lbl_build_profile": "Profil Build:",
         "lbl_output_target": "Output: {path}",
@@ -255,7 +256,7 @@ I18N: Dict[str, Dict[str, str]] = {
         "btn_browse": "Browse...",
         "btn_auto_detect": "Auto-Detect",
         "status_waiting": "Menunggu folder GTA San Andreas dipilih...",
-        "btn_downgrade": "Link Downgrade GTA SA Tools",
+        "btn_downgrade": "Jetpack Downgrader",
         "sec2_title": "2. Target SD Card / Folder Output Switch",
         "lbl_target": "Target:",
         "ph_sd_dir": "Pilih root SD Card (contoh: E:\\) atau folder output Switch...",
@@ -328,13 +329,13 @@ I18N: Dict[str, Dict[str, str]] = {
         "val_no_models": "DIBLOKIR — Folder 'models' tidak ditemukan. Pastikan ini root folder GTA SA.",
         "val_alt_exe": (
             "BUKAN v1.0 — Terdeteksi 'gta-sa.exe' tanpa 'gta_sa.exe' v1.0.\n"
-            "Silakan downgrade ke v1.0 menggunakan GTA SA Tools terlebih dahulu."
+            "Silakan downgrade ke v1.0 menggunakan Jetpack Downgrader terlebih dahulu."
         ),
         "val_no_exe": "DIBLOKIR — File 'gta_sa.exe' tidak ditemukan di folder game.",
         "val_piracy_note": " | Catatan: jejak repack/bajakan terdeteksi.",
         "val_wrong_size": (
             "BUKAN v1.0 — Ukuran 'gta_sa.exe': {exe_size} bytes.{piracy_note}\n"
-            "Silakan downgrade ke GTA SA v1.0 menggunakan GTA SA Tools sebelum install."
+            "Silakan downgrade ke GTA SA v1.0 menggunakan Jetpack Downgrader sebelum install."
         ),
         "val_bad_audio": "DIBLOKIR — {audio_msg}\nGunakan GTA SA PC v1.0 Full Audio agar tidak crash/0 FPS.",
         "val_pirated_dwyor": (
@@ -1060,22 +1061,20 @@ class CarlNXInstallerApp(ctk.CTk):
         )
         self.badge_label.grid(row=0, column=1, padx=(0, 8), sticky="e")
 
-        self.kofi_icon = self.assets.load_icon("kofi.png", size=(18, 18))
-        self.kofi_btn = ctk.CTkButton(
+        # Tako: satu-satunya link donasi (Indonesia & Internasional: kartu, QRIS, e-wallet)
+        self.tako_btn = ctk.CTkButton(
             top_row,
-            text="Ko-fi" if self.kofi_icon else self._t("btn_kofi_no_icon"),
-            image=self.kofi_icon,
-            compound="left",
-            width=112 if self.kofi_icon else 124,
+            text=self._t("btn_tako"),
+            width=124,
             height=34,
-            fg_color="#FF5E5B",
-            hover_color="#E04845",
+            fg_color="#F59E0B",
+            hover_color="#D97706",
             text_color="#FFFFFF",
             font=ctk.CTkFont(size=12, weight="bold"),
             corner_radius=8,
-            command=lambda: webbrowser.open(AppConfig.KOFI_URL),
+            command=lambda: webbrowser.open(AppConfig.TAKO_URL),
         )
-        self.kofi_btn.grid(row=0, column=2, padx=(0, 8), sticky="e")
+        self.tako_btn.grid(row=0, column=2, padx=(0, 8), sticky="e")
 
         self.discord_icon = self.assets.load_icon("discord.png", size=(18, 18))
         self.discord_btn = ctk.CTkButton(
@@ -1417,8 +1416,7 @@ class CarlNXInstallerApp(ctk.CTk):
         self._apply_language_ui()
 
     def _apply_language_ui(self):
-        if not self.kofi_icon:
-            self.kofi_btn.configure(text=self._t("btn_kofi_no_icon"))
+        self.tako_btn.configure(text=self._t("btn_tako"))
         if not self.discord_icon:
             self.discord_btn.configure(text=self._t("btn_discord_no_icon"))
         if self.profile_title_label is not None:
@@ -2067,7 +2065,7 @@ def _run_self_test(out_path: str) -> int:
             os.makedirs(os.path.dirname(nro_rel), exist_ok=True)
             with open(nro_rel, "wb") as f:
                 f.write(b"NRO0")
-            sub_dir = os.path.join(tmpdir, "bundle_root", "CarlNX_Installer_v0.5.0")
+            sub_dir = os.path.join(tmpdir, "bundle_root", "CarlNX_Installer_v0.7.0")
             os.makedirs(sub_dir, exist_ok=True)
             am = AssetManager()
             am.base_dirs = [sub_dir]
