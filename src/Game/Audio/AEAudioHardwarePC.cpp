@@ -57,6 +57,13 @@ CAEAudioHardware::CAEAudioHardware()
 
     m_nAvailableChannels = 0;
     m_nDA8 = 0;
+#ifdef __SWITCH__
+    m_pBeatHeader = NULL;
+    m_nBeatHeaderTrackID = -1;
+    m_nBeatHeaderTriedMs = 0;
+    m_nBeatHeaderReads = 0;
+    m_nBeatInfoCalls = 0;
+#endif
 
     m_bEffectsLoadingDisabled = false;
     m_bInitialised = false;
@@ -165,6 +172,11 @@ void CAEAudioHardware::Terminate()
         delete m_pTrackLoader;
         m_pTrackLoader = NULL;
     }
+#ifdef __SWITCH__
+    delete m_pBeatHeader;
+    m_pBeatHeader = NULL;
+    m_nBeatHeaderTrackID = -1;
+#endif
 
     if (field_E0C)
         field_E0C->Release();
@@ -591,6 +603,33 @@ bool CAEAudioHardware::IsTrackLoading()
 }
 #endif
 
+#ifdef __SWITCH__
+extern "C" void PortSwitchLogInfo(const char *format, ...) __attribute__((format(printf, 1, 2)));
+
+// CarlNX v0.7.0: PC read the track's header from its stream pack (a file opened, 8 KB read, the file closed) in every
+// GetBeatInfo: twice a frame for the frame limit, and once more for each of the beat minigames' GET_BEAT_PROXIMITY. On
+// the SD card that's 2 to 3 ms a time, and it held the lowrider minigame to 17 fps. A track's header never changes
+tTrackHeader *CAEAudioHardware::GetBeatHeader(int TrackID)
+{
+    const unsigned int NowMs = (unsigned int)CAEAudioUtility::GetCurrentTimeInMilliseconds();
+
+    m_nBeatInfoCalls++;
+    if (TrackID == m_nBeatHeaderTrackID && (m_pBeatHeader || NowMs - m_nBeatHeaderTriedMs < 1000))
+        return m_pBeatHeader;
+
+    delete m_pBeatHeader;
+    m_pBeatHeader = m_pTrackLoader->ReadTrackHeader(TrackID);
+    m_nBeatHeaderTrackID = TrackID;
+    m_nBeatHeaderTriedMs = NowMs;
+    m_nBeatHeaderReads++;
+    PortSwitchLogInfo("[Audio] beat header of track %d %s in %u ms (%u reads for %u calls so far)", TrackID,
+                      m_pBeatHeader ? "read" : "NOT read",
+                      (unsigned int)CAEAudioUtility::GetCurrentTimeInMilliseconds() - NowMs, m_nBeatHeaderReads,
+                      m_nBeatInfoCalls);
+    return m_pBeatHeader;
+}
+#endif
+
 void CAEAudioHardware::GetBeatInfo(tBeatInfo *pComplexBeatInfo)
 {
 #ifdef __SWITCH__
@@ -602,7 +641,7 @@ void CAEAudioHardware::GetBeatInfo(tBeatInfo *pComplexBeatInfo)
     tTrackHeader *header = NULL;
 
     if (ActiveTrackID != -1 && !m_streamThread.IsUserTrack())
-        header = m_pTrackLoader->ReadTrackHeader(ActiveTrackID);
+        header = GetBeatHeader(ActiveTrackID);
 
     if (!header)
     {
@@ -708,7 +747,9 @@ void CAEAudioHardware::GetBeatInfo(tBeatInfo *pComplexBeatInfo)
     }
 
     *pComplexBeatInfo = gBeatInfo;
+#ifndef __SWITCH__
     delete header;
+#endif
 }
 
 void CAEAudioHardware::SetBassSetting(Int8 bassSetting, float fScalingFactor)

@@ -532,6 +532,34 @@ RwBool _rwOpenGLRasterLock(void *pPixels, void *rasterIn, RwInt32 accessMode)
                 rasterParent->cpPixels = (RwUInt8 *)RwDriverMalloc((size_t)rasterParent->stride * rasterParent->height);
 
                 dstPixels = rasterParent->cpPixels;
+#ifdef __SWITCH__
+                // CarlNX v0.7.0: the whole picture in one read. A row at a time, below, is two flushes of the render
+                // queue and a wait for the GPU each: about a second for a photo at 720p. It comes bottom row first,
+                // R, G, B, A: the rows are exchanged and each pixel made B, G, R, A where they lie, with no second buffer
+                if (dstPixels == NULL)
+                {
+                    return FALSE;
+                }
+                emu_glReadPixels(0, 0, rasterParent->width, rasterParent->height, GL_RGBA, GL_UNSIGNED_BYTE, dstPixels);
+
+                for (y = 0; y < (rasterParent->height + 1) / 2; y++)
+                {
+                    RwUInt8 *upper = dstPixels + (size_t)y * rasterParent->stride;
+                    RwUInt8 *lower = dstPixels + (size_t)(rasterParent->height - 1 - y) * rasterParent->stride;
+
+                    for (RwInt32 x = 0; x < rasterParent->width; x++, upper += 4, lower += 4)
+                    {
+                        RwUInt32 above, below;
+
+                        memcpy(&above, upper, 4);
+                        memcpy(&below, lower, 4);
+                        above = (above & 0xff00ff00u) | ((above & 0xffu) << 16) | ((above >> 16) & 0xffu);
+                        below = (below & 0xff00ff00u) | ((below & 0xffu) << 16) | ((below >> 16) & 0xffu);
+                        memcpy(upper, &below, 4);
+                        memcpy(lower, &above, 4);
+                    }
+                }
+#else
                 for (y = rasterParent->height - 1; y >= 0; y--)
                 {
                     emu_glReadPixels(0, y, rasterParent->width, 1, GL_RGBA, GL_UNSIGNED_BYTE, dstPixels);
@@ -547,6 +575,7 @@ RwBool _rwOpenGLRasterLock(void *pPixels, void *rasterIn, RwInt32 accessMode)
 
                     dstPixels += rasterParent->stride;
                 }
+#endif
             }
 
             rasParentExt->lockRefCount++;

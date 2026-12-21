@@ -1968,6 +1968,16 @@ static void TraceLongFrame(bool afterAway)
 #include <pthread.h>
 
 #define SWITCH_LONG_FRAME_NS 250000000ull
+// a frame this long isn't a stall: the game was suspended in the middle of it, by sleep above all, which the clock
+// counts and no focus event tells of. The stalls measured are under 5 s, the sleeps over 2 minutes (hud.cpp's telemetry
+// has the same limit)
+#define SWITCH_SUSPENDED_NS 10000000000ull
+
+// rq/RenderQueue.cpp's: what the render queue's thread did, as its RQ_TIMED_* kinds: shaders built, textures uploaded,
+// draws, swaps, and idle
+#define SWITCH_RQ_KINDS 5
+unsigned long long portRqTimedNs[SWITCH_RQ_KINDS];
+unsigned portRqTimedCount[SWITCH_RQ_KINDS];
 
 extern "C" int CarlNXTelemetryEnabled();
 
@@ -2017,7 +2027,19 @@ static void SwitchTraceFrame(unsigned long long loopStart, unsigned long long li
 {
     static unsigned long long lastEnd, queueWait, cdWait;
     static unsigned cdReads;
+    static unsigned long long rqNs[SWITCH_RQ_KINDS];
+    static unsigned rqCount[SWITCH_RQ_KINDS];
     unsigned long long now = PortNanoseconds();
+    unsigned long long rqMs[SWITCH_RQ_KINDS];
+    unsigned rqDone[SWITCH_RQ_KINDS];
+    for (int i = 0; i < SWITCH_RQ_KINDS; i++) {
+        unsigned long long ns = __atomic_load_n(&portRqTimedNs[i], __ATOMIC_RELAXED);
+        unsigned count = __atomic_load_n(&portRqTimedCount[i], __ATOMIC_RELAXED);
+        rqMs[i] = (ns - rqNs[i]) / 1000000ull;
+        rqDone[i] = count - rqCount[i];
+        rqNs[i] = ns;
+        rqCount[i] = count;
+    }
     bool telemetry = CarlNXTelemetryEnabled() != 0;
     bool skip = switchSkipNextFrame || !lastEnd || FrontEndMenuManager.m_field5c || CTimer::m_UserPause;
     switchSkipNextFrame = false;
@@ -2037,16 +2059,22 @@ static void SwitchTraceFrame(unsigned long long loopStart, unsigned long long li
             snprintf(alMaxText, sizeof(alMaxText), "<1 ms");
         else
             snprintf(alMaxText, sizeof(alMaxText), "%llu ms %s", alMax / 1000000ull, what ? what : "-");
-        PortSwitchLogWarn("[LongFrame] %llu ms (area=%d): loop=%llu limit=%llu process=%llu (cd_wait=%llu, %u reads) "
+        // a suspend is logged too, with where it fell, but not as a stall
+        bool suspended = now - loopStart >= SWITCH_SUSPENDED_NS;
+        PortSwitchLogLevelV(suspended ? SWITCH_LOG_INFO : SWITCH_LOG_WARN,
+                          "%s %llu ms (area=%d): loop=%llu limit=%llu process=%llu (cd_wait=%llu, %u reads) "
                           "audio=%llu render=%llu (rq_wait=%llu) | openal main=%llu ms/%u calls, max=%s | "
-                          "pread_max=%llu ms",
+                          "pread_max=%llu ms | rq thread: shaders=%llu ms/%u textures=%llu ms/%u draws=%llu ms/%u "
+                          "swap=%llu ms idle=%llu ms",
+                          suspended ? "[Lifecycle] Suspended (sleep or HOME), not a stall:" : "[LongFrame]",
                           (now - loopStart) / 1000000ull, (int)CGame::currArea, (limitStart - loopStart) / 1000000ull,
                           (idleStart - limitStart) / 1000000ull, process / 1000000ull,
                           (portRateCdWait - cdWait) / 1000000ull, portRateCdReads - cdReads, audio / 1000000ull,
                           render / 1000000ull, (portRateQueueWait - queueWait) / 1000000ull,
                           switchAlMainNs / 1000000ull, switchAlMainCalls,
                           alMaxText,
-                          __atomic_load_n(&switchPreadMaxNs, __ATOMIC_RELAXED) / 1000000ull);
+                          __atomic_load_n(&switchPreadMaxNs, __ATOMIC_RELAXED) / 1000000ull, rqMs[0], rqDone[0],
+                          rqMs[1], rqDone[1], rqMs[2], rqDone[2], rqMs[3], rqMs[4]);
     }
 
     lastEnd = now;
@@ -2649,6 +2677,7 @@ int main(int argc, char **argv)
     PortWindowShutdown();
     CMemoryMgr::Shutdown();
 #ifdef __SWITCH__
+    PortSwitchDiagLogSummary();
     PortSwitchLogInfo("[Lifecycle] Clean shutdown completed.");
     PortSwitchLogShutdown();
 #endif

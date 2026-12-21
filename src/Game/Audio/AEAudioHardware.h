@@ -17,6 +17,7 @@ class CAEAudioChannel;
 class CAEMP3BankLoader;
 class CAEStreamingChannel;
 class CAETrackLoader;
+struct tTrackHeader;
 class CVector;
 
 // real name unknown: named from its use in CAEAudioHardware::PlaySound and RescaleChannelVolumes, the bits of
@@ -85,6 +86,15 @@ private:
     CAEAudioChannel *m_pPhysicalAudioChannels[AE_NUM_PHYSICAL_CHANNELS];  // 0xe64
     tBeatInfo gBeatInfo;  // 0xf64
     Int8 m_cTrackFlags;  // 0x1010
+#ifdef __SWITCH__
+    // GetBeatInfo's: the active track's header, kept until another track is active. Only the game's thread's
+    tTrackHeader *m_pBeatHeader;
+    int m_nBeatHeaderTrackID;
+    unsigned int m_nBeatHeaderTriedMs;  // when it was last read: a read that failed is tried again a second later
+    unsigned int m_nBeatHeaderReads;
+    unsigned int m_nBeatInfoCalls;
+    tTrackHeader *GetBeatHeader(int TrackID);
+#endif
 
 public:
     CAEAudioHardware();

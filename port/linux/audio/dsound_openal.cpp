@@ -103,12 +103,13 @@ static inline unsigned long long SwitchAlNanoseconds()
         }                                                                                                              \
     } while (0)
 
-// CarlNX v0.5.0 (48 kHz output): OpenAL Soft 1.21.1's SDL2 backend opens SDL's device in alcOpenDevice at the
-// "frequency" config option (default 44100) and keeps that rate when alcCreateContext asks for ALC_FREQUENCY 48000,
-// so every sound went 48 -> 44.1 kHz in OpenAL and back to 48 kHz in SDL. The option is read with the config, once, on
-// the first alc call, so before alcOpenDevice: <user dir>/alsoft.ini is written with frequency=48000 if it's missing
-// (one left there, edited by hand, is kept) and $ALSOFT_CONF points at it unless it's set already. PortUserDirectory
-// makes the folder if missing, so a first run's write succeeds
+// OpenAL Soft's config, read once on the first alc call, so before alcOpenDevice: <user dir>/alsoft.ini is written if
+// it's missing (one left there, edited by hand, is kept) and $ALSOFT_CONF points at it unless it's set already.
+// PortUserDirectory makes the folder if missing, so a first run's write succeeds.
+//
+// Its frequency=48000 (CarlNX v0.5.0) never set the output's rate: OpenAL Soft 1.21.1's SDL2 backend opens SDL's device
+// at 44100 Hz before the option is read, and keeps that rate after it. The rate is set where it's opened, by
+// platform/switch_boot.c's __wrap_SDL_OpenAudioDevice (v0.7.0)
 const char *PortUserDirectory();
 static void SwitchPrepareAlsoftConfig()
 {
