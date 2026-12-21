@@ -66,10 +66,10 @@
 - **Perbaikan Kritis Korupsi Heap Render-Queue:** Mengatasi *memory overwrite* intermiten pada `ES2Shader::Select()` (reservasi ditingkatkan ke 2.048 byte dengan pertumbuhan antrean dinamis dan log pengaman `[RenderQueue] OVERRUN` — teruji *soak test* berjam-jam di Switch asli tanpa *crash*).
 - **Panduan Lokal Forwarder NRO-ke-NSP & Fondasi Stabil:** Panduan aman lokal *bring-your-own-keys* ([`docs/nro-to-nsp-forwarder.md`](docs/nro-to-nsp-forwarder.md)), perbaikan *stall* interior bisu, *deadzone* radial 2D + pilihan tata letak `MODERN`/`PS2 CLASSIC`, telemetri C11 **SaltyNX / Status Monitor**, HD Rumble, dan ikon Switch **Kenney CC0**.
 
-### Segera Hadir di `v0.7.0 BETA` (Di `main` / Tahap QA Hardware Akhir)
+### Segera Hadir di `v0.7.0 BETA` (PR #1–#3 Lolos Uji Hardware / Berikutnya PR #4)
 - **Rombak Total Diagnostic Logging & Laporan Crash (Sudah Merged):** Pencatat log RAM 64 KB non-blocking di core 2 (menghapus *hitch* simpan SD tiap 10 detik), sidik jari *hardware*/emulator Switch aman privasi, audit jalur & konfigurasi *startup*, tangkapan penuh error `stderr`/OpenAL/GL/pool, serta *crash dump* `__libnx_exception_handler` dengan *offset* `addr2line` relatif `.nro` & 32 *breadcrumb*.
 - **Pemulihan Video Intro Boot (Sudah Merged):** Pemutar video MPEG-1/MP2 ringan berbasis MIT **`pl_mpeg`** untuk file `movies/Logo.mpg` & `movies/GTAtitles.mpg` milik pengguna dengan rasio aspek terjaga (bilah hitam), *skip latch* 150 ms anti-drift analog, pembersihan rapi saat keluar dari HOME, dan fallback BYOA satu baris bila folder kosong (terverifikasi di Switch V2 Handheld clock standar dengan **0 dropped frames**).
-- **Polesan Frame Pacing & Audio (QA Hardware Akhir):** *Caching header* trek SD minigame Lowrider/ritme (mengatasi drop 16–17 FPS kembali mulus ke 30 FPS), permintaan trek radio non-blocking, *wrapper* SDL OpenAL native **`48000 Hz`** Switch, *readback* Kamera Gallery 1 panggilan *in-place* (menghilangkan *freeze* foto 1,1 detik), *profiling* `rq_wait`, serta filter *sleep/wake*.
+- **Polesan Frame Pacing & Audio (Lolos QA Hardware):** *Caching header* trek SD minigame Lowrider/ritme (mengatasi drop 16–17 FPS kembali mulus ke 30 FPS), permintaan trek radio non-blocking, *wrapper* SDL OpenAL native **`48000 Hz`** Switch, *readback* Kamera Gallery 1 panggilan *in-place* (menghilangkan *freeze* foto 1,1 detik), *profiling* `rq_wait`, serta filter *sleep/wake*.
 
 ---
 
@@ -80,7 +80,7 @@
 | **Boot & Tampilan** | ✅ | Boot bersih via Title Takeover; otomatis **720p Handheld / 1080p Docked**; *splash* intro native RenderWare |
 | **Video Intro (`Logo.mpg` / `GTAtitles.mpg`)** | ✅ | Dipulihkan di `main` (`v0.7.0`) via `pl_mpeg` (MIT) — 0 *dropped frames* di Switch V2 clock standar; fallback BYOA jika tidak ada |
 | **In-Game / Free Roam** | ✅ | `cdstream` stabil (`pread` + mutex); korupsi heap *render-queue* tuntas; **58–60 FPS** (OC ringan) / **46–52 FPS rata-rata** (clock standar) |
-| **Audio (SFX, Dialog & Radio)** | ✅ | **OpenAL Soft 1.21.1** + **Vorbis** memakai file `audio/` asli PC v1.0; *stall* interior bisu tuntas; `48000 Hz` native & perbaikan *stall retuning* di QA `v0.7.0` |
+| **Audio (SFX, Dialog & Radio)** | ✅ | **OpenAL Soft 1.21.1** + **Vorbis** memakai file `audio/` asli PC v1.0; *stall* interior bisu tuntas; `48000 Hz` native & perbaikan *stall retuning* terverifikasi di *hardware* (`v0.7.0`) |
 | **Walkman Mode (Radio Jalan Kaki)** | ✅ | Memakai *stream* radio native saat jalan kaki (tab `AUDIO` di Debug Menu), mengalah ke *ambience* interior, *carryover* kendaraan & tersimpan di `settings.ini` |
 | **User Track Player** | ✅ | `.mp3` (`dr_mp3` + *seek table*), `.ogg`, `.wav` di `user/User Tracks/`; pengaman *skip* cepat & perbaikan FPS/crash `GetBeatInfo` |
 | **Layar Sentuh Handheld** | ✅ | Input sentuh native C11 `libnx` untuk menu Pause/Utama, Peta (*pan/pinch/waypoint*) & Debug Menu; kursor PC tersembunyi; nonaktif di *gameplay* & Docked |
@@ -198,7 +198,7 @@ Hasil biner: `build/switch/gta_sa.nro`. Lihat [`CONTRIBUTING.md`](CONTRIBUTING.m
 ## 🐞 Masalah yang Diketahui
 
 ### Sedang Diselesaikan di `v0.7.0 BETA`
-- Lonjakan *frame* sesekali pada *render-queue* (`rq_wait`) saat berkendara/*streaming* (sedang diukur di `v0.7.0` PR #3 untuk menentukan apakah *prebuild shader cache* saat *loading* diperlukan).
+- Patah-patah singkat sesekali saat ngebut di San Fierro, disebabkan *upload* tekstur di Mesa/nouveau (*profiling* `v0.7.0` memastikan kompilasi *shader* tidak terlibat) — *pacing upload* tekstur ditargetkan di `v0.8.0`.
 - Jeda *handoff* audio langka saat memuat *cutscene* / *beat-track* di dalam `AudioEngine.cpp` (sedang dipantau pada QA *hardware* `v0.7.0`).
 - Pada `v0.6.0 BETA` (diperbaiki di `v0.7.0` mendatang): penurunan 16–17 FPS minigame Lowrider/ritme, *stall retuning* radio, inisialisasi OpenAL `44100 Hz`, *freeze* foto Kamera Gallery 1,1 detik, *hitch* simpan log 10 detik, serta video intro `.mpg` yang dilewati.
 
@@ -207,10 +207,11 @@ Hasil biner: `build/switch/gta_sa.nro`. Lihat [`CONTRIBUTING.md`](CONTRIBUTING.m
 ## 🛠️ Roadmap
 
 ### Aktif & Mendatang
-- **`v0.7.0 BETA` (Diagnostic Logging, Video Intro & Polesan Performa/Audio — QA Akhir)**
+- **`v0.7.0 BETA` (Diagnostic Logging, Video Intro, Polesan Performa/Audio & Cheat — Berikutnya PR #4, Lalu Rilis)**
   - [x] **PR #1 — Rombak Total Diagnostic Logging (`carlnx.log`)**: Audit jalur & konfigurasi *startup*, sidik jari *hardware* vs emulator Switch aman privasi, *writer thread* non-blocking 64 KB di core 2, tangkapan error engine/OpenAL/GL, dan *offset* crash `__libnx_exception_handler`
   - [x] **PR #2 — Pemulihan Video Intro Boot**: Pemutaran `movies/Logo.mpg` & `movies/GTAtitles.mpg` via `pl_mpeg` (MIT) dengan fallback BYOA dan *skip* kontroler/layar sentuh anti-drift (terverifikasi 0 *dropped frames* di Switch V2 clock standar)
-  - [ ] **PR #3 — Polesan Frame Pacing & Audio *(QA Hardware)***: *Cache header* trek 30 FPS minigame Lowrider, *retuning* radio non-blocking, *wrapper* SDL OpenAL native `48000 Hz`, *readback* Kamera Gallery 1 panggilan, *profiling* shader/upload `rq_wait`, serta filter *sleep* & ringkasan SD write
+  - [x] **PR #3 — Polesan Frame Pacing & Audio *(Lolos QA Hardware)***: *Cache header* trek 30 FPS minigame Lowrider, *retuning* radio non-blocking, *wrapper* SDL OpenAL native `48000 Hz`, *readback* Kamera Gallery 1 panggilan, *profiling* shader/upload `rq_wait`, serta filter *sleep* & ringkasan SD write
+  - [ ] **PR #4 — Keyboard Cheat PC & Vehicle Spawner**: Input kode cheat resmi PC v1.0 lewat *keyboard* Switch native (`swkbd`), kelengkapan cheat *spawn* kendaraan, serta Quick Vehicle & Motorcycle Spawner di Debug Menu
 - **`v0.8.0 BETA RC` (Kontrol & Vanilla Feature Freeze)**
   - [ ] **PR #1 — Custom Button Remapping**: Pemetaan tombol kustom terpisah Jalan Kaki & Kendaraan yang tersimpan di `settings.ini` dengan ikon tombol Switch dinamis
   - [ ] **PR #2 — Gyro Aiming Opsional**: Bidikan sensor *six-axis* C11 `libnx` (`HidSixAxisSensorState`, mati secara bawaan) untuk *free-aim* & senjata *scope*
@@ -253,7 +254,7 @@ Kami menyambut **Beta Tester *hardware* asli** dan **Developer C++ / Switch Home
 - **Discord** *(NS3DX+ / CarlNX)*: [https://discord.gg/zmZqHVWUhZ](https://discord.gg/zmZqHVWUhZ)
 - **Grup WhatsApp**: [https://chat.whatsapp.com/LQ6Cns1es4vDcpIZIrSj9H](https://chat.whatsapp.com/LQ6Cns1es4vDcpIZIrSj9H)
 - **Saluran WhatsApp**: [https://whatsapp.com/channel/0029VbEK9YIJJhzdSMyR4B3L](https://whatsapp.com/channel/0029VbEK9YIJJhzdSMyR4B3L)
-- **Donasi Opsional (Tako)**: [https://tako.id/hananookleafproject/gift](https://tako.id/hananookleafproject/gift) *(100% sukarela — CarlNX akan selalu gratis sepenuhnya dan open-source)*
+- **Donasi Opsional (Tako)**: [https://tako.id/hananookleafproject/gift](https://tako.id/hananookleafproject/gift) — mendukung pembayaran dari **Indonesia & Internasional** (Kartu, QRIS, e-wallet) *(100% sukarela — CarlNX akan selalu gratis sepenuhnya dan open-source)*
 
 ### Kredit
 - **[Almamu/sa_modern](https://github.com/Almamu/sa_modern)** — Dekompilasi C++ *matching* *upstream* GTA: San Andreas PC v1.0

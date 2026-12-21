@@ -331,6 +331,7 @@ bool PortSwitchLogDue(unsigned count);  // for a repeated error: true the 1st, 1
 bool PortSwitchDiagOpen(const char *path, const char *header);
 void PortSwitchDiagPush(int level, const char *line, unsigned size);
 void PortSwitchDiagFlush(void);
+void PortSwitchDiagLogSummary(void);  // the session's slowest SD write, for a clean shutdown
 void PortSwitchDiagClose(void);
 void PortSwitchDiagCaptureStderr(void);
 void PortSwitchBreadcrumb(const char *what, int a, int b);  // `what` is a literal

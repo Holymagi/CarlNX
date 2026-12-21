@@ -29,9 +29,9 @@ class CAEStreamThread
     int m_trackLengthMs;  // 0x2c
     int m_activeTrackID;  // 0x30
     int m_playingTrackID;  // 0x34
-    CRITICAL_SECTION m_mutex;  // 0x38
+    CRITICAL_SECTION m_mutex;  // 0x38. On the Switch it guards PlayTrack's request alone, for a few copies
 #ifdef __SWITCH__
-    int m_nLoading;  // the thread is opening a request's tracks (outside m_mutex); atomic
+    int m_nLoading;  // the thread is opening and decoding a request's tracks (outside m_mutex); atomic
 #endif
 public:
     CAEStreamThread();
@@ -54,6 +54,9 @@ public:
     bool IsTrackLoading();
 #endif
 private:
+#ifdef __SWITCH__
+    bool IsRequestPending();
+#endif
     void Service();
     static DWORD WINAPI MainLoop(void *pData);
 };

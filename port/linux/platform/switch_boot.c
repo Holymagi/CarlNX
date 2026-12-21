@@ -1533,4 +1533,31 @@ int PortSwitchShowCustomSplash(int splashId)
     RestoreSwitchGLState(&savedGL);
     return 1;
 }
+
+// ---- OpenAL Soft's output rate ----
+//
+// OpenAL Soft 1.21.1's SDL2 backend opens SDL's device in alcOpenDevice, before it reads alsoft.ini's "frequency", at
+// its built-in 44100 Hz, and afterwards keeps the rate it got: no setting changes it. The console's output is 48000 Hz,
+// so every sound was resampled to 44100 and back. The linker's --wrap=SDL_OpenAudioDevice sends OpenAL's call here (the
+// only one in the .nro); it's told the rate it got in `obtained`, as by SDL, and mixes at that
+SDL_AudioDeviceID __real_SDL_OpenAudioDevice(const char *device, int iscapture, const SDL_AudioSpec *desired,
+                                             SDL_AudioSpec *obtained, int allowedChanges);
+SDL_AudioDeviceID __wrap_SDL_OpenAudioDevice(const char *device, int iscapture, const SDL_AudioSpec *desired,
+                                             SDL_AudioSpec *obtained, int allowedChanges)
+{
+    // without `obtained` the caller couldn't learn the rate
+    if (!iscapture && desired && obtained && desired->freq == 44100) {
+        SDL_AudioSpec native = *desired;
+        native.freq = 48000;
+        SDL_AudioDeviceID id = __real_SDL_OpenAudioDevice(device, iscapture, &native, obtained, allowedChanges);
+        if (id != 0) {
+            PortSwitchLogInfo("[OpenAL] SDL output opened at %d Hz, %u frames a buffer (OpenAL Soft asked for %d Hz)",
+                              obtained->freq, (unsigned)obtained->samples, desired->freq);
+            return id;
+        }
+        PortSwitchLogInfo("[OpenAL] SDL output didn't open at 48000 Hz (%s): trying %d Hz", SDL_GetError(),
+                          desired->freq);
+    }
+    return __real_SDL_OpenAudioDevice(device, iscapture, desired, obtained, allowedChanges);
+}
 #endif

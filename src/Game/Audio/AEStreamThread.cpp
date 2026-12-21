@@ -12,6 +12,25 @@
 
 // The numbers left bare in this file (#4452): the thread's 5 ms service period and its 100 ms sleep a loop
 
+#ifdef __SWITCH__
+extern "C" void PortSwitchLogInfo(const char *format, ...) __attribute__((format(printf, 1, 2)));
+extern "C" void PortSwitchLogWarn(const char *format, ...) __attribute__((format(printf, 1, 2)));
+extern "C" bool PortSwitchLogDue(unsigned count);
+
+#define SLOW_REQUEST_MS 20  // PlayTrack's wait for the request lock, on the game's thread: a warning
+#define SLOW_TRACK_MS 500  // a track's opening and first buffer, on the stream thread: noted
+
+// CarlNX v0.7.0: the game's thread stood still for up to 4.4 s on a retune. PlayTrack took m_mutex, which Service held
+// while it decoded a new track's whole first buffer (768 KB). Now m_mutex guards the request's fields alone and is never
+// held across a decode, a file or an OpenAL call; the stream thread alone works on the channel for a request, the stop
+// of a track that was ready and never played included; and GetTrackPlayTime hides that track's READY until the
+// request is done, as its caller would start the old track for the new one
+static UInt32 NowMs()
+{
+    return (UInt32)CAEAudioUtility::GetCurrentTimeInMilliseconds();
+}
+#endif
+
 CAEStreamThread::CAEStreamThread()
 {
 }
@@ -142,10 +161,15 @@ DWORD WINAPI CAEStreamThread::MainLoop(void *pData)
 void CAEStreamThread::PlayTrack(unsigned int TrackID, int NextTrackID, unsigned int StartOffsetMs, char TrackFlags,
                                 bool bUserTrack, bool bUserNextTrack)
 {
+#ifdef __SWITCH__
+    const UInt32 StartMs = NowMs();
+#endif
     EnterCriticalSection(&m_mutex);
 
+#ifndef __SWITCH__
     if (m_pStreamingChannel->GetPlayTime() == STREAM_STATUS_READY)
         m_pStreamingChannel->Stop();
+#endif
 
     m_trackID = TrackID;
     m_nextTrackID = NextTrackID;
@@ -154,9 +178,21 @@ void CAEStreamThread::PlayTrack(unsigned int TrackID, int NextTrackID, unsigned 
     m_bUserTrack = bUserTrack;
     m_bUserNextTrack = bUserNextTrack;
 
+#ifdef __SWITCH__
+    __atomic_store_n(&m_bNeedService, true, __ATOMIC_SEQ_CST);
+#else
     m_bNeedService = true;
+#endif
 
     LeaveCriticalSection(&m_mutex);
+
+#ifdef __SWITCH__
+    const UInt32 WaitedMs = NowMs() - StartMs;
+    static unsigned SlowRequests;
+    if (WaitedMs >= SLOW_REQUEST_MS && PortSwitchLogDue(++SlowRequests))
+        PortSwitchLogWarn("[Audio] the request for track %d waited %u ms for the stream thread, %u time(s) so far",
+                          (int)TrackID, (unsigned)WaitedMs, SlowRequests);
+#endif
 }
 
 // unlike Android's, it decodes Ogg Vorbis or a user track, only holds the mutex while it services, and doesn't test
@@ -201,16 +237,27 @@ void CAEStreamThread::Service()
     TrackFlags = m_trackFlags;
     StartOffsetMs = m_startOffsetMs;
 
+#ifdef __SWITCH__
+    // before the request is taken, so that IsRequestPending sees one or the other
+    __atomic_store_n(&m_nLoading, 1, __ATOMIC_SEQ_CST);
+    __atomic_store_n(&m_bNeedService, false, __ATOMIC_SEQ_CST);
+
+    LeaveCriticalSection(&m_mutex);
+
+    const UInt32 StartMs = NowMs();
+
+    // the last request's track, ready and never played: PlayTrack's stop
+    if (m_pStreamingChannel->GetPlayTime() == STREAM_STATUS_READY)
+        m_pStreamingChannel->Stop();
+
+    const bool bSamePlayingTrack = (NextTrackID != -1 && m_pStreamingChannel->GetPlayingTrackID() == (int)TrackID);
+#else
     bool bSamePlayingTrack = (NextTrackID != -1 && m_pStreamingChannel->GetPlayingTrackID() == TrackID);
 
-#ifdef __SWITCH__
-    // before the request is taken, so that IsTrackLoading sees one or the other
-    __atomic_store_n(&m_nLoading, 1, __ATOMIC_SEQ_CST);
-    __atomic_thread_fence(__ATOMIC_SEQ_CST);
-#endif
     m_bNeedService = false;
 
     LeaveCriticalSection(&m_mutex);
+#endif
 
     // Buka file SD Card & inisialisasi/seek Ogg Vorbis di luar m_mutex agar main thread tidak freeze
     if (NextTrackID != -1)
@@ -264,6 +311,12 @@ void CAEStreamThread::Service()
         LeaveCriticalSection(&m_mutex);
         return;
     }
+
+#ifdef __SWITCH__
+    // a request made from here on waits for the next pass, and its PlayTrack doesn't wait for this one's decode
+    LeaveCriticalSection(&m_mutex);
+    const UInt32 OpenedMs = NowMs();
+#endif
 
     if (NextTrackID == -1)
         m_pStreamingChannel->SetNextStream(NULL);
@@ -325,16 +378,34 @@ void CAEStreamThread::Service()
 
 #ifdef __SWITCH__
     __atomic_store_n(&m_nLoading, 0, __ATOMIC_SEQ_CST);
-#endif
+
+    const UInt32 DoneMs = NowMs();
+    if (DoneMs - StartMs >= SLOW_TRACK_MS)
+        PortSwitchLogInfo("[Audio] track %d %s after %u ms on the stream thread (open %u, first buffer %u)",
+                          (int)TrackID, m_bInvalidTrack ? "NOT opened" : "loaded", (unsigned)(DoneMs - StartMs),
+                          (unsigned)(OpenedMs - StartMs), (unsigned)(DoneMs - OpenedMs));
+#else
     LeaveCriticalSection(&m_mutex);
+#endif
 }
 
 // unlike Android's, it doesn't test for the streaming channel
 long int CAEStreamThread::GetTrackPlayTime()
 {
+#ifdef __SWITCH__
+    // the request first, then the status: done, and the status read after it is the new track's
+    const bool bPending = IsRequestPending();
+
+    if (m_bInvalidTrack)
+        return STREAM_STATUS_NO_TRACK;
+
+    const long int PlayTime = m_pStreamingChannel->GetPlayTime();
+    return bPending && PlayTime == STREAM_STATUS_READY ? STREAM_STATUS_STOPPED : PlayTime;
+#else
     if (!m_bInvalidTrack)
         return m_pStreamingChannel->GetPlayTime();
     return STREAM_STATUS_NO_TRACK;
+#endif
 }
 
 int CAEStreamThread::GetTrackLengthMs()
@@ -358,8 +429,7 @@ void CAEStreamThread::StopTrack()
 }
 
 #ifdef __SWITCH__
-// CarlNX: both for the game's thread, which is the one that makes the requests (PlayTrack, StopTrack). Neither takes
-// m_mutex, which the stream thread holds while it decodes a new track's first buffer
+// CarlNX: all for the game's thread, which is the one that makes the requests (PlayTrack, StopTrack). None takes m_mutex
 
 // whether the active track is one of the user's, whose IDs are the user tracks' own and mean nothing to CAETrackLoader
 bool CAEStreamThread::IsUserTrack()
@@ -374,10 +444,15 @@ bool CAEStreamThread::IsUserTrack()
     return m_bUserTrack || m_bUserNextTrack;
 }
 
+// whether a track asked for isn't in yet
+bool CAEStreamThread::IsRequestPending()
+{
+    return __atomic_load_n(&m_bNeedService, __ATOMIC_SEQ_CST) || __atomic_load_n(&m_nLoading, __ATOMIC_SEQ_CST) != 0;
+}
+
 // whether a request is waiting, being opened, or waiting to stop
 bool CAEStreamThread::IsTrackLoading()
 {
-    return __atomic_load_n(&m_bNeedService, __ATOMIC_SEQ_CST) || __atomic_load_n(&m_nLoading, __ATOMIC_SEQ_CST) != 0 ||
-           __atomic_load_n(&m_bShouldStop, __ATOMIC_SEQ_CST);
+    return IsRequestPending() || __atomic_load_n(&m_bShouldStop, __ATOMIC_SEQ_CST);
 }
 #endif

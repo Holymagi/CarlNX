@@ -44,6 +44,47 @@ extern unsigned portRateQueueFlushes, portRateQueueFinishes;
 // queue's own once-a-second trace (TraceRate) stays on $GTASA_PORT_RATE
 extern bool portRateTrace;
 #define RQ_MAIN_WAIT_TRACE (rateTrace || portRateTrace)
+// CarlNX v0.7.0: for the same tracer, what the queue's thread spent its time on while the main thread waited. Totals
+// since the start, written by the queue's thread alone and read by the main thread. Commands of no kind here (state,
+// buffers, targets) aren't timed: they're most of them and take the least
+enum
+{
+    RQ_TIMED_SHADER,
+    RQ_TIMED_TEXTURE,
+    RQ_TIMED_DRAW,
+    RQ_TIMED_SWAP,
+    RQ_TIMED_IDLE,
+    RQ_TIMED_KINDS,
+};
+extern unsigned long long portRqTimedNs[RQ_TIMED_KINDS];
+extern unsigned portRqTimedCount[RQ_TIMED_KINDS];
+
+static int TimedKind(RQCommand cmd)
+{
+    switch (cmd)
+    {
+    case rqBuildShader:
+        return RQ_TIMED_SHADER;
+    case rqInitTexture:
+    case rqTextureMip:
+        return RQ_TIMED_TEXTURE;
+    case rqDrawIndexed:
+    case rqDrawNonIndexed:
+        return RQ_TIMED_DRAW;
+    case rqSwapBuffers:
+        return RQ_TIMED_SWAP;
+    default:
+        return RQ_TIMED_KINDS;
+    }
+}
+
+unsigned long long RQ_Nanoseconds();
+
+static void NoteTimed(int kind, unsigned long long start)
+{
+    __atomic_fetch_add(&portRqTimedNs[kind], RQ_Nanoseconds() - start, __ATOMIC_RELAXED);
+    __atomic_fetch_add(&portRqTimedCount[kind], 1u, __ATOMIC_RELAXED);
+}
 #else
 #define RQ_MAIN_WAIT_TRACE rateTrace
 #endif
@@ -125,6 +166,19 @@ char *RenderQueue::ProcessCommand(char *curPointer)
     curPointer += sizeof(unsigned int);
     unsigned short flags = command >> 16;
     RQCommand cmd = (RQCommand)(command & 0xffff);
+#ifdef __SWITCH__
+    if (portRateTrace)
+    {
+        const int kind = TimedKind(cmd);
+        if (kind != RQ_TIMED_KINDS)
+        {
+            const unsigned long long start = RQ_Nanoseconds();
+            commands[cmd](curPointer);
+            NoteTimed(kind, start);
+            return curPointer;
+        }
+    }
+#endif
     commands[cmd](curPointer);
     return curPointer;
 }
@@ -287,9 +341,13 @@ unsigned int GraphicsThread(void *data)
         }
         if (!processed)
         {
-            unsigned long long start = rateTrace ? RQ_Nanoseconds() : 0;
+            unsigned long long start = RQ_MAIN_WAIT_TRACE ? RQ_Nanoseconds() : 0;
             // PC: sleeps until there is work (Android's: OS_ThreadSleep(30))
             PortRenderQueueSleep(GraphicsThreadHasWork);
+#ifdef __SWITCH__
+            if (start && portRateTrace)
+                NoteTimed(RQ_TIMED_IDLE, start);
+#endif
             if (rateTrace)
             {
                 rateSleeps++;

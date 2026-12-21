@@ -66,10 +66,10 @@
 - **Critical Render-Queue Heap Corruption Fix:** Resolved an intermittent memory overwrite in `ES2Shader::Select()` (reserved at 2,048 bytes with dynamic queue growth and `[RenderQueue] OVERRUN` safety logging — verified across multi-hour real-Switch soak tests with zero crashes/overruns).
 - **Local NRO-to-NSP Forwarder Guide & Proven Foundation:** Includes a concise, legal-safe, local-only bring-your-own-keys guide ([`docs/nro-to-nsp-forwarder.md`](docs/nro-to-nsp-forwarder.md)), silent interior audio fix, 2D radial deadzone + `MODERN`/`PS2 CLASSIC` layout toggle, native C11 **SaltyNX / Status Monitor** telemetry, HD Rumble, and **Kenney CC0** Switch icons.
 
-### Coming in `v0.7.0 BETA` (On `main` / Final Hardware QA)
+### Coming in `v0.7.0 BETA` (PRs #1–#3 Hardware-Verified / PR #4 Next)
 - **Diagnostic Logging & Crash Reports Overhaul (Merged):** Non-blocking 64 KB RAM logger on core 2 (eliminates periodic 10s SD flush hitches), privacy-safe Switch hardware/emulator fingerprint, startup config/path audit, full `stderr`/OpenAL/GL/pool error capture, and `__libnx_exception_handler` crash dumps with `.nro`-relative `addr2line` offsets & 32 breadcrumbs.
 - **Boot Intro Video Restoration (Merged):** Lightweight MIT **`pl_mpeg`** MPEG-1/MP2 playback for user-supplied `movies/Logo.mpg` and `movies/GTAtitles.mpg` with aspect-preserved black bars, 150 ms drift-safe skip latch, clean HOME-quit teardown, and single-line BYOA fallback when missing (verified on Switch V2 stock Handheld clocks with **0 dropped frames**).
-- **Frame Pacing & Audio Polish (Final Hardware QA):** Lowrider/rhythm minigame SD track-header caching (fixing the sustained 16–17 FPS drop back to smooth 30 FPS), non-blocking radio retuning track requests, native Switch **`48000 Hz`** OpenAL SDL output wrapper, single-call in-place Camera Gallery readback (eliminating 1.1s photo freezes), `rq_wait` breakdown profiling, and sleep/wake delta filtering.
+- **Frame Pacing & Audio Polish (Hardware QA Passed):** Lowrider/rhythm minigame SD track-header caching (fixing the sustained 16–17 FPS drop back to smooth 30 FPS), non-blocking radio retuning track requests, native Switch **`48000 Hz`** OpenAL SDL output wrapper, single-call in-place Camera Gallery readback (eliminating 1.1s photo freezes), `rq_wait` breakdown profiling, and sleep/wake delta filtering.
 
 ---
 
@@ -80,7 +80,7 @@
 | **Boot & Display** | ✅ | Boots cleanly via Title Takeover; auto-scales **720p Handheld / 1080p Docked**; native RenderWare intro splashes |
 | **Intro Videos (`Logo.mpg` / `GTAtitles.mpg`)** | ✅ | Restored on `main` (`v0.7.0`) via pinned MIT `pl_mpeg` (0 dropped frames on Switch V2 stock clocks; BYOA fallback if omitted) |
 | **In-Game / Free Roam** | ✅ | Stable `cdstream` (`pread` + mutex); render-queue heap overrun fixed; **58–60 FPS** (light OC) / **46–52 FPS avg** (stock) |
-| **Audio (SFX, Dialogue & Radio)** | ✅ | **OpenAL Soft 1.21.1** + **Vorbis** using original PC v1.0 `audio/` files; silent interior stalls fixed; native `48000 Hz` & retuning stall fixes in `v0.7.0` QA |
+| **Audio (SFX, Dialogue & Radio)** | ✅ | **OpenAL Soft 1.21.1** + **Vorbis** using original PC v1.0 `audio/` files; silent interior stalls fixed; native `48000 Hz` & retuning stall fixes verified on hardware (`v0.7.0`) |
 | **Walkman Mode (On-Foot Radio)** | ✅ | Reuses native radio stream on foot (`AUDIO` tab in Debug Menu), interior ambience yield, vehicle carryover & `settings.ini` persistence |
 | **User Track Player** | ✅ | `.mp3` (`dr_mp3` + seek table), `.ogg`, `.wav` in `user/User Tracks/`; guarded rapid skip & `GetBeatInfo` FPS/crash fix |
 | **Handheld Touchscreen** | ✅ | Native C11 `libnx` touch for Pause/Main menus, Map (pan/pinch/waypoint) & Debug Menu; hidden PC cursor; no-op in gameplay & Docked |
@@ -198,7 +198,7 @@ Output binary: `build/switch/gta_sa.nro`. See [`CONTRIBUTING.md`](CONTRIBUTING.m
 ## 🐞 Known Issues
 
 ### Being Resolved in `v0.7.0 BETA`
-- Occasional driving/streaming render-queue (`rq_wait`) frame spikes (currently profiled in `v0.7.0` PR #3 to determine if load-time shader prebuild caching is needed).
+- Occasional short hitches while driving fast through San Fierro, caused by texture uploads on Mesa/nouveau (`v0.7.0` profiling confirmed shader compiles are not involved) — texture-upload pacing targeted for `v0.8.0`.
 - Rare cutscene / beat-track load handoff waits inside `AudioEngine.cpp` (monitored during `v0.7.0` hardware QA).
 - In `v0.6.0 BETA` (fixed in upcoming `v0.7.0`): Lowrider/rhythm minigame 16–17 FPS drop, radio retuning stalls, `44100 Hz` OpenAL initialization, 1.1 s Camera Gallery photo freeze, 10s log flush hitches, and skipped intro `.mpg` videos.
 
@@ -207,10 +207,11 @@ Output binary: `build/switch/gta_sa.nro`. See [`CONTRIBUTING.md`](CONTRIBUTING.m
 ## 🛠️ Roadmap
 
 ### Active & Upcoming
-- **`v0.7.0 BETA` (Diagnostic Logging, Intro Videos & Performance/Audio Polish — Final QA)**
+- **`v0.7.0 BETA` (Diagnostic Logging, Intro Videos, Performance/Audio Polish & Cheats — PR #4 Next, Then Release)**
   - [x] **PR #1 — Diagnostic Logging Overhaul (`carlnx.log`)**: Startup path & config audit, privacy-safe Switch hardware vs. emulator fingerprint, 64 KB non-blocking core-2 writer thread, engine/OpenAL/GL error capture, and `__libnx_exception_handler` crash offsets
   - [x] **PR #2 — Boot Intro Video Restoration**: Pinned MIT `pl_mpeg` playback of `movies/Logo.mpg` & `movies/GTAtitles.mpg` with BYOA fallback and drift-safe controller/touchscreen skip (verified 0 dropped frames on Switch V2 stock clocks)
-  - [ ] **PR #3 — Frame Pacing & Audio Polish *(Hardware QA)***: Lowrider/beat minigame 30 FPS track-header caching, non-blocking radio retuning, native `48000 Hz` OpenAL SDL wrapper, single-call Camera Gallery readback, `rq_wait` shader/upload profiling, and sleep/SD-write logging hygiene
+  - [x] **PR #3 — Frame Pacing & Audio Polish *(Hardware QA Passed)***: Lowrider/beat minigame 30 FPS track-header caching, non-blocking radio retuning, native `48000 Hz` OpenAL SDL wrapper, single-call Camera Gallery readback, `rq_wait` shader/upload profiling, and sleep/SD-write logging hygiene
+  - [ ] **PR #4 — PC Cheat Keyboard & Vehicle Spawner**: Native Switch keyboard (`swkbd`) entry for official PC v1.0 cheat codes, completed vehicle spawn cheats, and a Quick Vehicle & Motorcycle Spawner in the Debug Menu
 - **`v0.8.0 BETA RC` (Controls & Vanilla Feature Freeze)**
   - [ ] **PR #1 — Custom Button Remapping**: Per-mode On-Foot & Vehicle remapping persisted in `settings.ini` with dynamic Switch prompt icons
   - [ ] **PR #2 — Optional Gyro Aiming**: C11 `libnx` six-axis sensor aiming (`HidSixAxisSensorState`, OFF by default) for free-aim & scoped weapons
@@ -253,7 +254,7 @@ We welcome **real-hardware Beta Testers** and **C++ / Switch Homebrew Developers
 - **Discord** *(NS3DX+ / CarlNX)*: [https://discord.gg/zmZqHVWUhZ](https://discord.gg/zmZqHVWUhZ)
 - **WhatsApp Group**: [https://chat.whatsapp.com/LQ6Cns1es4vDcpIZIrSj9H](https://chat.whatsapp.com/LQ6Cns1es4vDcpIZIrSj9H)
 - **WhatsApp Channel**: [https://whatsapp.com/channel/0029VbEK9YIJJhzdSMyR4B3L](https://whatsapp.com/channel/0029VbEK9YIJJhzdSMyR4B3L)
-- **Optional Donation (Tako)**: [https://tako.id/hananookleafproject/gift](https://tako.id/hananookleafproject/gift) *(100% optional — CarlNX will always remain completely free and open-source)*
+- **Optional Donation (Tako)**: [https://tako.id/hananookleafproject/gift](https://tako.id/hananookleafproject/gift) — supports **Indonesia & International** payments (Cards, QRIS, e-wallets) *(100% optional — CarlNX will always remain completely free and open-source)*
 
 ### Credits
 - **[Almamu/sa_modern](https://github.com/Almamu/sa_modern)** — Upstream matching C++ decompilation of GTA: San Andreas PC v1.0

@@ -45,7 +45,9 @@ static bool    s_stopWriter;
 static Mutex  s_ioLock;
 static int    s_logFd = -1;
 static char   s_chunk[DIAG_CHUNK_SIZE];
-static u32    s_worstWriteMs;
+static u32    s_worstWriteMs;    // since the last report
+static u32    s_sessionWorstMs;  // since the start: atomic, as is the count of the slow ones
+static u32    s_sessionSlowWrites;
 static Thread s_writer;
 static bool   s_writerRunning;
 
@@ -111,6 +113,10 @@ static void DrainLocked(bool sync)
     u32 took = (u32)(DiagMilliseconds() - start);
     if (took > s_worstWriteMs)
         s_worstWriteMs = took;
+    if (took > __atomic_load_n(&s_sessionWorstMs, __ATOMIC_RELAXED))
+        __atomic_store_n(&s_sessionWorstMs, took, __ATOMIC_RELAXED);
+    if (took >= DIAG_SLOW_WRITE_MS)
+        __atomic_fetch_add(&s_sessionSlowWrites, 1, __ATOMIC_RELAXED);
 }
 
 static void WriterMain(void *unused)
@@ -231,6 +237,13 @@ bool PortSwitchDiagOpen(const char *path, const char *header)
     mutexUnlock(&s_ioLock);
     StartWriter();
     return true;
+}
+
+void PortSwitchDiagLogSummary(void)
+{
+    PortSwitchLogInfo("[Log] slowest SD write this session: %u ms (%u of %d ms or longer)",
+                      (unsigned)__atomic_load_n(&s_sessionWorstMs, __ATOMIC_RELAXED),
+                      (unsigned)__atomic_load_n(&s_sessionSlowWrites, __ATOMIC_RELAXED), DIAG_SLOW_WRITE_MS);
 }
 
 void PortSwitchDiagClose(void)

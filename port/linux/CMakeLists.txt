@@ -687,8 +687,10 @@ if(DEFINED ENV{DEVKITPRO})
   target_link_directories(gta_sa PRIVATE "$ENV{DEVKITPRO}/portlibs/switch/lib")
   target_link_directories(gta_sa PRIVATE "$ENV{DEVKITPRO}/libnx/lib")
   target_link_libraries(gta_sa PRIVATE gtasa_port_flags vorbisfile vorbis ogg m)
-  # --wrap=abort: the crash report's (platform/switch_diag.c)
+  # --wrap=abort: the crash report's (platform/switch_diag.c). --wrap=SDL_OpenAudioDevice: OpenAL Soft's output at
+  # 48000 Hz (platform/switch_boot.c)
   target_link_options(gta_sa PRIVATE "-specs=$ENV{DEVKITPRO}/libnx/switch.specs" -Wl,--wrap=abort
+                      -Wl,--wrap=SDL_OpenAudioDevice
                       "-Wl,-Map,${CMAKE_CURRENT_BINARY_DIR}/gta_sa.map")
 else()
   target_link_libraries(gta_sa PRIVATE gtasa_port_flags pthread m ${CMAKE_DL_LIBS})

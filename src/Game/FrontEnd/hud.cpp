@@ -2204,7 +2204,10 @@ void CHud::DrawAfterFade()
 #ifndef CARLNX_BETA_BUILD
         CarlNXTelemetryPoll(true);
 #endif
-        static DWORD s_telWindowStart = 0;
+        // the window's length is the sum of its frames': a pause, and a frame the console slept or the HOME menu
+        // suspended the game in (as long as osw_linux.cpp's SWITCH_SUSPENDED_NS), aren't play and don't count
+        const DWORD kSuspendedMs = 10000;
+        static DWORD s_telActiveMs = 0;
         static DWORD s_prevFrameTick = 0;
         static unsigned int s_telFrames = 0;
         static DWORD s_worstSpikeMs = 0;
@@ -2217,18 +2220,17 @@ void CHud::DrawAfterFade()
         }
         else
         {
-            if (s_telWindowStart == 0)
-                s_telWindowStart = nowTick;
-            if (s_prevFrameTick != 0)
+            DWORD dt = s_prevFrameTick != 0 ? nowTick - s_prevFrameTick : kSuspendedMs;
+            if (dt < kSuspendedMs)
             {
-                DWORD dt = nowTick - s_prevFrameTick;
                 if (dt > s_worstSpikeMs)
                     s_worstSpikeMs = dt;
+                s_telActiveMs += dt;
+                s_telFrames++;
             }
             s_prevFrameTick = nowTick;
-            s_telFrames++;
 
-            DWORD elapsedMs = nowTick - s_telWindowStart;
+            DWORD elapsedMs = s_telActiveMs;
             if (elapsedMs >= 10000)
             {
                 double avgFps = (double)s_telFrames * 1000.0 / (double)elapsedMs;
@@ -2255,7 +2257,7 @@ void CHud::DrawAfterFade()
                 PortSwitchLog("[Telemetry] avg_fps=%.1f worst_spike=%ums radio=%s free_heap=%.1fMB (used=%.1f/%.1fMB)",
                               avgFps, (unsigned)s_worstSpikeMs, radioBuf, freeMB, usedMB, totalMB);
 
-                s_telWindowStart = nowTick;
+                s_telActiveMs = 0;
                 s_telFrames = 0;
                 s_worstSpikeMs = 0;
             }
