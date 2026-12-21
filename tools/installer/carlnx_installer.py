@@ -37,7 +37,7 @@ class AppConfig:
     DISCORD_INVITE_URL = "https://discord.gg/zmZqHVWUhZ"
     # Sole donation link: Indonesia & International (cards, QRIS, e-wallets)
     TAKO_URL = "https://tako.id/hananookleafproject/gift"
-    DOWNGRADE_TOOLS_URL = "https://www.gtagarage.com/mods/show.php?id=24496"
+    DOWNGRADE_TOOLS_URL = "https://github.com/Zalexanninev15/Jetpack-Downgrader/releases"
 
     # Bisa di-override saat build lewat env var CARLNX_LOG_SALT
     LOG_SIGNING_SALT = os.environ.get("CARLNX_LOG_SALT", "GANTON_RC_2026_SIG_V1")
@@ -141,7 +141,7 @@ I18N: Dict[str, Dict[str, str]] = {
         "btn_browse": "Browse...",
         "btn_auto_detect": "Auto-Detect",
         "status_waiting": "Waiting for GTA San Andreas folder selection...",
-        "btn_downgrade": "GTA SA Downgrade Tools",
+        "btn_downgrade": "Jetpack Downgrader",
         "sec2_title": "2. Target SD Card / Switch Output Folder",
         "lbl_target": "Target:",
         "ph_sd_dir": "Select SD Card root (e.g. E:\\) or Switch output folder...",
@@ -214,13 +214,13 @@ I18N: Dict[str, Dict[str, str]] = {
         "val_no_models": "BLOCKED — 'models' folder not found. Make sure this is the GTA SA root folder.",
         "val_alt_exe": (
             "NOT v1.0 — Detected 'gta-sa.exe' without v1.0 'gta_sa.exe'.\n"
-            "Please downgrade to v1.0 using GTA SA Tools first."
+            "Please downgrade to v1.0 using Jetpack Downgrader first."
         ),
         "val_no_exe": "BLOCKED — 'gta_sa.exe' not found in the game folder.",
         "val_piracy_note": " | Note: repack/piracy traces detected.",
         "val_wrong_size": (
             "NOT v1.0 — 'gta_sa.exe' size: {exe_size} bytes.{piracy_note}\n"
-            "Please downgrade to GTA SA v1.0 using GTA SA Tools before installing."
+            "Please downgrade to GTA SA v1.0 using Jetpack Downgrader before installing."
         ),
         "val_bad_audio": "BLOCKED — {audio_msg}\nUse GTA SA PC v1.0 with Full Audio to avoid crashes/0 FPS.",
         "val_pirated_dwyor": (
@@ -256,7 +256,7 @@ I18N: Dict[str, Dict[str, str]] = {
         "btn_browse": "Browse...",
         "btn_auto_detect": "Auto-Detect",
         "status_waiting": "Menunggu folder GTA San Andreas dipilih...",
-        "btn_downgrade": "Link Downgrade GTA SA Tools",
+        "btn_downgrade": "Jetpack Downgrader",
         "sec2_title": "2. Target SD Card / Folder Output Switch",
         "lbl_target": "Target:",
         "ph_sd_dir": "Pilih root SD Card (contoh: E:\\) atau folder output Switch...",
@@ -329,13 +329,13 @@ I18N: Dict[str, Dict[str, str]] = {
         "val_no_models": "DIBLOKIR — Folder 'models' tidak ditemukan. Pastikan ini root folder GTA SA.",
         "val_alt_exe": (
             "BUKAN v1.0 — Terdeteksi 'gta-sa.exe' tanpa 'gta_sa.exe' v1.0.\n"
-            "Silakan downgrade ke v1.0 menggunakan GTA SA Tools terlebih dahulu."
+            "Silakan downgrade ke v1.0 menggunakan Jetpack Downgrader terlebih dahulu."
         ),
         "val_no_exe": "DIBLOKIR — File 'gta_sa.exe' tidak ditemukan di folder game.",
         "val_piracy_note": " | Catatan: jejak repack/bajakan terdeteksi.",
         "val_wrong_size": (
             "BUKAN v1.0 — Ukuran 'gta_sa.exe': {exe_size} bytes.{piracy_note}\n"
-            "Silakan downgrade ke GTA SA v1.0 menggunakan GTA SA Tools sebelum install."
+            "Silakan downgrade ke GTA SA v1.0 menggunakan Jetpack Downgrader sebelum install."
         ),
         "val_bad_audio": "DIBLOKIR — {audio_msg}\nGunakan GTA SA PC v1.0 Full Audio agar tidak crash/0 FPS.",
         "val_pirated_dwyor": (
