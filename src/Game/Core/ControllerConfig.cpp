@@ -68,8 +68,139 @@ extern "C" void CarlNXSetSwitchControlLayout(int layout)
     s_nSwitchControlLayout = (layout != 0) ? CARLNX_LAYOUT_PS2_CLASSIC : CARLNX_LAYOUT_MODERN;
 }
 
+// ---- custom button remapping (v0.8.0) ----
+// The presets' tables (InitDefaultControlConfigJoyPad) stay as they are; a map per preset and context (on foot, in a
+// vehicle) turns the button pressed into the preset's button for it. A remap swaps two of a map's buttons, so each map
+// stays one to one: no action loses its button or shares one the preset doesn't. Only gameplay input goes through the
+// maps: the Pause Menu, the scripts' menus and the Debug Menu read the buttons themselves. Plus is always pause.
+enum
+{
+    CARLNX_NUM_LAYOUTS  = 2,
+    CARLNX_CONTEXT_FOOT = 0,
+    CARLNX_CONTEXT_CAR  = 1,
+    CARLNX_NUM_CONTEXTS = 2,
+};
+
+// [preset][context][button pressed] = the preset's button; 0 is the button itself
+static unsigned char s_switchButtonMap[CARLNX_NUM_LAYOUTS][CARLNX_NUM_CONTEXTS][JOYBUTTON_SIXTEEN + 1];
+
+static int SwitchMapButton(int layout, int context, int physical)
+{
+    if (physical < JOYBUTTON_ONE || physical > JOYBUTTON_SIXTEEN)
+        return NO_JOYBUTTONS;
+    const int mapped = s_switchButtonMap[layout][context][physical];
+    return mapped != 0 ? mapped : physical;
+}
+
+static int SwitchUnmapButton(int layout, int context, int logical)
+{
+    for (int b = JOYBUTTON_ONE; b <= JOYBUTTON_SIXTEEN; b++)
+    {
+        if (SwitchMapButton(layout, context, b) == logical)
+            return b;
+    }
+    return NO_JOYBUTTONS;
+}
+
+// whether the pad's buttons are a vehicle's now: AffectControllerStateOn_ButtonDown's PlayerDriving
+extern "C" int CarlNXIsSwitchVehicleContext(void)
+{
+    if (!FindPlayerVehicle())
+        return 0;
+    CPlayerPed *pPlayerPed = FindPlayerPed();
+    if (!pPlayerPed || pPlayerPed->GetPedState() != PED_DRIVING)
+        return 0;
+    return CPad::GetPad(0)->DisablePlayerControls == 0 ? 1 : 0;
+}
+
+extern "C" void CarlNXButtonMapReset(int layout, int context)
+{
+    if (layout < 0 || layout >= CARLNX_NUM_LAYOUTS || context < 0 || context >= CARLNX_NUM_CONTEXTS)
+        return;
+    memset(s_switchButtonMap[layout][context], 0, sizeof(s_switchButtonMap[layout][context]));
+}
+
+// settings.ini's text for a map: "default", or the preset's button for each of the 16 buttons in order
+extern "C" void CarlNXButtonMapFormat(int layout, int context, char *out, int size)
+{
+    bool isDefault = true;
+    for (int b = JOYBUTTON_ONE; b <= JOYBUTTON_SIXTEEN; b++)
+    {
+        if (SwitchMapButton(layout, context, b) != b)
+            isDefault = false;
+    }
+    if (isDefault)
+    {
+        snprintf(out, size, "default");
+        return;
+    }
+    int used = 0;
+    for (int b = JOYBUTTON_ONE; b <= JOYBUTTON_SIXTEEN && used < size; b++)
+        used += snprintf(out + used, size - used, b == JOYBUTTON_ONE ? "%d" : ",%d", SwitchMapButton(layout, context, b));
+}
+
+// 0, and the preset's own buttons, for text that isn't each button once with Plus in its place
+extern "C" int CarlNXButtonMapParse(int layout, int context, const char *text)
+{
+    CarlNXButtonMapReset(layout, context);
+    if (strcmp(text, "default") == 0)
+        return 1;
+
+    int values[JOYBUTTON_SIXTEEN];
+    char extra;
+    if (sscanf(text, "%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d%c", &values[0], &values[1], &values[2],
+               &values[3], &values[4], &values[5], &values[6], &values[7], &values[8], &values[9], &values[10],
+               &values[11], &values[12], &values[13], &values[14], &values[15], &extra) != JOYBUTTON_SIXTEEN)
+        return 0;
+
+    unsigned int seen = 0;
+    for (int i = 0; i < JOYBUTTON_SIXTEEN; i++)
+    {
+        if (values[i] < JOYBUTTON_ONE || values[i] > JOYBUTTON_SIXTEEN || (seen & (1u << values[i])) != 0)
+            return 0;
+        seen |= 1u << values[i];
+    }
+    if (values[JOYBUTTON_TWELVE - 1] != JOYBUTTON_TWELVE)
+        return 0;
+    for (int i = 0; i < JOYBUTTON_SIXTEEN; i++)
+        s_switchButtonMap[layout][context][i + 1] = (unsigned char)values[i];
+    return 1;
+}
+
+// The face buttons (bits 0-3) that were pressed in the Pause Menu and are still down as it closes: gameplay doesn't
+// see them until they're released, as any of them can be Fire now. One held since before the menu opened (B, PS2
+// CLASSIC's accelerator) goes on
+static bool         s_prevSwitchFrontendActive     = false;
+static unsigned int s_switchFrontendHeldMask       = 0;
+static unsigned int s_switchFrontendCloseIgnoreMask = 0;
+
+static void SyncSwitchFrontendLatch(const BYTE *rgb)
+{
+    unsigned int heldMask = 0;
+    for (int b = 0; b < 4; b++)
+    {
+        if ((rgb[b] & PAD_DI_BUTTON_DOWN) != 0)
+            heldMask |= (1u << b);
+    }
+
+    const bool active = FrontEndMenuManager.IsField5cSet() != 0;
+    if (active && !s_prevSwitchFrontendActive)
+    {
+        s_switchFrontendHeldMask        = heldMask;
+        s_switchFrontendCloseIgnoreMask = 0;
+    }
+    else if (!active && s_prevSwitchFrontendActive)
+        s_switchFrontendCloseIgnoreMask = heldMask & ~s_switchFrontendHeldMask;
+
+    s_switchFrontendHeldMask &= heldMask;
+    s_switchFrontendCloseIgnoreMask &= heldMask;
+    s_prevSwitchFrontendActive = active;
+}
+
 static void SyncSwitchMenuTransitionLatch(const BYTE *rgb)
 {
+    SyncSwitchFrontendLatch(rgb);
+
     const bool inMenu = (CMenuSystem::NumMenusInUse() > 0);
     const DWORD nowMs = GetTickCount();
 
@@ -258,6 +389,50 @@ int32 nUnusedB70178;
 CControllerConfigManager ControlsManager;
 
 #ifdef __SWITCH__
+// the button to press for an action in a context (0 on foot, 1 in a vehicle); NO_JOYBUTTONS if the preset has none
+extern "C" int CarlNXGetButtonForActionInContext(int action, int context)
+{
+    const int logical = ControlsManager.GetControllerKeyAssociatedWithAction((e_ControllerAction)action, JOY_STICK);
+    return SwitchUnmapButton(s_nSwitchControlLayout, context, logical);
+}
+
+// the same, in the action's own context, or for the ones both have (enter/exit, camera, yes and no) the player's now
+extern "C" int CarlNXGetButtonForAction(int action)
+{
+    int context;
+    switch (action)
+    {
+    case VEHICLE_ENTER_EXIT:
+    case CAMERA_CHANGE_VIEW_ALL_SITUATIONS:
+    case CONVERSATION_YES:
+    case CONVERSATION_NO:
+        context = CarlNXIsSwitchVehicleContext();
+        break;
+    default:
+        context = ControlsManager.GetActionType((e_ControllerAction)action) == IN_CAR ? CARLNX_CONTEXT_CAR
+                                                                                      : CARLNX_CONTEXT_FOOT;
+        break;
+    }
+    return CarlNXGetButtonForActionInContext(action, context);
+}
+
+// Gives an action the button, and the action's old button to what had that one. The old button, or 0 if the action has
+// none to give or the button is Plus
+extern "C" int CarlNXButtonMapAssign(int context, int action, int physical)
+{
+    const int old = CarlNXGetButtonForActionInContext(action, context);
+    if (old == NO_JOYBUTTONS || old == JOYBUTTON_TWELVE || physical < JOYBUTTON_ONE ||
+        physical > JOYBUTTON_SIXTEEN || physical == JOYBUTTON_TWELVE)
+        return NO_JOYBUTTONS;
+
+    unsigned char *map = s_switchButtonMap[s_nSwitchControlLayout][context];
+    const int oldLogical = SwitchMapButton(s_nSwitchControlLayout, context, old);
+    const int newLogical = SwitchMapButton(s_nSwitchControlLayout, context, physical);
+    map[old]      = (unsigned char)newLogical;
+    map[physical] = (unsigned char)oldLogical;
+    return old;
+}
+
 extern "C" void CarlNXTickSwitchMenuTransitionLatch(void)
 {
     SyncSwitchMenuTransitionLatch(ControlsManager.m_NewJoyState.rgbButtons);
@@ -304,7 +479,7 @@ extern "C" Int16 CarlNXFilterScriptPadState(UInt16 padNumber, UInt16 buttonNumbe
             const int confirmIdx = s_bSwitchSwapConfirmCancel ? (JOYBUTTON_TWO - 1) : (JOYBUTTON_ONE - 1);
             if ((s_switchMenuOpenIgnoreMask & (1u << confirmIdx)) != 0)
                 return 0;
-            Int32 accelBtn = ControlsManager.GetControllerKeyAssociatedWithAction(VEHICLE_ACCELERATE, JOY_STICK);
+            Int32 accelBtn = CarlNXGetButtonForAction(VEHICLE_ACCELERATE);
             if ((rgb[confirmIdx] & PAD_DI_BUTTON_DOWN) != 0)
                 return PAD_BUTTON_DOWN;
             if (accelBtn >= JOYBUTTON_ONE && accelBtn <= JOYBUTTON_SIXTEEN &&
@@ -317,7 +492,7 @@ extern "C" Int16 CarlNXFilterScriptPadState(UInt16 padNumber, UInt16 buttonNumbe
             const int cancelIdx = s_bSwitchSwapConfirmCancel ? (JOYBUTTON_ONE - 1) : (JOYBUTTON_TWO - 1);
             if ((s_switchMenuOpenIgnoreMask & (1u << cancelIdx)) != 0)
                 return 0;
-            Int32 exitBtn = ControlsManager.GetControllerKeyAssociatedWithAction(VEHICLE_ENTER_EXIT, JOY_STICK);
+            Int32 exitBtn = CarlNXGetButtonForAction(VEHICLE_ENTER_EXIT);
             if ((rgb[cancelIdx] & PAD_DI_BUTTON_DOWN) != 0)
                 return PAD_BUTTON_DOWN;
             if (exitBtn >= JOYBUTTON_ONE && exitBtn <= JOYBUTTON_SIXTEEN &&
@@ -328,7 +503,7 @@ extern "C" Int16 CarlNXFilterScriptPadState(UInt16 padNumber, UInt16 buttonNumbe
         return currentVal;
     }
 
-    if (s_switchMenuCloseIgnoreMask != 0 && buttonNumber >= 14 && buttonNumber <= 17)
+    if ((s_switchMenuCloseIgnoreMask != 0 || s_switchFrontendCloseIgnoreMask != 0) && buttonNumber >= 14 && buttonNumber <= 17)
         return 0;
 
     CPad *pPad0 = CPad::GetPad(0);
@@ -336,8 +511,8 @@ extern "C" Int16 CarlNXFilterScriptPadState(UInt16 padNumber, UInt16 buttonNumbe
     {
         if (buttonNumber == 16) // ButtonCross: Proceed (PED_SPRINT = B)
         {
-            Int32 sprintBtn = ControlsManager.GetControllerKeyAssociatedWithAction(PED_SPRINT, JOY_STICK);
-            Int32 accelBtn  = ControlsManager.GetControllerKeyAssociatedWithAction(VEHICLE_ACCELERATE, JOY_STICK);
+            Int32 sprintBtn = CarlNXGetButtonForAction(PED_SPRINT);
+            Int32 accelBtn  = CarlNXGetButtonForAction(VEHICLE_ACCELERATE);
             if (sprintBtn >= JOYBUTTON_ONE && sprintBtn <= JOYBUTTON_SIXTEEN &&
                 (rgb[sprintBtn - 1] & PAD_DI_BUTTON_DOWN) != 0)
                 return PAD_BUTTON_DOWN;
@@ -348,8 +523,8 @@ extern "C" Int16 CarlNXFilterScriptPadState(UInt16 padNumber, UInt16 buttonNumbe
         }
         else if (buttonNumber == 14) // ButtonSquare: Increase Wager (PED_JUMPING = A)
         {
-            Int32 jumpBtn  = ControlsManager.GetControllerKeyAssociatedWithAction(PED_JUMPING, JOY_STICK);
-            Int32 brakeBtn = ControlsManager.GetControllerKeyAssociatedWithAction(VEHICLE_BRAKE, JOY_STICK);
+            Int32 jumpBtn  = CarlNXGetButtonForAction(PED_JUMPING);
+            Int32 brakeBtn = CarlNXGetButtonForAction(VEHICLE_BRAKE);
             if (jumpBtn >= JOYBUTTON_ONE && jumpBtn <= JOYBUTTON_SIXTEEN &&
                 (rgb[jumpBtn - 1] & PAD_DI_BUTTON_DOWN) != 0)
                 return PAD_BUTTON_DOWN;
@@ -360,7 +535,7 @@ extern "C" Int16 CarlNXFilterScriptPadState(UInt16 padNumber, UInt16 buttonNumbe
         }
         else if (buttonNumber == 17) // ButtonCircle: Decrease Wager (PED_FIREWEAPON = ZR)
         {
-            Int32 fireBtn = ControlsManager.GetControllerKeyAssociatedWithAction(PED_FIREWEAPON, JOY_STICK);
+            Int32 fireBtn = CarlNXGetButtonForAction(PED_FIREWEAPON);
             if (fireBtn >= JOYBUTTON_ONE && fireBtn <= JOYBUTTON_SIXTEEN &&
                 (rgb[fireBtn - 1] & PAD_DI_BUTTON_DOWN) != 0)
                 return PAD_BUTTON_DOWN;
@@ -1264,8 +1439,11 @@ void CControllerConfigManager::AffectControllerStateOn_ButtonDown(RwInt32 Button
                     return;
                 }
                 if (ButtonPress >= JOYBUTTON_ONE && ButtonPress <= JOYBUTTON_FOUR &&
-                    (s_switchMenuCloseIgnoreMask & (1u << (ButtonPress - 1))) != 0)
+                    ((s_switchMenuCloseIgnoreMask | s_switchFrontendCloseIgnoreMask) & (1u << (ButtonPress - 1))) != 0)
                     return;
+                // from here on ButtonPress is the preset's button for the one pressed
+                ButtonPress = SwitchMapButton(s_nSwitchControlLayout,
+                                              PlayerDriving ? CARLNX_CONTEXT_CAR : CARLNX_CONTEXT_FOOT, ButtonPress);
             }
 #endif
             eWhatThePedIsDoing CurrentPedState = NO_STATE_YET;  // unused: libGTASA's DWARF (1087, const 0)
@@ -3003,7 +3181,9 @@ char *CControllerConfigManager::GetControllerSettingTextJoystick(e_ControllerAct
     if (ConfigurationForAction[Action][JOY_STICK].m_uiActionInitiator == NO_JOYBUTTONS)
         return NULL;
 #ifdef __SWITCH__
-    switch (ConfigurationForAction[Action][JOY_STICK].m_uiActionInitiator)
+    // the scripts' menus read the buttons without the player's remapping
+    switch (CMenuSystem::NumMenusInUse() > 0 ? (int)ConfigurationForAction[Action][JOY_STICK].m_uiActionInitiator
+                                             : CarlNXGetButtonForAction(Action))
     {
     case JOYBUTTON_ONE:       return (char *)"~x~"; // Switch A
     case JOYBUTTON_TWO:       return (char *)"~o~"; // Switch B
@@ -3067,6 +3247,18 @@ void CControllerConfigManager::GetGxtStringOfCommandKeys(UInt16 KeyIndex, char *
         case PED_FIREWEAPON:
         case VEHICLE_FIREWEAPON:
             pRetString = (char *)"~t~";              // Switch X -> ButtonCircle: Secondary
+            break;
+        // the shoulders as ApplySwitchInGameMenuButtonDown reads them, whichever the preset
+        case PED_CYCLE_WEAPON_LEFT:
+        case VEHICLE_LOOKLEFT:
+            pRetString = (char *)"~k~";              // Switch L -> LeftShoulder2
+            break;
+        case PED_CYCLE_WEAPON_RIGHT:
+        case VEHICLE_LOOKRIGHT:
+            pRetString = (char *)"~j~";              // Switch R -> RightShoulder2
+            break;
+        case PED_LOCK_TARGET:
+            pRetString = (char *)"~m~";              // Switch ZL -> RightShoulder1
             break;
         default:
             break;

@@ -263,12 +263,13 @@ void LogSettingsAudit()
 {
     static const char *const names[] = {"Renderer", "FrameLimit", "FXAA", "ControllerLayout", "StickDeadzone",
                                         "Vibration", "ShowFPS", "ShowWatermark", "DbgActionLog", "SaltyNXOverlay",
-                                        "WalkmanEnabled", "WalkmanStation"};
-    char text[512];
+                                        "WalkmanEnabled", "WalkmanStation", "ButtonMapModernFoot",
+                                        "ButtonMapModernCar", "ButtonMapPS2Foot", "ButtonMapPS2Car"};
+    char text[768];
     int used = 0;
     text[0] = '\0';
     for (unsigned i = 0; i < sizeof(names) / sizeof(names[0]); i++) {
-        char value[32];
+        char value[64];
         if (!PortSettingsGetString("GTA:San Andreas", names[i], value, sizeof(value)))
             continue;
         int wrote = snprintf(text + used, sizeof(text) - used, " %s=%s", names[i], value);

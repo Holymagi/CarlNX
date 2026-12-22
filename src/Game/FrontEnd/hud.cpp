@@ -330,19 +330,25 @@ void CHud::SetZoneName(char *pZoneName, bool8 forced)
 
 #ifdef __SWITCH__
 extern "C" int CarlNXIsInGameMenuActive(void);
+extern "C" int CarlNXIsSwitchVehicleContext(void);
 
 static char s_carlNXRawHelpGxt[MAX_MESSAGE_LENGTH + 4];
 static bool s_carlNXHasRawHelpGxt       = false;
 static bool s_carlNXHelpExpandedForMenu = false;
+static bool s_carlNXHelpExpandedForCar  = false;  // enter/exit, camera, yes and no can have another button there
 static bool s_carlNXHelpIsPermanent     = false;
 
 extern "C" void CarlNXRefreshHelpMessageForMenuState(int menuActive)
 {
     const bool active = (menuActive != 0);
-    if (!s_carlNXHasRawHelpGxt || active == s_carlNXHelpExpandedForMenu)
+    if (!s_carlNXHasRawHelpGxt)
+        return;
+    const bool inCar = CarlNXIsSwitchVehicleContext() != 0;
+    if (active == s_carlNXHelpExpandedForMenu && inCar == s_carlNXHelpExpandedForCar)
         return;
 
     s_carlNXHelpExpandedForMenu = active;
+    s_carlNXHelpExpandedForCar  = inCar;
     if (!CHud::m_HelpMessage[0])
     {
         s_carlNXHasRawHelpGxt = false;
@@ -397,6 +403,7 @@ void CHud::SetHelpMessage(const char *pString, bool bQuick, bool bPermanent, boo
         CMessages::GxtStringCopy(s_carlNXRawHelpGxt, (char *)pString, MAX_MESSAGE_LENGTH);
         s_carlNXHasRawHelpGxt = true;
         s_carlNXHelpExpandedForMenu = (CarlNXIsInGameMenuActive() != 0);
+        s_carlNXHelpExpandedForCar = (CarlNXIsSwitchVehicleContext() != 0);
         s_carlNXHelpIsPermanent = bPermanent;
     }
 #endif
