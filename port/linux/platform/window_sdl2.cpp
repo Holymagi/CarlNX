@@ -1022,6 +1022,7 @@ void PortWindowDestroy()
     if (window && context) {
         SDL_GL_MakeCurrent(window, context);
         PortSwitchShutdownSplashGL(window);
+        PortSwitchUploadPoolClose();
     }
 #endif
     if (context)

@@ -625,6 +625,7 @@ if(DEFINED ENV{DEVKITPRO})
     list(APPEND SWITCH_SPLASH_GENERATED_HDRS "${SWITCH_SPLASH_EAX_HDR}")
   endif()
   list(APPEND PLATFORM_SOURCES platform/switch_boot.c platform/switch_diag.c platform/switch_saltynx.c
+       platform/switch_upload_pool.c
        platform/switch_splash_jpeg.cpp
        ${SWITCH_SPLASH_GENERATED_HDRS})
 endif()
@@ -689,9 +690,11 @@ if(DEFINED ENV{DEVKITPRO})
   target_link_libraries(gta_sa PRIVATE gtasa_port_flags vorbisfile vorbis ogg m)
   # --wrap=abort: the crash report's (platform/switch_diag.c). --wrap=SDL_OpenAudioDevice: OpenAL Soft's output at
   # 48000 Hz (platform/switch_boot.c). --wrap=hidLaShowControllerSupportForSystem: SDL's own controller screen, off
-  # (platform/switch_boot.c)
+  # (platform/switch_boot.c). --wrap=nouveau_bo_new and nvc0_miptree_transfer_map: Mesa's texture upload buffers, used
+  # again (platform/switch_upload_pool.c)
   target_link_options(gta_sa PRIVATE "-specs=$ENV{DEVKITPRO}/libnx/switch.specs" -Wl,--wrap=abort
                       -Wl,--wrap=SDL_OpenAudioDevice -Wl,--wrap=hidLaShowControllerSupportForSystem
+                      -Wl,--wrap=nouveau_bo_new -Wl,--wrap=nvc0_miptree_transfer_map
                       "-Wl,-Map,${CMAKE_CURRENT_BINARY_DIR}/gta_sa.map")
 else()
   target_link_libraries(gta_sa PRIVATE gtasa_port_flags pthread m ${CMAKE_DL_LIBS})

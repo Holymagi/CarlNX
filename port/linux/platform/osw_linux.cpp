@@ -2053,6 +2053,19 @@ static void SwitchTraceFrame(unsigned long long loopStart, unsigned long long li
     const unsigned long long textureKB = (textureTotal - textureBytes) / 1024ull;
     textureBytes = textureTotal;
 
+    // how many of the uploads got a buffer again, and what making the others cost (switch_upload_pool.c)
+    static unsigned poolHits, poolMisses, poolOthers;
+    static unsigned long long poolNewNs;
+    unsigned hits, misses, others;
+    unsigned long long newNs;
+    PortSwitchUploadPoolStats(&hits, &misses, &others, &newNs);
+    const unsigned frameHits = hits - poolHits, frameMisses = misses - poolMisses, frameOthers = others - poolOthers;
+    const unsigned long long frameNewMs = (newNs - poolNewNs) / 1000000ull;
+    poolHits = hits;
+    poolMisses = misses;
+    poolOthers = others;
+    poolNewNs = newNs;
+
     // a stay in the HOME menu shorter than SWITCH_SUSPENDED_NS is known by libnx's message, which a long frame looks for
     static unsigned awaySeen;
     if (!skip && now - loopStart >= SWITCH_LONG_FRAME_NS && telemetry)
@@ -2082,7 +2095,8 @@ static void SwitchTraceFrame(unsigned long long loopStart, unsigned long long li
                           "%s %llu ms (area=%d): loop=%llu limit=%llu process=%llu (cd_wait=%llu, %u reads) "
                           "audio=%llu render=%llu (rq_wait=%llu) | openal main=%llu ms/%u calls, max=%s | "
                           "pread_max=%llu ms | rq thread: shaders=%llu ms/%u textures=%llu ms/%u (%llu KB) draws=%llu ms/%u "
-                          "swap=%llu ms idle=%llu ms",
+                          "swap=%llu ms idle=%llu ms | upload pool: %u hits, %u misses, %u other buffers, "
+                          "%llu ms making them",
                           suspended ? "[Lifecycle] Suspended (sleep or HOME), not a stall:" : "[LongFrame]",
                           (now - loopStart) / 1000000ull, (int)CGame::currArea, (limitStart - loopStart) / 1000000ull,
                           (idleStart - limitStart) / 1000000ull, process / 1000000ull,
@@ -2091,7 +2105,8 @@ static void SwitchTraceFrame(unsigned long long loopStart, unsigned long long li
                           switchAlMainNs / 1000000ull, switchAlMainCalls,
                           alMaxText,
                           __atomic_load_n(&switchPreadMaxNs, __ATOMIC_RELAXED) / 1000000ull, rqMs[0], rqDone[0],
-                          rqMs[1], rqDone[1], textureKB, rqMs[2], rqDone[2], rqMs[3], rqMs[4]);
+                          rqMs[1], rqDone[1], textureKB, rqMs[2], rqDone[2], rqMs[3], rqMs[4],
+                          frameHits, frameMisses, frameOthers, frameNewMs);
     }
 
     lastEnd = now;
