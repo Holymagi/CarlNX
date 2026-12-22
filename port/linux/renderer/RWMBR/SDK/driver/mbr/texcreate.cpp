@@ -301,6 +301,11 @@ RwRaster *ReadTextureDataRaster(RwUInt32 id, RwStream *stream, RwBool makeCubeMa
     {
         rasExt->tex = RQTexture::Create(destFormat, curWidth, curHeight, info.numLevels > 1);
         rasExt->tex->SetWrap(WM_Repeat, WM_Repeat);
+#ifdef __SWITCH__
+        // as in the PC reader below
+        if (info.numLevels > 1 && !makeCubeMap)
+            rasExt->tex->SetMipMode(MM_LinearLinear);
+#endif
     }
 
     do
@@ -495,6 +500,13 @@ RwBool _rwOpenGLNativeTextureReadD3D9(void *streamIn, void *textureIn)
             {
                 rasExt->tex = RQTexture::Create(destFormat, raster->width, raster->height, levels > 1);
                 rasExt->tex->SetWrap(WM_Repeat, WM_Repeat);
+#ifdef __SWITCH__
+                // CarlNX v0.8.0: the mipmap filter before the mips rather than after them (the SetMipMode at the end
+                // then has nothing to do). Mesa sizes a texture's memory by its filter at level 0's upload: without
+                // mipmaps it's made for one level, then made again for all of them and copied
+                if (levels > 1)
+                    rasExt->tex->SetMipMode(MM_LinearLinear);
+#endif
             }
 
             do
