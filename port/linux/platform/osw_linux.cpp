@@ -1241,6 +1241,8 @@ extern "C" void PortSwitchGetAnalogTriggers(int index, int *outZL, int *outZR);
 extern "C" int CarlNXShouldApplySwitchVehicleTriggers(int padID);
 extern "C" int CarlNXGetSwitchControlLayout(void);
 extern "C" void CarlNXSetSwitchControlLayout(int layout);
+extern "C" int CarlNXCheatKeyboardPending(void);  // CarlNXDebugMenu.cpp
+extern "C" int CarlNXCheatKeyboardRun(void);
 
 static int s_switchStickDeadzonePct = 14;
 
@@ -2400,6 +2402,29 @@ int main(int argc, char **argv)
                 windowAway += PortNanoseconds() - windowAwaySince;
                 windowAwaySince = 0;
             }
+#ifdef __SWITCH__
+            // CarlNX v0.7.0: the Debug Menu's PC cheat keyboard (swkbd), shown here between frames rather than from
+            // the menu's input handler inside CGame::Process. The applet blocks this thread and sends no focus event,
+            // so this does what a focus change does: the sounds and rumble stop, the game timer is suspended (its
+            // time isn't a time step), the pads are cleared on return, and the frame isn't counted as a stall
+            if (gGameState == GS_PLAYING_GAME && CarlNXCheatKeyboardPending()) {
+                unsigned long long kbStart = PortNanoseconds();
+                PortSwitchRumbleStop();
+                AudioEngine.PauseAllSounds();
+                CTimer::Suspend();
+                int kbResult = CarlNXCheatKeyboardRun();
+                CTimer::Resume();
+                AudioEngine.ResumeAllSounds();
+                CPad::GetPad(0)->Clear(false, true);
+                CPad::GetPad(1)->Clear(false, true);
+                switchSkipNextFrame = true;
+                unsigned long long kbNs = PortNanoseconds() - kbStart;
+                if (rateTrace)
+                    windowAway += kbNs;
+                PortSwitchLog("[Cheats] Keyboard closed after %llu ms (%s), game timer paused",
+                              kbNs / 1000000ull, kbResult > 0 ? "confirmed" : (kbResult == 0 ? "cancelled" : "failed"));
+            }
+#endif
             // the port's: play holds the mouse in the window (relative mode), where PC's Idle re-centres the cursor
             // each frame; the menu (the pause menu a focus change opens, CGame::InitAfterLostFocus) frees it (#5357)
             PortWindowHoldMouse(gGameState == GS_PLAYING_GAME && !FrontEndMenuManager.m_field5c);

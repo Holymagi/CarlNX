@@ -1560,4 +1560,50 @@ SDL_AudioDeviceID __wrap_SDL_OpenAudioDevice(const char *device, int iscapture, 
     }
     return __real_SDL_OpenAudioDevice(device, iscapture, desired, obtained, allowedChanges);
 }
+
+// ---- CarlNX v0.7.0: the system keyboard for a PC cheat code (CarlNXDebugMenu.cpp) ----
+//
+// swkbd is a blocking library applet: the caller (osw_linux.cpp's loop, between frames) pauses the game timer around
+// it. Writes the typed UTF-8 text to `out` (always NUL-terminated). Returns 1 when the text was confirmed, 0 when the
+// keyboard was cancelled, -1 when the applet couldn't be created or shown. The typed text is never logged
+int PortSwitchShowCheatKeyboard(char *out, int outSize)
+{
+    SwkbdConfig kbd;
+    Result rc;
+
+    if (!out || outSize < 2)
+        return -1;
+    out[0] = '\0';
+
+    rc = swkbdCreate(&kbd, 0);
+    if (R_FAILED(rc)) {
+        PortSwitchLog("[Cheats] Keyboard applet couldn't be created (rc=0x%x)", (unsigned)rc);
+        return -1;
+    }
+    swkbdConfigMakePresetDefault(&kbd);
+    swkbdConfigSetType(&kbd, SwkbdType_QWERTY);
+    swkbdConfigSetKeySetDisableBitmask(&kbd, SwkbdKeyDisableBitmask_At | SwkbdKeyDisableBitmask_Percent |
+                                                 SwkbdKeyDisableBitmask_ForwardSlash |
+                                                 SwkbdKeyDisableBitmask_Backslash);
+    swkbdConfigSetTextDrawType(&kbd, SwkbdTextDrawType_Line);
+    swkbdConfigSetHeaderText(&kbd, "Enter PC Cheat Code");
+    swkbdConfigSetSubText(&kbd, "Any GTA San Andreas PC cheat, e.g. HESOYAM, AEZAKMI, ROCKETMAN");
+    swkbdConfigSetGuideText(&kbd, "Cheat code");
+    swkbdConfigSetOkButtonText(&kbd, "Activate");
+    swkbdConfigSetStringLenMax(&kbd, 32);
+    swkbdConfigSetReturnButtonFlag(&kbd, 0);  // single line
+
+    rc = swkbdShow(&kbd, out, (size_t)outSize);
+    swkbdClose(&kbd);
+    out[outSize - 1] = '\0';
+
+    if (R_SUCCEEDED(rc))
+        return 1;
+    out[0] = '\0';
+    // libnx reports the user's cancel as a bad exit of the applet
+    if (rc == MAKERESULT(Module_Libnx, LibnxError_LibAppletBadExit))
+        return 0;
+    PortSwitchLog("[Cheats] Keyboard applet failed (rc=0x%x)", (unsigned)rc);
+    return -1;
+}
 #endif
