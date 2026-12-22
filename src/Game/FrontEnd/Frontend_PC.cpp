@@ -525,9 +525,12 @@ static void ApplyAndSaveSwitchControlLayout(int layout)
 // ---- the redefine screen's button remapping (v0.8.0; the maps are ControllerConfig.cpp's) ----
 #define SWITCH_RESET_CONFIRM_TIME 4000  // ms the second Y of RESTORE DEFAULTS is waited for
 #define SWITCH_REMAP_NOTICE_TIME 2500   // ms the footer says what a remap did
+#define SWITCH_RELEASE_GUARD_TIME 200   // ms every button has to be up after a capture before the menu reads them
 
 static bool   s_switchRowLocked        = false;  // the selected row's action has no button of the preset's
-static bool   s_switchWaitForRelease   = false;  // no input until every button is up, after a capture
+static bool   s_switchWaitForRelease   = false;  // no input until every button has stayed up, after a capture
+static bool   s_switchReleaseTiming    = false;  // every button is up, since s_switchReleaseTime
+static UInt32 s_switchReleaseTime      = 0;
 static bool   s_switchResetArmed       = false;  // Y pressed once
 static UInt32 s_switchResetArmedTime   = 0;
 static char   s_switchRemapNotice[64]  = "";
@@ -1334,6 +1337,12 @@ void CMenuManager::CheckCodesForControls(int WhereInputHasCameFrom)
                 SaveSwitchButtonMap(layout, context);
                 RefreshSwitchCachedHudHelpMessage();
             }
+            else
+            {
+                char notice[64];
+                snprintf(notice, sizeof(notice), "ALREADY %s", GetSwitchButtonIcon(old));
+                SetSwitchRemapNotice(notice);
+            }
         }
         pControlEdit = NULL;
         m_EditingControlOptions = false;
@@ -1899,6 +1908,7 @@ bool8 CMenuManager::CheckRedefineControlInput()
             if (JoyButtonJustClicked == JOYBUTTON_TWELVE)
                 JoyButtonJustClicked = NO_JOYBUTTONS;
             s_switchWaitForRelease = true;
+            s_switchReleaseTiming  = false;
 #endif
 
             eControllerType ControllerTypeJustUsed;
@@ -2502,12 +2512,25 @@ void CMenuManager::RedefineScreenUserInput(bool8 *EnterMenuOption, bool8 *GoBack
     }
 
 #ifdef __SWITCH__
-    // the button just captured does nothing else until it's up
+    // the button just captured does nothing else until every button has been up for SWITCH_RELEASE_GUARD_TIME: one frame
+    // up isn't enough, as a flicker or a second tap would then be a new press (B's is BACK)
     if (s_switchWaitForRelease)
     {
-        if (IsAnySwitchPadButtonDown() || CPad::GetPad(0)->GetEscapeJustDown())
+        const UInt32 now = GETTIMEINMILLISECONDS();
+        if (IsAnySwitchPadButtonDown() || CPad::GetPad(0)->NewKeyState.kESC)
+        {
+            s_switchReleaseTiming = false;
+            return;
+        }
+        if (!s_switchReleaseTiming)
+        {
+            s_switchReleaseTiming = true;
+            s_switchReleaseTime   = now;
+        }
+        if (now - s_switchReleaseTime < SWITCH_RELEASE_GUARD_TIME)
             return;
         s_switchWaitForRelease = false;
+        s_switchReleaseTiming  = false;
     }
 
     const bool8 resetWasArmed = IsSwitchResetArmed();
