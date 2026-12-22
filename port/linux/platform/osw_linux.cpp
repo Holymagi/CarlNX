@@ -1241,6 +1241,8 @@ extern "C" void PortSwitchGetAnalogTriggers(int index, int *outZL, int *outZR);
 extern "C" int CarlNXShouldApplySwitchVehicleTriggers(int padID);
 extern "C" int CarlNXGetSwitchControlLayout(void);
 extern "C" void CarlNXSetSwitchControlLayout(int layout);
+extern "C" int CarlNXGetButtonForAction(int action);  // ControllerConfig.cpp: the player's remapping
+extern "C" int CarlNXButtonMapParse(int layout, int context, const char *text);
 extern "C" int CarlNXCheatKeyboardPending(void);  // CarlNXDebugMenu.cpp
 extern "C" int CarlNXCheatKeyboardRun(void);
 
@@ -1446,12 +1448,13 @@ int CapturePad(unsigned int padID)
                 pPad->PCTempJoyState.RightStickX = FloatToSwitchStickAxis(ry);
         }
 
-        // Smooth 0..255 analog trigger gas/brake for vehicles when bound to ZL (JOYBUTTON_FIVE) / ZR (JOYBUTTON_SIX)
+        // Smooth 0..255 analog trigger gas/brake for vehicles when bound to ZL (JOYBUTTON_FIVE) / ZR (JOYBUTTON_SIX).
+        // On any other button they keep the full 255 the button-down handler above gave them
         if (CarlNXShouldApplySwitchVehicleTriggers((int)padID)) {
             int trigZL = 0, trigZR = 0;
             PortSwitchGetAnalogTriggers((int)padID, &trigZL, &trigZR);
-            Int32 accelBtn = ControlsManager.GetControllerKeyAssociatedWithAction(VEHICLE_ACCELERATE, JOY_STICK);
-            Int32 brakeBtn = ControlsManager.GetControllerKeyAssociatedWithAction(VEHICLE_BRAKE, JOY_STICK);
+            Int32 accelBtn = CarlNXGetButtonForAction(VEHICLE_ACCELERATE);
+            Int32 brakeBtn = CarlNXGetButtonForAction(VEHICLE_BRAKE);
             if (accelBtn == JOYBUTTON_SIX)
                 pPad->PCTempJoyState.ButtonCross = (Int16)trigZR;
             else if (accelBtn == JOYBUTTON_FIVE)
@@ -1747,6 +1750,7 @@ void diPadInit()
 // What WinMain does after diPadInit, for the joypad's bindings: gta_sa.set's, as ControlsManager.LoadSettings reads
 // them. Only the JOY_STICK column is taken from the file (the keys and the mouse stay as they are now); a file with
 // no joypad binding at all (saved while no pad was plugged in) leaves InitDefaultControlConfigJoyPad's defaults.
+#ifndef __SWITCH__
 static void ReloadSavedPadBindings()
 {
     static CControllerConfig now[NUM_OF_CONTROLLER_ACTIONS][MAX_WAYS_OF_CONTROL];
@@ -1779,6 +1783,7 @@ static void ReloadSavedPadBindings()
     fprintf(stderr, "pads: %s\n",
             saved && loaded ? "the joypad bindings saved in gta_sa.set" : "the default joypad bindings");
 }
+#endif
 
 // SDL saw a pad plugged in or unplugged: PC's pads are found again as WinMain finds them (diPadInit, which gives a
 // new pad 0 InitDefaultControlConfigJoyPad's defaults), then the saved bindings are put back over the defaults
@@ -1797,7 +1802,9 @@ static void ReenumeratePads()
     }
     nPadsEnumerated = 0;
     diPadInit();
+#ifndef __SWITCH__
     ReloadSavedPadBindings();
+#endif  // on Switch the bindings are always the preset's, and the player's remapping is settings.ini's button maps
 
     // nothing held over from a pad that's gone: its buttons as released, its POV centred
     memset(&ControlsManager.m_OldJoyState, 0, sizeof(ControlsManager.m_OldJoyState));
@@ -2293,6 +2300,18 @@ int main(int argc, char **argv)
         int savedDeadzone = 14;
         if (PortSettingsGetInt(SETTINGS_SECTION, "StickDeadzone", &savedDeadzone))
             CarlNXSetSwitchStickDeadzonePercent(savedDeadzone);
+
+        static const char *const mapNames[2][2] = {{"ButtonMapModernFoot", "ButtonMapModernCar"},
+                                                   {"ButtonMapPS2Foot", "ButtonMapPS2Car"}};
+        for (int layout = 0; layout < 2; layout++) {
+            for (int context = 0; context < 2; context++) {
+                char text[64];
+                if (PortSettingsGetString(SETTINGS_SECTION, mapNames[layout][context], text, sizeof(text)) &&
+                    !CarlNXButtonMapParse(layout, context, text))
+                    PortSwitchLogWarn("[Controls] %s in settings.ini isn't valid: the preset's buttons are used",
+                                      mapNames[layout][context]);
+            }
+        }
     }
 #endif
 
@@ -2339,21 +2358,28 @@ int main(int argc, char **argv)
     CCamera::m_bUseMouse3rdPerson = false;
     {
         const int desiredLayout = CarlNXGetSwitchControlLayout();
-        int migrated = 0;
-        int appliedLayout = 0;
-        const bool hasApplied = PortSettingsGetInt(SETTINGS_SECTION, "SwitchAppliedLayout", &appliedLayout);
-        if (!PortSettingsGetInt(SETTINGS_SECTION, "SwitchControlsV1", &migrated) || migrated != 1) {
-            ControlsManager.InitDefaultControlConfigJoyPad(16);
-            PortSettingsSetInt(SETTINGS_SECTION, "SwitchControlsV1", 1);
-            PortSettingsSetInt(SETTINGS_SECTION, "SwitchAppliedLayout", desiredLayout);
-            dialogModeToSave = true;
-        } else if ((hasApplied && appliedLayout != desiredLayout) || (!hasApplied && desiredLayout != 0)) {
-            ControlsManager.InitDefaultControlConfigJoyPad(16);
-            PortSettingsSetInt(SETTINGS_SECTION, "SwitchAppliedLayout", desiredLayout);
-            dialogModeToSave = true;
-        } else if (!hasApplied) {
-            PortSettingsSetInt(SETTINGS_SECTION, "SwitchAppliedLayout", 0);
+        // The joypad's bindings are always the preset's; the player's changes are the button maps read above. A
+        // gta_sa.set with others (v0.7.0's redefine screen, or another layout's) is brought back to the preset
+        int before[NUM_OF_CONTROLLER_ACTIONS];
+        for (int action = 0; action < NUM_OF_CONTROLLER_ACTIONS; action++)
+            before[action] = ControlsManager.GetControllerKeyAssociatedWithAction((e_ControllerAction)action, JOY_STICK);
+        ControlsManager.InitDefaultControlConfigJoyPad(16);
+        int changed = 0;
+        for (int action = 0; action < NUM_OF_CONTROLLER_ACTIONS; action++) {
+            if (before[action] !=
+                ControlsManager.GetControllerKeyAssociatedWithAction((e_ControllerAction)action, JOY_STICK))
+                changed++;
         }
+        if (changed) {
+            PortSwitchLogInfo("[Controls] %d joypad binding(s) in gta_sa.set reset to the preset's", changed);
+            dialogModeToSave = true;
+        }
+        // for an older version's start on this settings.ini
+        int applied = -1;
+        if (!PortSettingsGetInt(SETTINGS_SECTION, "SwitchControlsV1", &applied) || applied != 1)
+            PortSettingsSetInt(SETTINGS_SECTION, "SwitchControlsV1", 1);
+        if (!PortSettingsGetInt(SETTINGS_SECTION, "SwitchAppliedLayout", &applied) || applied != desiredLayout)
+            PortSettingsSetInt(SETTINGS_SECTION, "SwitchAppliedLayout", desiredLayout);
         PortSwitchLogInfo("[Controls] layout=%s stick_deadzone=%d%%",
                           desiredLayout == 1 ? "PS2_Classic" : "Modern",
                           CarlNXGetSwitchStickDeadzonePercent());
