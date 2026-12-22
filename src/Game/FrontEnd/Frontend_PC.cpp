@@ -498,6 +498,11 @@ int  CarlNXGetSwitchStickDeadzonePercent(void);
 void CarlNXSetSwitchStickDeadzonePercent(int pct);
 int  CarlNXIsInGameMenuActive(void);
 void CarlNXRefreshHelpMessageForMenuState(int menuActive);
+int  CarlNXGetButtonForActionInContext(int action, int context);
+int  CarlNXButtonMapAssign(int context, int action, int physical);
+void CarlNXButtonMapReset(int layout, int context);
+void CarlNXButtonMapFormat(int layout, int context, char *out, int size);
+void PortSwitchLogInfo(const char *format, ...) __attribute__((format(printf, 1, 2)));
 }
 
 static void RefreshSwitchCachedHudHelpMessage()
@@ -515,6 +520,81 @@ static void ApplyAndSaveSwitchControlLayout(int layout)
     WriteRegistryString("SwitchAppliedLayout", norm ? "1" : "0");
     ControlsManager.InitDefaultControlConfigJoyPad(16);
     RefreshSwitchCachedHudHelpMessage();
+}
+
+// ---- the redefine screen's button remapping (v0.8.0; the maps are ControllerConfig.cpp's) ----
+#define SWITCH_RESET_CONFIRM_TIME 4000  // ms the second Y of RESTORE DEFAULTS is waited for
+#define SWITCH_REMAP_NOTICE_TIME 2500   // ms the footer says what a remap did
+#define SWITCH_RELEASE_GUARD_TIME 200   // ms every button has to be up after a capture before the menu reads them
+
+static bool   s_switchRowLocked        = false;  // the selected row's action has no button of the preset's
+static bool   s_switchWaitForRelease   = false;  // no input until every button has stayed up, after a capture
+static bool   s_switchReleaseTiming    = false;  // every button is up, since s_switchReleaseTime
+static UInt32 s_switchReleaseTime      = 0;
+static bool   s_switchResetArmed       = false;  // Y pressed once
+static UInt32 s_switchResetArmedTime   = 0;
+static char   s_switchRemapNotice[64]  = "";
+static UInt32 s_switchRemapNoticeTime  = 0;
+
+// a button's prompt icon
+static const char *GetSwitchButtonIcon(int button)
+{
+    static const char *const icons[JOYBUTTON_SIXTEEN + 1] = {"",    "~x~", "~o~", "~q~", "~t~", "~m~",
+                                                             "~v~", "~k~", "~j~", "~-~", "~a~", "~c~",
+                                                             "~+~", "~u~", "~>~", "~d~", "~<~"};
+    return button >= 0 && button <= JOYBUTTON_SIXTEEN ? icons[button] : "";
+}
+
+static void SetSwitchRemapNotice(const char *text)
+{
+    strncpy(s_switchRemapNotice, text, sizeof(s_switchRemapNotice) - 1);
+    s_switchRemapNotice[sizeof(s_switchRemapNotice) - 1] = '\0';
+    s_switchRemapNoticeTime = GETTIMEINMILLISECONDS();
+}
+
+static void ResetSwitchRedefineScreenState()
+{
+    s_switchResetArmed     = false;
+    s_switchRemapNotice[0] = '\0';
+}
+
+static bool IsSwitchResetArmed()
+{
+    if (s_switchResetArmed && GETTIMEINMILLISECONDS() - s_switchResetArmedTime > SWITCH_RESET_CONFIRM_TIME)
+        s_switchResetArmed = false;
+    return s_switchResetArmed;
+}
+
+static void SaveSwitchButtonMap(int layout, int context)
+{
+    static const char *const names[2][2] = {{"ButtonMapModernFoot", "ButtonMapModernCar"},
+                                            {"ButtonMapPS2Foot", "ButtonMapPS2Car"}};
+    char text[64];
+    CarlNXButtonMapFormat(layout, context, text, sizeof(text));
+    WriteRegistryString(names[layout][context], text);
+    PortSwitchLogInfo("[Controls] %s=%s", names[layout][context], text);
+}
+
+static void ResetAllSwitchButtonMaps()
+{
+    for (int layout = 0; layout < 2; layout++)
+    {
+        for (int context = 0; context < 2; context++)
+        {
+            CarlNXButtonMapReset(layout, context);
+            SaveSwitchButtonMap(layout, context);
+        }
+    }
+}
+
+static bool IsAnySwitchPadButtonDown()
+{
+    for (int b = 0; b < JOYBUTTON_SIXTEEN; b++)
+    {
+        if ((ControlsManager.m_NewJoyState.rgbButtons[b] & 0x80) != 0)
+            return true;
+    }
+    return false;
 }
 
 static void CycleSwitchStickDeadzone(int step)
@@ -816,6 +896,7 @@ bool8 CMenuManager::ProcessPCMenuOptions(int8 LeftRight, bool8 EnterMenuOption)
             CarlNXSetSwitchStickDeadzonePercent(14);
             WriteRegistryString("StickDeadzone", "14");
             SetSwitchVibrationSetting(true);
+            ResetAllSwitchButtonMaps();
 #endif
             ControlsManager.ReinitControls();
 #ifdef __SWITCH__
@@ -836,11 +917,17 @@ bool8 CMenuManager::ProcessPCMenuOptions(int8 LeftRight, bool8 EnterMenuOption)
         break;
     case MENUOPT_JUMP_CONTROLS_FOOT:
         RedefiningControls = REDEFINE_FOOT;
+#ifdef __SWITCH__
+        ResetSwitchRedefineScreenState();
+#endif
         SwitchToNewScreen(SCR_CONTROLLER_REDEFINE);
         ListSelection = 0;
         break;
     case MENUOPT_JUMP_CONTROLS_CAR:
         RedefiningControls = REDEFINE_CAR;
+#ifdef __SWITCH__
+        ResetSwitchRedefineScreenState();
+#endif
         SwitchToNewScreen(SCR_CONTROLLER_REDEFINE);
         ListSelection = 0;
         break;
@@ -1230,6 +1317,41 @@ void CMenuManager::CheckCodesForControls(int WhereInputHasCameFrom)
 
     m_field1ae8 = false;
 
+#ifdef __SWITCH__
+    if (WhereInputHasCameFrom == JOY_STICK)
+    {
+        const int context = RedefiningControls == REDEFINE_CAR ? 1 : 0;
+        const int layout  = CarlNXGetSwitchControlLayout();
+        const int old     = CarlNXButtonMapAssign(context, Action, JoyButtonJustClicked);
+        if (old == NO_JOYBUTTONS)
+            AudioEngine.ReportFrontendAudioEvent(AUDIO_EVENT_FRONTEND_ERROR, 0.0f, 1.0f);
+        else
+        {
+            AudioEngine.ReportFrontendAudioEvent(AUDIO_EVENT_FRONTEND_SELECT, 0.0f, 1.0f);
+            if (old != (int)JoyButtonJustClicked)
+            {
+                char notice[64];
+                snprintf(notice, sizeof(notice), "SWAPPED %s WITH %s", GetSwitchButtonIcon(old),
+                         GetSwitchButtonIcon(JoyButtonJustClicked));
+                SetSwitchRemapNotice(notice);
+                SaveSwitchButtonMap(layout, context);
+                RefreshSwitchCachedHudHelpMessage();
+            }
+            else
+            {
+                char notice[64];
+                snprintf(notice, sizeof(notice), "ALREADY %s", GetSwitchButtonIcon(old));
+                SetSwitchRemapNotice(notice);
+            }
+        }
+        pControlEdit = NULL;
+        m_EditingControlOptions = false;
+        m_KeyPressedCode = -1;
+        m_bJustEnteredOption = false;
+        return;
+    }
+#endif
+
     if (WhereInputHasCameFrom == KEYBOARD)
     {
         if (*pControlEdit == rsESC)
@@ -1533,18 +1655,31 @@ void CMenuManager::DisplayHelperText(char *passedHelper)
     if (passedHelper)
     {
         const char *text = "~x~ SELECT   ~o~ BACK";
+        CRGBA textColour(255, 255, 255, 255);
+        const bool redefineRow = strcmp(passedHelper, "FET_CIG") == 0 || strcmp(passedHelper, "FET_EIG") == 0;
         if (strcmp(passedHelper, "FEH_MPB") == 0 || strcmp(passedHelper, "FEH_MPH") == 0)
             text = "~(~ MOVE   ~m~ ~v~ ZOOM   ~t~ TARGET   ~o~ BACK";
         else if (strcmp(passedHelper, "FET_RIG") == 0)
             text = "PRESS A BUTTON   ~+~ CANCEL";
+        else if (redefineRow && IsSwitchResetArmed())
+        {
+            text = "PRESS ~q~ AGAIN TO RESTORE DEFAULTS   ~o~ CANCEL";
+            textColour = CRGBA(255, 210, 60, 255);
+        }
+        else if (redefineRow && s_switchRemapNotice[0] &&
+                 GETTIMEINMILLISECONDS() - s_switchRemapNoticeTime < SWITCH_REMAP_NOTICE_TIME)
+        {
+            text = s_switchRemapNotice;
+            textColour = CRGBA(120, 230, 120, 255);
+        }
         else if (strcmp(passedHelper, "FET_CIG") == 0)
-            text = "~x~ REMAP   ~q~ CLEAR   ~o~ BACK";
+            text = "~x~ REMAP   ~q~ RESTORE DEFAULTS   ~o~ BACK";
         else if (strcmp(passedHelper, "FET_EIG") == 0)
-            text = "~^~ SELECT   ~o~ BACK";
+            text = "FIXED   ~q~ RESTORE DEFAULTS   ~o~ BACK";
         else
             text = TheText.Get(passedHelper);
 
-        CFont::SetColor(CRGBA(255, 255, 255, 255));
+        CFont::SetColor(textColour);
         CFont::PrintStringFromBottom(footerX, footerY, (char *)text);
         CFont::SetEdge(0);
         return;
@@ -1767,6 +1902,14 @@ bool8 CMenuManager::CheckRedefineControlInput()
                 MouseButtonJustClicked = SECOND_MS_X_BUTTON;
 
             JoyButtonJustClicked = ControlsManager.GetJoyButtonJustDown();
+#ifdef __SWITCH__
+            // a tap of the touchscreen is a mouse button here, and Plus cancels by its Escape
+            MouseButtonJustClicked = NO_BUTTON;
+            if (JoyButtonJustClicked == JOYBUTTON_TWELVE)
+                JoyButtonJustClicked = NO_JOYBUTTONS;
+            s_switchWaitForRelease = true;
+            s_switchReleaseTiming  = false;
+#endif
 
             eControllerType ControllerTypeJustUsed;
 
@@ -2148,7 +2291,8 @@ void CMenuManager::DrawControllerBound(uint16 StartingYPos, bool bOppositeScreen
             !(m_DeleteAllNextDefine && ListSelection == OptionProcessing))
         {
             const char *swLabel = NULL;
-            switch (ControlsManager.GetControllerKeyAssociatedWithAction((e_ControllerAction)OptionToDisplay, JOY_STICK))
+            const int switchContext = RedefiningControls == REDEFINE_CAR ? 1 : 0;
+            switch (CarlNXGetButtonForActionInContext(OptionToDisplay, switchContext))
             {
             case JOYBUTTON_ONE:       swLabel = "~x~ A"; break;
             case JOYBUTTON_TWO:       swLabel = "~o~ B"; break;
@@ -2205,7 +2349,8 @@ void CMenuManager::DrawControllerBound(uint16 StartingYPos, bool bOppositeScreen
                     swLabel = "~(~ L-Stick (Tilt)";
                     break;
                 case PED_CENTER_CAMERA_BEHIND_PLAYER:
-                    swLabel = (CarlNXGetSwitchControlLayout() == 1) ? "~k~ L" : "~m~ ZL";
+                    swLabel = GetSwitchButtonIcon(CarlNXGetButtonForActionInContext(
+                        CarlNXGetSwitchControlLayout() == 1 ? PED_ANSWER_PHONE : PED_LOCK_TARGET, switchContext));
                     break;
                 default:
                     break;
@@ -2274,7 +2419,26 @@ void CMenuManager::DrawControllerBound(uint16 StartingYPos, bool bOppositeScreen
             }
         }
 
+#ifdef __SWITCH__
+        if (OptionProcessing == ListSelection)
+        {
+            // the sticks' rows and the ones the preset gives no button can't be remapped
+            s_switchRowLocked = OptionToDisplay < 0 ||
+                                CarlNXGetButtonForActionInContext(OptionToDisplay, RedefiningControls == REDEFINE_CAR ? 1 : 0) ==
+                                    NO_JOYBUTTONS;
+            if (s_switchRowLocked && m_EditingControlOptions)  // a tap on one
+            {
+                AudioEngine.ReportFrontendAudioEvent(AUDIO_EVENT_FRONTEND_ERROR, 0.0f, 1.0f);
+                pControlEdit = NULL;
+                m_EditingControlOptions = false;
+                m_KeyPressedCode = -1;
+                m_bJustEnteredOption = false;
+            }
+        }
+        if (OptionProcessing == ListSelection && !s_switchRowLocked)
+#else
         if (OptionProcessing == ListSelection && OptionToDisplay != REDEFINE_NO_ACTION && OptionToDisplay != REDEFINE_COMBO)
+#endif
         {
             OptionToChange = OptionToDisplay;
 
@@ -2347,15 +2511,65 @@ void CMenuManager::RedefineScreenUserInput(bool8 *EnterMenuOption, bool8 *GoBack
         }
     }
 
+#ifdef __SWITCH__
+    // the button just captured does nothing else until every button has been up for SWITCH_RELEASE_GUARD_TIME: one frame
+    // up isn't enough, as a flicker or a second tap would then be a new press (B's is BACK)
+    if (s_switchWaitForRelease)
+    {
+        const UInt32 now = GETTIMEINMILLISECONDS();
+        if (IsAnySwitchPadButtonDown() || CPad::GetPad(0)->NewKeyState.kESC)
+        {
+            s_switchReleaseTiming = false;
+            return;
+        }
+        if (!s_switchReleaseTiming)
+        {
+            s_switchReleaseTiming = true;
+            s_switchReleaseTime   = now;
+        }
+        if (now - s_switchReleaseTime < SWITCH_RELEASE_GUARD_TIME)
+            return;
+        s_switchWaitForRelease = false;
+        s_switchReleaseTiming  = false;
+    }
+
+    const bool8 resetWasArmed = IsSwitchResetArmed();
+    const Int32 oldListSelection = ListSelection;
+#endif
+
     if ((CPad::GetPad(0)->GetReturnJustDown() && m_field30 < 0) || CPad::GetPad(0)->ButtonCrossJustDown())
     {
         DisplayTheMouse = false;
+#ifdef __SWITCH__
+        s_switchResetArmed = false;
+        if (s_switchRowLocked)
+            AudioEngine.ReportFrontendAudioEvent(AUDIO_EVENT_FRONTEND_ERROR, 0.0f, 1.0f);
+        else
+#endif
         *EnterMenuOption = true;
     }
 
 #ifdef __SWITCH__
-    if ((CPad::GetPad(0)->GetBackspaceJustDown() || CPad::GetPad(0)->ButtonSquareJustDown()) &&
-        CurrentScreen == SCR_CONTROLLER_REDEFINE && !JustExitedRedefine)
+    if (CPad::GetPad(0)->GetBackspaceJustDown() || CPad::GetPad(0)->ButtonSquareJustDown())
+    {
+        AudioEngine.ReportFrontendAudioEvent(AUDIO_EVENT_FRONTEND_SELECT, 0.0f, 1.0f);
+        if (!resetWasArmed)
+        {
+            s_switchResetArmed     = true;
+            s_switchResetArmedTime = GETTIMEINMILLISECONDS();
+        }
+        else
+        {
+            const int context = RedefiningControls == REDEFINE_CAR ? 1 : 0;
+            const int layout  = CarlNXGetSwitchControlLayout();
+            s_switchResetArmed = false;
+            CarlNXButtonMapReset(layout, context);
+            SaveSwitchButtonMap(layout, context);
+            SetSwitchRemapNotice(context == 1 ? "VEHICLE DEFAULTS RESTORED" : "ON FOOT DEFAULTS RESTORED");
+            RefreshSwitchCachedHudHelpMessage();
+        }
+    }
+    if (false)
 #else
     if (CPad::GetPad(0)->GetBackspaceJustDown() && CurrentScreen == SCR_CONTROLLER_REDEFINE && !JustExitedRedefine)
 #endif
@@ -2441,8 +2655,18 @@ void CMenuManager::RedefineScreenUserInput(bool8 *EnterMenuOption, bool8 *GoBack
     if (CPad::GetPad(0)->GetEscapeJustDown() || CPad::GetPad(0)->ButtonTriangleJustDown())
     {
         DisplayTheMouse = false;
+#ifdef __SWITCH__
+        if (resetWasArmed)
+            s_switchResetArmed = false;  // the footer's CANCEL
+        else
+#endif
         *GoBackOneMenu = true;
     }
+
+#ifdef __SWITCH__
+    if (ListSelection != oldListSelection || CPad::GetPad(0)->GetLeftMouseButtonJustDown())
+        s_switchResetArmed = false;
+#endif
 
     if (CPad::GetPad(0)->GetLeftMouseButtonJustDown())
     {
