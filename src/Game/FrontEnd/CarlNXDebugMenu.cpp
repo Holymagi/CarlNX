@@ -46,6 +46,7 @@
 #include "../Vehicles/Vehicle.h"
 #include "../Weapons/WeaponInfo.h"
 #include "../Core/ModelIds.h"
+#include "../Core/Stats.h"
 #include "Frontend.h"
 #include "Radar.h"
 #include <stdarg.h>
@@ -64,6 +65,7 @@ void PortSwitchQuerySysInfo(int *outAppletType, int *outDocked,
                             double *outFreeMB, double *outUsedMB, double *outTotalMB);
 void PortSwitchQueryHwInfo(int *outCpuMHz, int *outGpuMHz, int *outTempC, int *outBatteryPct);
 void PortSwitchRumbleTrigger(int profile, float intensity, int durationMs);
+int  PortSwitchShowCheatKeyboard(char *out, int outSize);  // switch_boot.c: 1 confirmed, 0 cancelled, -1 failed
 
 int g_carlNXDebugMenuOpen   = 0;
 int g_carlNXActiveCheatMask = 0;
@@ -86,13 +88,14 @@ enum CarlNXDebugCategory
     CAT_PEDS,
     CAT_TELEPORT,
     CAT_SETTINGS,
-    CAT_AUDIO,  // last: DbgLastCategory in settings.ini is an index into these
+    CAT_AUDIO,
+    CAT_SPAWNER,  // v0.7.0: appended after AUDIO, as DbgLastCategory in settings.ini is an index into these
     CAT_COUNT
 };
 
 static const char *const kCategoryNames[CAT_COUNT] = {
     "PLAYER", "CHARACTER", "WANTED", "WEAPONS", "VEHICLES", "WORLD", "PED / TRAFFIC", "TELEPORT", "SETTINGS",
-    "AUDIO",
+    "AUDIO", "SPAWNER",
 };
 
 enum CarlNXDebugCheatMask
@@ -100,7 +103,8 @@ enum CarlNXDebugCheatMask
     DBG_CHEAT_MASK_NEVER_WANTED = 1 << 0,
     DBG_CHEAT_MASK_INF_AMMO     = 1 << 1,
     DBG_CHEAT_MASK_GOD_MODE     = 1 << 2,
-    DBG_CHEAT_MASK_SKIN         = 1 << 3
+    DBG_CHEAT_MASK_SKIN         = 1 << 3,
+    DBG_CHEAT_MASK_KB_RESULT    = 1 << 4   // a cheat keyboard result waits for CarlNXDebugMenuTickCheats
 };
 
 enum CarlNXDebugItemKind
@@ -114,6 +118,7 @@ enum CarlNXDebugItemId
     IT_NONE = 0,
 
     // PLAYER
+    IT_CHEAT_KEYBOARD,
     IT_HEAL_MONEY,
     IT_HEAL,
     IT_SUICIDE,
@@ -241,25 +246,54 @@ static const CarlNXNamedModel kTwinFauzaSkins[] = {
 };
 static const int kTwinFauzaCount = (int)(sizeof(kTwinFauzaSkins) / sizeof(kTwinFauzaSkins[0]));
 
-static const CarlNXNamedModel kVehicleSpawns[] = {
-    // cars (0..11)
-    { "Infernus",   MODEL_INFERNUS }, { "Turismo",  MODEL_TURISMO },  { "Bullet",   MODEL_BULLET },
-    { "Cheetah",    MODEL_CHEETAH },  { "Banshee",  MODEL_BANSHEE },  { "Sultan",   MODEL_SULTAN },
-    { "Elegy",      MODEL_ELEGY },    { "Savanna",  MODEL_SAVANNA },  { "Hotring",  MODEL_HOTRING },
-    { "Sandking",   MODEL_SANDKING }, { "Patriot",  MODEL_PATRIOT },  { "Monster",  MODEL_MONSTER },
-    // bikes (12..18)
-    { "NRG-500",    MODEL_NRG500 },   { "FCR-900",  MODEL_FCR900 },   { "PCJ-600",  MODEL_PCJ600 },
-    { "Sanchez",    MODEL_SANCHEZ },  { "Freeway",  MODEL_FREEWAY },  { "BMX",      MODEL_BMX },
-    { "Quad",       MODEL_QUAD },
-    // air / sea (19..25)
-    { "Maverick",   MODEL_MAVERICK }, { "Sparrow",  MODEL_SPARROW },  { "Seasparrow", MODEL_SEASPAR },
-    { "Dodo",       MODEL_DODO },     { "Stuntplane", MODEL_STUNT },  { "Shamal",   MODEL_SHAMAL },
-    { "Jetmax",     MODEL_JETMAX },
-    // military (26..29)
-    { "Rhino",      MODEL_RHINO },    { "Hydra",    MODEL_HYDRA },    { "Hunter",   MODEL_HUNTER },
-    { "Vortex",     MODEL_VORTEX },
+// Every model ID is from Core/ModelIds.h (vehicles.ide's order). The official PC cheats' models are the ones cheat.cpp's
+// own cheat functions pass to CCheat::VehicleCheat; `fn` is set only where the cheat does more than spawn one model
+struct CarlNXVehicleSpawn
+{
+    const char   *name;
+    int32         modelId;
+    CheatFunction fn;  // NULL: CCheat::VehicleCheat(modelId), as the official single-model cheats do
+};
+
+static const CarlNXVehicleSpawn kVehicleSpawns[] = {
+    // official PC vehicle cheats (0..16): VEHICLES
+    { "Rhino (Tank)",          MODEL_RHINO,    NULL },  // TankCheat
+    { "Hydra",                 MODEL_HYDRA,    NULL },  // FlyboyCheat
+    { "Hunter",                MODEL_HUNTER,   NULL },  // ApacheCheat
+    { "Vortex Hovercraft",     MODEL_VORTEX,   NULL },  // VortexCheat
+    { "Monster Truck",         MODEL_MONSTERA, NULL },  // MonsterTruckCheat
+    { "Stunt Plane",           MODEL_STUNT,    NULL },  // StuntPlaneCheat
+    { "Quadbike",              MODEL_QUAD,     NULL },  // QuadCheat
+    { "Hotring Racer A",       MODEL_HOTRINA,  NULL },  // StockCar3Cheat
+    { "Hotring Racer B",       MODEL_HOTRINB,  NULL },  // StockCar4Cheat
+    { "Bloodring Banger",      MODEL_BLOODRA,  NULL },  // StockCarCheat
+    { "Rancher",               MODEL_RNCHLURE, NULL },  // StockCar2Cheat
+    { "Romero (Hearse)",       MODEL_ROMERO,   NULL },  // HearseCheat
+    { "Stretch",               MODEL_STRETCH,  NULL },  // LovefistCheat
+    { "Trashmaster",           MODEL_TRASH,    NULL },  // TrashmasterCheat
+    { "Caddy",                 MODEL_CADDY,    NULL },  // GolfcartCheat
+    { "Dozer",                 MODEL_DOZER,    NULL },  // DozerCheat
+    { "Tanker + Trailer",      MODEL_PETRO,    CCheat::TankerCheat },
+    // motorcycles (17..26): SPAWNER
+    { "NRG-500",    MODEL_NRG500,   NULL }, { "PCJ-600",  MODEL_PCJ600,   NULL }, { "FCR-900", MODEL_FCR900,  NULL },
+    { "Sanchez",    MODEL_SANCHEZ,  NULL }, { "BF-400",   MODEL_BF400,    NULL }, { "Freeway", MODEL_FREEWAY, NULL },
+    { "Wayfarer",   MODEL_WAYFARER, NULL }, { "HPV1000",  MODEL_COPBIKE,  NULL }, { "Faggio",  MODEL_FAGGIO,  NULL },
+    { "BMX",        MODEL_BMX,      NULL },
+    // popular cars (27..39): SPAWNER
+    { "Infernus",   MODEL_INFERNUS, NULL }, { "Turismo",  MODEL_TURISMO,  NULL }, { "Bullet",  MODEL_BULLET,  NULL },
+    { "Cheetah",    MODEL_CHEETAH,  NULL }, { "Banshee",  MODEL_BANSHEE,  NULL }, { "Sultan",  MODEL_SULTAN,  NULL },
+    { "Elegy",      MODEL_ELEGY,    NULL }, { "Jester",   MODEL_JESTER,   NULL }, { "Savanna", MODEL_SAVANNA, NULL },
+    { "Blade",      MODEL_BLADE,    NULL }, { "Sandking", MODEL_SANDKING, NULL }, { "FBI Rancher", MODEL_FBIRANCH, NULL },
+    { "Patriot",    MODEL_PATRIOT,  NULL },
+    // aircraft / boats (40..45): SPAWNER
+    { "Maverick",   MODEL_MAVERICK, NULL }, { "Sparrow",  MODEL_SPARROW,  NULL }, { "Seasparrow", MODEL_SEASPAR, NULL },
+    { "Dodo",       MODEL_DODO,     NULL }, { "Shamal",   MODEL_SHAMAL,   NULL }, { "Jetmax",  MODEL_JETMAX,  NULL },
 };
 static const int kVehicleSpawnCount = (int)(sizeof(kVehicleSpawns) / sizeof(kVehicleSpawns[0]));
+// the spawn items' IDs are IT_SPAWN_BASE + index: the table must end before IT_TP_BASE (C++98: no static_assert)
+typedef char CarlNXVehicleSpawnsFitTheirIdRange
+    [(sizeof(kVehicleSpawns) / sizeof(kVehicleSpawns[0]) == 46 &&
+      sizeof(kVehicleSpawns) / sizeof(kVehicleSpawns[0]) <= 100) ? 1 : -1];
 
 struct CarlNXPresetLocation
 {
@@ -355,6 +389,8 @@ static const int kCheatToggleCount = (int)(sizeof(kCheatToggles) / sizeof(kCheat
 // ---- per-category item lists ----------------------------------------------------------------------------------------
 
 static const CarlNXDebugItem kItemsPlayer[] = {
+    DBG_H("PC CHEAT CODE"),
+    DBG_I(IT_CHEAT_KEYBOARD, "Enter PC Cheat Code (Keyboard)"),
     DBG_H("ACTIONS"),
     DBG_I(IT_HEAL_MONEY,    "Health + Armor + $250k"),
     DBG_I(IT_HEAL,          "Heal Full"),
@@ -433,17 +469,24 @@ static const CarlNXDebugItem kItemsVehicles[] = {
     DBG_I(IT_SMASH_BOOM,      "Smash N Boom"),
     DBG_I(IT_INSANE_HANDLING, "Insane Handling"),
     DBG_I(IT_VEH_SKILLS,      "Max Driving Skills"),
-    DBG_H("SPAWN - CARS"),
+    DBG_H("OFFICIAL PC VEHICLE CHEATS"),
     DBG_SPAWN(0),  DBG_SPAWN(1),  DBG_SPAWN(2),  DBG_SPAWN(3),  DBG_SPAWN(4),  DBG_SPAWN(5),
     DBG_SPAWN(6),  DBG_SPAWN(7),  DBG_SPAWN(8),  DBG_SPAWN(9),  DBG_SPAWN(10), DBG_SPAWN(11),
-    DBG_H("SPAWN - BIKES"),
-    DBG_SPAWN(12), DBG_SPAWN(13), DBG_SPAWN(14), DBG_SPAWN(15), DBG_SPAWN(16), DBG_SPAWN(17),
-    DBG_SPAWN(18),
-    DBG_H("SPAWN - AIRCRAFT / BOATS"),
-    DBG_SPAWN(19), DBG_SPAWN(20), DBG_SPAWN(21), DBG_SPAWN(22), DBG_SPAWN(23), DBG_SPAWN(24),
-    DBG_SPAWN(25),
-    DBG_H("SPAWN - MILITARY"),
-    DBG_SPAWN(26), DBG_SPAWN(27), DBG_SPAWN(28), DBG_SPAWN(29),
+    DBG_SPAWN(12), DBG_SPAWN(13), DBG_SPAWN(14), DBG_SPAWN(15), DBG_SPAWN(16),
+    DBG_I(IT_JETPACK,         "Jetpack"),
+};
+
+// v0.7.0: the Quick Vehicle & Motorcycle Spawner (vanilla PC's only bike cheat is the Quadbike)
+static const CarlNXDebugItem kItemsSpawner[] = {
+    DBG_H("MOTORCYCLES"),
+    DBG_SPAWN(17), DBG_SPAWN(18), DBG_SPAWN(19), DBG_SPAWN(20), DBG_SPAWN(21), DBG_SPAWN(22),
+    DBG_SPAWN(23), DBG_SPAWN(24), DBG_SPAWN(25), DBG_SPAWN(26),
+    DBG_H("POPULAR CARS"),
+    DBG_SPAWN(27), DBG_SPAWN(28), DBG_SPAWN(29), DBG_SPAWN(30), DBG_SPAWN(31), DBG_SPAWN(32),
+    DBG_SPAWN(33), DBG_SPAWN(34), DBG_SPAWN(35), DBG_SPAWN(36), DBG_SPAWN(37), DBG_SPAWN(38),
+    DBG_SPAWN(39),
+    DBG_H("AIRCRAFT / BOATS"),
+    DBG_SPAWN(40), DBG_SPAWN(41), DBG_SPAWN(42), DBG_SPAWN(43), DBG_SPAWN(44), DBG_SPAWN(45),
 };
 #undef DBG_SPAWN
 
@@ -547,6 +590,7 @@ static const CarlNXDebugItem *GetCategoryItems(int cat, int *outCount)
     case CAT_PEDS:      DBG_RET(kItemsPeds);
     case CAT_TELEPORT:  DBG_RET(kItemsTeleport);
     case CAT_AUDIO:     DBG_RET(kItemsAudio);
+    case CAT_SPAWNER:   DBG_RET(kItemsSpawner);
     default:            DBG_RET(kItemsSettings);
     }
 #undef DBG_RET
@@ -608,6 +652,23 @@ static int          s_telemTempC         = -1;
 static int          s_telemBatteryPct    = -1;
 static char         s_fpsOverlayText[24] = "FPS --";
 static char         s_telemLine1[128]    = "FPS --";
+
+// v0.7.0: the PC cheat keyboard. The menu asks for it (KB_REQUESTED); osw_linux.cpp's loop shows it between frames
+// (CarlNXCheatKeyboardRun, KB_RESULT); CarlNXDebugMenuTickCheats feeds the code to CCheat in Pad.cpp's tick, where PC's
+// typed keys reach it (CCheat::DoCheats). The menu then ignores its input briefly, so the keyboard's last press (A, B
+// or + still held on return) can't run or close anything
+enum CarlNXKeyboardState
+{
+    KB_IDLE = 0,
+    KB_REQUESTED,
+    KB_RESULT
+};
+static const DWORD kKeyboardInputSettleMs = 250;
+static int   s_kbState            = KB_IDLE;
+static int   s_kbResult           = 0;
+static char  s_kbText[160];  // 32 characters of UTF-8 at most 4 bytes each, + NUL
+static bool  s_kbSettling         = false;
+static DWORD s_kbSettleUntilMs    = 0;
 
 static char  s_statusMsg[64] = "";
 static bool  s_statusIsError = false;
@@ -733,6 +794,7 @@ static void SyncActiveCheatMask()
     if (s_infAmmo)            mask |= DBG_CHEAT_MASK_INF_AMMO;
     if (s_godMode)            mask |= DBG_CHEAT_MASK_GOD_MODE;
     if (s_skinHeldModel > 0)  mask |= DBG_CHEAT_MASK_SKIN;
+    if (s_kbState == KB_RESULT) mask |= DBG_CHEAT_MASK_KB_RESULT;
     g_carlNXActiveCheatMask = mask;
 }
 
@@ -994,21 +1056,29 @@ static void ExecuteSafeTeleport(const char *label, float targetX, float targetY,
                   label, targetX, targetY, groundZ, pVehicle ? 1 : 0);
 }
 
-static void SpawnPresetVehicle(int32 modelId, const char *name)
+// the spawns' guards (CCheat::VehicleCheat itself returns NULL indoors and with more than 50 cars in the pool); a
+// cutscene is refused before this, by ExecuteItem
+static bool CanSpawnVehicle(CPlayerPed *pPed, int32 modelId)
 {
-    CPlayerPed *pPed = FindPlayerPed();
     if (!pPed)
-        return;
+        return false;
     if (CGame::currArea != AREA_MAIN_MAP || pPed->GetAreaCode() != AREA_MAIN_MAP)
     {
         DebugMenuError("Can't spawn vehicles indoors!");
-        return;
+        return false;
     }
     if (!CModelInfo::GetModelInfo(modelId))
     {
         DebugMenuError("Vehicle model unavailable!");
-        return;
+        return false;
     }
+    return true;
+}
+
+static void SpawnPresetVehicle(int32 modelId, const char *name)
+{
+    if (!CanSpawnVehicle(FindPlayerPed(), modelId))
+        return;
     if (CCheat::VehicleCheat(modelId))
     {
         char msg[64];
@@ -1021,6 +1091,128 @@ static void SpawnPresetVehicle(int32 modelId, const char *name)
     {
         DebugMenuError("Spawn failed (pool full)!");
     }
+}
+
+// a cheat that spawns more than one model (the Tanker's trailer) through its own CCheat function, which returns nothing:
+// a vehicle more in the pool is its success
+static void SpawnVehicleEntry(const CarlNXVehicleSpawn &veh)
+{
+    if (!veh.fn)
+    {
+        SpawnPresetVehicle(veh.modelId, veh.name);
+        return;
+    }
+    if (!CanSpawnVehicle(FindPlayerPed(), veh.modelId))
+        return;
+    const int before = CPools::GetVehiclePool().GetNoOfUsedSpaces();
+    veh.fn();
+    if (CPools::GetVehiclePool().GetNoOfUsedSpaces() > before)
+    {
+        char msg[64];
+        snprintf(msg, sizeof(msg), "Spawned: %s", veh.name);
+        DebugMenuOk(msg);
+        ActionLog("CAR -> %s (%d)", veh.name, (int)veh.modelId);
+        PortSwitchLog("[DebugMenu] Spawned vehicle model=%d (%s) via its cheat", (int)veh.modelId, veh.name);
+    }
+    else
+    {
+        DebugMenuError("Spawn failed (pool full)!");
+    }
+}
+
+// ---- v0.7.0: the PC cheat keyboard ----
+
+static void RequestCheatKeyboard()
+{
+    if (s_kbState != KB_IDLE)
+        return;
+    s_kbState = KB_REQUESTED;
+    SetDebugStatus("Opening keyboard...", false);
+    AudioEngine.ReportFrontendAudioEvent(AUDIO_EVENT_FRONTEND_SELECT, 0.0f, 1.0f);
+}
+
+// the keyboard's code as PC's keyboard would type it: A-Z (lower case raised) and 0-9, in order; spaces and anything
+// else (none is in a cheat) are left out. Returns the length
+static int SanitizeCheatCode(const char *in, char *out, int outSize)
+{
+    int n = 0;
+    for (const char *p = in; *p != '\0' && n < outSize - 1; p++)
+    {
+        char c = *p;
+        if (c >= 'a' && c <= 'z')
+            c = (char)(c - 'a' + 'A');
+        if ((c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9'))
+            out[n++] = c;
+    }
+    out[n] = '\0';
+    return n;
+}
+
+// from CarlNXDebugMenuTickCheats, in Pad.cpp's tick: each character to CCheat::AddToCheatString, as CCheat::DoCheats
+// does with PC's typed keys, so every PC v1.0 cheat (its CRC32 hash keys) works as on PC, the game's own "cheat
+// activated" message included. The times-cheated stat counts the cheats it matched
+static void ApplyCheatKeyboardResult()
+{
+    const int result = s_kbResult;
+    char code[40];
+    const int len = SanitizeCheatCode(s_kbText, code, (int)sizeof(code));
+    memset(s_kbText, 0, sizeof(s_kbText));
+    s_kbState = KB_IDLE;
+    SyncActiveCheatMask();
+
+    if (result < 0)
+    {
+        DebugMenuError("Keyboard unavailable!");
+        return;
+    }
+    if (result == 0)
+    {
+        SetDebugStatus("Cheat entry cancelled", false);
+        return;
+    }
+    if (len == 0)
+    {
+        DebugMenuError("No cheat code entered");
+        return;
+    }
+    if (CCutsceneMgr::IsCutsceneRunning())  // AddToCheatString would drop every character
+    {
+        DebugMenuError("Unavailable during cutscene!");
+        return;
+    }
+
+    const float before = CStats::GetStatValue(TIMES_CHEATED);
+    for (int i = 0; i < len; i++)
+        CCheat::AddToCheatString(code[i]);
+    const int matched = (int)(CStats::GetStatValue(TIMES_CHEATED) - before + 0.5f);
+
+    if (matched > 0)
+    {
+        char msg[64];
+        snprintf(msg, sizeof(msg), "Cheat accepted: %s", code);
+        DebugMenuOk(msg);
+        ActionLog("PC CHEAT -> %s", code);
+        PortSwitchLog("[Cheats] Keyboard code matched %d cheat(s) (%d characters)", matched, len);
+    }
+    else
+    {
+        DebugMenuError("No matching cheat code");
+        ActionLog("PC CHEAT -> NO MATCH");
+        PortSwitchLog("[Cheats] Keyboard code matched no cheat (%d characters)", len);
+    }
+}
+
+// true while the menu ignores its input after the keyboard (see CarlNXKeyboardState)
+static bool IsCheatKeyboardInputBlocked()
+{
+    if (s_kbState != KB_IDLE)
+        return true;
+    if (!s_kbSettling)
+        return false;
+    if ((int)(GetTickCount() - s_kbSettleUntilMs) < 0)
+        return true;
+    s_kbSettling = false;
+    return false;
 }
 
 static CRunningScript *FindSkippableMissionScript()
@@ -1652,8 +1844,7 @@ static int ExecuteItem(int item)
     }
     if (item >= IT_SPAWN_BASE && item < IT_SPAWN_BASE + kVehicleSpawnCount)
     {
-        const CarlNXNamedModel &veh = kVehicleSpawns[item - IT_SPAWN_BASE];
-        SpawnPresetVehicle(veh.modelId, veh.name);
+        SpawnVehicleEntry(kVehicleSpawns[item - IT_SPAWN_BASE]);
         return 0;
     }
     if (item >= IT_TP_BASE && item < IT_TP_BASE + kTeleportPresetCount)
@@ -1781,6 +1972,9 @@ static int ExecuteItem(int item)
         break;
     case IT_HITMAN:
         RunOneShotCheat(CCheat::WeaponSkillsCheat, "Hitman level: all weapons!", "HITMAN -> ALL WEAPONS");
+        break;
+    case IT_CHEAT_KEYBOARD:
+        RequestCheatKeyboard();
         break;
     case IT_PARACHUTE:
         RunOneShotCheat(CCheat::ParachuteCheat, "Parachute given!", "WEAPON -> PARACHUTE");
@@ -2676,7 +2870,7 @@ extern "C" void CarlNXDebugMenuOnToggle(int open)
 // Returns 1 when the caller should inject the native cutscene skip press.
 extern "C" int CarlNXDebugMenuOnInput(int catDelta, int rowDelta, int horizDelta, int horizRepeat, int confirm)
 {
-    if (!g_carlNXDebugMenuOpen)
+    if (!g_carlNXDebugMenuOpen || IsCheatKeyboardInputBlocked())
         return 0;
 
     EnsureDebugPrefsLoaded();
@@ -2780,6 +2974,12 @@ extern "C" int CarlNXDebugMenuOnTouch(int phase, float x, float y)
 
     if (!g_carlNXDebugMenuOpen)
         return 0;
+    if (IsCheatKeyboardInputBlocked())
+    {
+        s_down = false;  // a finger from before the keyboard starts nothing after it
+        s_touchDragging = false;
+        return 0;
+    }
 
     EnsureDebugPrefsLoaded();
     EnsureSelectionInit();
@@ -2879,6 +3079,9 @@ extern "C" void CarlNXDebugMenuTickCheats(void)
     if (!pPed)
         return;
 
+    if (s_kbState == KB_RESULT)
+        ApplyCheatKeyboardResult();
+
     if (s_neverWanted)
     {
         CCheat::SetCheatActive(CCheat::NOTWANTED_CHEAT, true);
@@ -2894,6 +3097,30 @@ extern "C" void CarlNXDebugMenuTickCheats(void)
         ApplyGodModeFlags(pPed);
     }
     TickSkinState(pPed);
+}
+
+// osw_linux.cpp's loop, between frames: whether the menu asked for the PC cheat keyboard
+extern "C" int CarlNXCheatKeyboardPending(void)
+{
+    // the menu closed (a pause, a death) before the loop came round: the request is dropped, nothing shown
+    if (s_kbState == KB_REQUESTED && !g_carlNXDebugMenuOpen)
+        s_kbState = KB_IDLE;
+    return s_kbState == KB_REQUESTED ? 1 : 0;
+}
+
+// osw_linux.cpp's loop, with the sounds paused and the game timer suspended: shows the keyboard (blocking) and keeps its
+// text for CarlNXDebugMenuTickCheats. Returns PortSwitchShowCheatKeyboard's result: 1 confirmed, 0 cancelled, -1 failed
+extern "C" int CarlNXCheatKeyboardRun(void)
+{
+    if (s_kbState != KB_REQUESTED)
+        return -1;
+    memset(s_kbText, 0, sizeof(s_kbText));
+    s_kbResult = PortSwitchShowCheatKeyboard(s_kbText, (int)sizeof(s_kbText));
+    s_kbState  = KB_RESULT;
+    SyncActiveCheatMask();
+    s_kbSettling      = true;
+    s_kbSettleUntilMs = GetTickCount() + kKeyboardInputSettleMs;
+    return s_kbResult;
 }
 
 // the long-frame tracer's gate (port/linux/platform/osw_linux.cpp): it writes to carlnx.log only while the telemetry
