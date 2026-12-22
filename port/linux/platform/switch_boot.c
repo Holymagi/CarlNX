@@ -1040,9 +1040,101 @@ static void DrawSystemdOk(unsigned int *fb, int x, int y, const char *msg,
     DrawText(fb, x + 9 * 8, y, msg, cWhite);
 }
 
+// ---- CarlNX v0.8.0: libnx's applet messages, and the controllers ----
+//
+// SDL's event pump reads the applet messages (appletMainLoop) on the main thread; they're taken one at a time off the
+// system's queue, so nothing else may read them. A libnx hook is told of each instead
+static AppletHookCookie g_appletHook;
+static bool             g_exitRequested = false;  // closed from the HOME menu
+static unsigned         g_awayCount     = 0;
+
+static void OnAppletMessage(AppletHookType hook, void *param)
+{
+    (void)param;
+    if (hook == AppletHookType_OnExitRequest)
+        g_exitRequested = true;
+    else if (hook == AppletHookType_OnResume)
+        g_awayCount++;
+}
+
+void PortSwitchAppletInit(void)
+{
+    static bool done = false;
+    if (done)
+        return;
+    done = true;
+    appletHook(&g_appletHook, OnAppletMessage, NULL);
+    // the HOME menu and sleep suspend the whole process, with no focus event: this has the system say so on return
+    Result rc = appletSetRestartMessageEnabled(true);
+    if (R_FAILED(rc))
+        PortSwitchLogInfo("[Lifecycle] no resume messages (0x%x): a short HOME stay logs as a long frame", rc);
+}
+
+void PortSwitchNoteAway(void)
+{
+    g_awayCount++;
+}
+
+unsigned PortSwitchAwayCount(void)
+{
+    return g_awayCount;
+}
+
+// Each controller's own connection, read past SDL, which goes on giving a disconnected one's last buttons and sticks
+unsigned PortSwitchPadMask(void)
+{
+    enum { NUM_IDS = 9 };
+    static PadState states[NUM_IDS];
+    static bool inited = false;
+    unsigned mask = 0;
+    for (int i = 0; i < NUM_IDS; i++) {
+        if (!inited)
+            padInitializeWithMask(&states[i], 1ull << (i < 8 ? i : (int)HidNpadIdType_Handheld));
+        padUpdate(&states[i]);
+        if (padIsConnected(&states[i]))
+            mask |= 1u << i;
+    }
+    inited = true;
+    return mask;
+}
+
+// SDL's Switch joystick driver opens the system's controller screen itself when a controller changes kind, from inside
+// its event pump: the game's timer and sounds went on behind it. The linker's --wrap sends that call here (the only one
+// in the .nro), and it does nothing; the game shows the screen with PortSwitchShowControllerApplet
+Result __wrap_hidLaShowControllerSupportForSystem(HidLaControllerSupportResultInfo *result_info,
+                                                  const HidLaControllerSupportArg *arg, bool flag)
+{
+    (void)arg;
+    (void)flag;
+    if (result_info)
+        memset(result_info, 0, sizeof(*result_info));
+    return 0;
+}
+
+// The system's screen to connect a controller, for one player. A blocking library applet, as swkbd is: the caller
+// (osw_linux.cpp's loop, between frames) pauses the game around it. 1: closed with a controller, 0: cancelled or failed
+int PortSwitchShowControllerApplet(void)
+{
+    HidLaControllerSupportArg arg;
+    hidLaCreateControllerSupportArg(&arg);
+    arg.hdr.player_count_min = 1;
+    arg.hdr.player_count_max = 1;
+    arg.hdr.enable_single_mode = 1;  // allows handheld mode
+    Result rc = hidLaShowControllerSupport(NULL, &arg);
+    if (R_FAILED(rc))
+        PortSwitchLogInfo("[Controls] controller screen cancelled or not shown (0x%x)", rc);
+    return R_SUCCEEDED(rc) ? 1 : 0;
+}
+
 void PortSwitchShutdownSplashGL(void *sdlWindow)
 {
     PortSwitchRumbleStop();
+
+    // closed from the HOME menu: nobody sees the splash, and its 1.65 s only keep the system waiting
+    if (g_exitRequested) {
+        PortSwitchLogInfo("[Lifecycle] closed from the HOME menu: no shutdown splash");
+        return;
+    }
 
     SDL_Window *window = (SDL_Window *)sdlWindow;
     if (!window)

@@ -88,6 +88,8 @@ void PortSwitchGetMemMB(double *outFreeMB, double *outUsedMB, double *outTotalMB
 void PortSwitchQuerySysInfo(int *outAppletType, int *outDocked,
                             double *outFreeMB, double *outUsedMB, double *outTotalMB);
 void PortSwitchRumbleTrigger(int profile, float intensity, int durationMs);
+unsigned PortSwitchAwayCount(void);
+void PortSwitchDrainAppletMessages(void);
 }
 #endif
 
@@ -2221,6 +2223,17 @@ void CHud::DrawAfterFade()
         else
         {
             DWORD dt = s_prevFrameTick != 0 ? nowTick - s_prevFrameTick : kSuspendedMs;
+            // nor does a frame with the cheat keyboard or the controller screen in it, or a short stay in the HOME
+            // menu: libnx tells of that one in a message, which a long frame looks for now
+            static unsigned s_awaySeen = 0;
+            if (dt >= 250 && dt < kSuspendedMs)
+                PortSwitchDrainAppletMessages();
+            const unsigned awayCount = PortSwitchAwayCount();
+            if (awayCount != s_awaySeen)
+            {
+                s_awaySeen = awayCount;
+                dt = kSuspendedMs;
+            }
             if (dt < kSuspendedMs)
             {
                 if (dt > s_worstSpikeMs)

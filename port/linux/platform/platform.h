@@ -344,6 +344,16 @@ void PortSwitchRumbleSetContinuous(float lowAmp, float lowFreq, float highAmp, f
 void PortSwitchRumbleUpdate(int allowVibration);
 void PortSwitchRumbleStop(void);
 int  PortSwitchShowCustomSplash(int splashId);
+// switch_boot.c: libnx's applet messages (SDL's event pump reads them), the controllers and the system's screen for them
+void PortSwitchAppletInit(void);
+void PortSwitchNoteAway(void);       // the main loop was held up by a system screen, not by a stall
+unsigned PortSwitchAwayCount(void);  // how often that was, HOME and sleep included, on the main thread
+unsigned PortSwitchPadMask(void);    // the controllers connected: bits 0-7 players 1-8, bit 8 handheld
+int PortSwitchShowControllerApplet(void);
+// window_sdl2.cpp: pumps SDL now, so an applet message that came in the middle of a frame is known in it
+void PortSwitchDrainAppletMessages(void);
+void PortSwitchReopenPads(void);  // lets go of the buttons and sticks SDL keeps from a controller that's gone
+void PortSwitchHoldPads(void);    // the pads read as released until every button is up
 // the long-frame tracer's (osw_linux.cpp): Main.cpp's Idle phases, an OpenAL call's time (dsound_openal.cpp) and the
 // CD reader's pread slices (cdstream_linux.cpp)
 void PortSwitchFrameMark(int phase);

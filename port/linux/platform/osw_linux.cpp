@@ -1980,6 +1980,7 @@ static void TraceLongFrame(bool afterAway)
 #define SWITCH_RQ_KINDS 5
 unsigned long long portRqTimedNs[SWITCH_RQ_KINDS];
 unsigned portRqTimedCount[SWITCH_RQ_KINDS];
+unsigned long long portRqTextureBytes;  // rq/es2/RQES2Texture.cpp's
 
 extern "C" int CarlNXTelemetryEnabled();
 
@@ -2046,6 +2047,20 @@ static void SwitchTraceFrame(unsigned long long loopStart, unsigned long long li
     bool skip = switchSkipNextFrame || !lastEnd || FrontEndMenuManager.m_field5c || CTimer::m_UserPause;
     switchSkipNextFrame = false;
 
+    // the texture data uploaded (RQES2Texture.cpp), beside the time it took
+    static unsigned long long textureBytes;
+    const unsigned long long textureTotal = __atomic_load_n(&portRqTextureBytes, __ATOMIC_RELAXED);
+    const unsigned long long textureKB = (textureTotal - textureBytes) / 1024ull;
+    textureBytes = textureTotal;
+
+    // a stay in the HOME menu shorter than SWITCH_SUSPENDED_NS is known by libnx's message, which a long frame looks for
+    static unsigned awaySeen;
+    if (!skip && now - loopStart >= SWITCH_LONG_FRAME_NS && telemetry)
+        PortSwitchDrainAppletMessages();
+    const unsigned awayCount = PortSwitchAwayCount();
+    const bool wasAway = awayCount != awaySeen;
+    awaySeen = awayCount;
+
     if (!skip && now - loopStart >= SWITCH_LONG_FRAME_NS && telemetry) {
         unsigned long long process = switchIdleMarks[0] >= idleStart ? switchIdleMarks[0] - idleStart : 0;
         unsigned long long audio =
@@ -2062,11 +2077,11 @@ static void SwitchTraceFrame(unsigned long long loopStart, unsigned long long li
         else
             snprintf(alMaxText, sizeof(alMaxText), "%llu ms %s", alMax / 1000000ull, what ? what : "-");
         // a suspend is logged too, with where it fell, but not as a stall
-        bool suspended = now - loopStart >= SWITCH_SUSPENDED_NS;
+        bool suspended = wasAway || now - loopStart >= SWITCH_SUSPENDED_NS;
         PortSwitchLogLevelV(suspended ? SWITCH_LOG_INFO : SWITCH_LOG_WARN,
                           "%s %llu ms (area=%d): loop=%llu limit=%llu process=%llu (cd_wait=%llu, %u reads) "
                           "audio=%llu render=%llu (rq_wait=%llu) | openal main=%llu ms/%u calls, max=%s | "
-                          "pread_max=%llu ms | rq thread: shaders=%llu ms/%u textures=%llu ms/%u draws=%llu ms/%u "
+                          "pread_max=%llu ms | rq thread: shaders=%llu ms/%u textures=%llu ms/%u (%llu KB) draws=%llu ms/%u "
                           "swap=%llu ms idle=%llu ms",
                           suspended ? "[Lifecycle] Suspended (sleep or HOME), not a stall:" : "[LongFrame]",
                           (now - loopStart) / 1000000ull, (int)CGame::currArea, (limitStart - loopStart) / 1000000ull,
@@ -2076,7 +2091,7 @@ static void SwitchTraceFrame(unsigned long long loopStart, unsigned long long li
                           switchAlMainNs / 1000000ull, switchAlMainCalls,
                           alMaxText,
                           __atomic_load_n(&switchPreadMaxNs, __ATOMIC_RELAXED) / 1000000ull, rqMs[0], rqDone[0],
-                          rqMs[1], rqDone[1], rqMs[2], rqDone[2], rqMs[3], rqMs[4]);
+                          rqMs[1], rqDone[1], textureKB, rqMs[2], rqDone[2], rqMs[3], rqMs[4]);
     }
 
     lastEnd = now;
@@ -2098,6 +2113,74 @@ static void SwitchTraceFrame(unsigned long long loopStart, unsigned long long li
 // the rate trace's time with the window away (unfocused): since when (0 while it's there), and how long it was away
 // in all since the last rate line
 static unsigned long long windowAwaySince, windowAway;
+
+#ifdef __SWITCH__
+// ---- CarlNX v0.8.0: a controller that disconnects (Joy-Cons taken off the console, out of battery, docking) ----
+// Once a turn of the loop, between frames. What was held on it is let go at once, in the start-up movies too, where a
+// button left down kept the skip from ever arming. With none connected for PADS_GONE_NS, play is paused and the
+// system's controller screen is shown, once until a controller is back
+static void SwitchCheckControllers(bool rateTrace)
+{
+    const unsigned long long PADS_GONE_NS = 500000000ull, GAP_NS = 1000000000ull;
+    static unsigned lastMask;
+    static unsigned long long goneSince, lastLook;  // goneSince 0: a controller is connected
+    static bool shown;
+
+    const unsigned mask = PortSwitchPadMask();
+    if (lastMask & ~mask) {
+        PortSwitchReopenPads();
+        memset(&ControlsManager.m_OldJoyState, 0, sizeof(ControlsManager.m_OldJoyState));
+        memset(&ControlsManager.m_NewJoyState, 0, sizeof(ControlsManager.m_NewJoyState));
+        for (int i = 0; i < 4; i++)
+            ControlsManager.m_OldJoyState.rgdwPOV[i] = ControlsManager.m_NewJoyState.rgdwPOV[i] = 0xffffffff;
+        RsKeyCodes ck = rsESC;  // + is also the Esc key (window_sdl2.cpp)
+        RsKeyboardEventHandler(rsKEYUP, &ck);
+        CPad::GetPad(0)->Clear(false, true);
+        CPad::GetPad(1)->Clear(false, true);
+        PortSwitchRumbleStop();
+        SwitchMovieSkipReset();
+        PortSwitchLogInfo("[Controls] controller disconnected (0x%03x -> 0x%03x), its input released", lastMask, mask);
+    }
+    lastMask = mask;
+
+    // sleep, a load: the time since the last look isn't time without a controller
+    const unsigned long long now = PortNanoseconds();
+    const bool gap = now - lastLook > GAP_NS;
+    lastLook = now;
+    if (mask) {
+        goneSince = 0;
+        shown = false;
+        return;
+    }
+    if (!goneSince || gap)
+        goneSince = now;
+    if (shown || now - goneSince < PADS_GONE_NS || (gGameState != GS_PLAYING_GAME && gGameState != GS_FRONTEND))
+        return;
+    shown = true;
+
+    // as for the cheat keyboard, below in main
+    if (gGameState == GS_PLAYING_GAME)
+        CGame::InitAfterLostFocus();  // the pause menu, opened by the next frame
+    PortSwitchRumbleStop();
+    AudioEngine.PauseAllSounds();
+    CTimer::Suspend();
+    const int connected = PortSwitchShowControllerApplet();
+    CTimer::Resume();
+    AudioEngine.ResumeAllSounds();
+    PortSwitchReopenPads();
+    PortSwitchHoldPads();
+    CPad::GetPad(0)->Clear(false, true);
+    CPad::GetPad(1)->Clear(false, true);
+    switchSkipNextFrame = true;
+    PortSwitchNoteAway();
+    lastMask = PortSwitchPadMask();
+    lastLook = PortNanoseconds();
+    if (rateTrace)
+        windowAway += lastLook - now;
+    PortSwitchLogInfo("[Controls] controller screen closed after %llu ms (%s, connected 0x%03x), game timer paused",
+                      (lastLook - now) / 1000000ull, connected ? "confirmed" : "cancelled", lastMask);
+}
+#endif
 
 static void TraceGameRate()
 {
@@ -2403,6 +2486,8 @@ int main(int argc, char **argv)
                 windowAwaySince = 0;
             }
 #ifdef __SWITCH__
+            SwitchCheckControllers(rateTrace);
+
             // CarlNX v0.7.0: the Debug Menu's PC cheat keyboard (swkbd), shown here between frames rather than from
             // the menu's input handler inside CGame::Process. The applet blocks this thread and sends no focus event,
             // so this does what a focus change does: the sounds and rumble stop, the game timer is suspended (its
@@ -2418,6 +2503,7 @@ int main(int argc, char **argv)
                 CPad::GetPad(0)->Clear(false, true);
                 CPad::GetPad(1)->Clear(false, true);
                 switchSkipNextFrame = true;
+                PortSwitchNoteAway();  // hud.cpp's telemetry: not a spike
                 unsigned long long kbNs = PortNanoseconds() - kbStart;
                 if (rateTrace)
                     windowAway += kbNs;

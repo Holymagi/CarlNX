@@ -424,11 +424,21 @@ ES2TexFormatInfo formatTable[19] = {
     {TF_ETC1, true, GL_RGB, GL_ETC1_RGB8_OES},
 };
 
+#ifdef __SWITCH__
+// CarlNX v0.8.0: the long-frame tracer's (osw_linux.cpp), the texture data uploaded while it can write
+extern bool portRateTrace;
+extern unsigned long long portRqTextureBytes;
+#endif
+
 void RQ_Command_rqTextureMip(char *&qData)
 {
     ES2Texture *tex = RQ_PopFromQueue<ES2Texture *>(qData);
     unsigned int level = RQ_PopFromQueue<unsigned int>(qData);
     unsigned int size = RQ_PopFromQueue<unsigned int>(qData);
+#ifdef __SWITCH__
+    if (portRateTrace)
+        __atomic_fetch_add(&portRqTextureBytes, (unsigned long long)size, __ATOMIC_RELAXED);
+#endif
     unsigned int dataSize = RQ_PopFromQueue<unsigned int>(qData);
     const void *imgData;
     if (dataSize)

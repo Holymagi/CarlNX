@@ -36,7 +36,18 @@ size_t CAEDataStream::FillBuffer(void *dest, size_t destSize)
 {
     DWORD dwBytes;
 
+#ifdef __SWITCH__
+    // CarlNX v0.8.0: up to the track's end. PC's sum below is wrong (m_cur is a position in the file, so it wraps to a
+    // huge number for most of the track) and never stops there: at the end of a track the Ogg decoder read on through
+    // the rest of the .AAA archive looking for the next page, seconds of SD reads in one request (track 154's 11 s)
+    const DWORD end = m_start + m_size;
+    const DWORD left = (DWORD)m_cur < end ? end - (DWORD)m_cur : 0;
+    DWORD toRead = MIN((DWORD)destSize, left);
+    if (toRead == 0)
+        return 0;
+#else
     DWORD toRead = MIN((DWORD)destSize, m_cur - m_size - m_start);
+#endif
 
     if (!ReadFile(m_File, dest, toRead, &dwBytes, NULL))
         GetLastError();
