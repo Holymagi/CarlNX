@@ -262,6 +262,7 @@ void LogLineV(int level, const char *format, va_list args)
 void LogSettingsAudit()
 {
     static const char *const names[] = {"Renderer", "FrameLimit", "FXAA", "ControllerLayout", "StickDeadzone",
+                                        "GyroAim", "GyroSensitivity", "GyroInvertY",
                                         "Vibration", "ShowFPS", "ShowWatermark", "DbgActionLog", "SaltyNXOverlay",
                                         "WalkmanEnabled", "WalkmanStation"};
     char text[512];

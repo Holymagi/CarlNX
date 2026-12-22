@@ -343,6 +343,10 @@ void PortSwitchRumbleTrigger(int profile, float intensity, int durationMs);
 void PortSwitchRumbleSetContinuous(float lowAmp, float lowFreq, float highAmp, float highFreq);
 void PortSwitchRumbleUpdate(int allowVibration);
 void PortSwitchRumbleStop(void);
+// gyro aiming (switch_boot.c): the controller's turn since the last frame, in radians, left and up positive
+void PortSwitchGyroUpdate(int wanted);
+void PortSwitchGyroGetDelta(float *outYaw, float *outPitch);
+void PortSwitchGyroStop(void);
 int  PortSwitchShowCustomSplash(int splashId);
 // the long-frame tracer's (osw_linux.cpp): Main.cpp's Idle phases, an OpenAL call's time (dsound_openal.cpp) and the
 // CD reader's pread slices (cdstream_linux.cpp)

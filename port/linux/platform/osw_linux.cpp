@@ -1260,6 +1260,39 @@ extern "C" void CarlNXSetSwitchStickDeadzonePercent(int pct)
     s_switchStickDeadzonePct = pct;
 }
 
+// ---- gyro aiming (settings.ini's GyroAim, GyroSensitivity and GyroInvertY; switch_boot.c reads the sensor) ----
+static int s_switchGyroAim = 0;
+static int s_switchGyroSensitivityPct = 100;
+static int s_switchGyroInvertY = 0;
+
+extern "C" int CarlNXGetSwitchGyroAim(void) { return s_switchGyroAim; }
+extern "C" void CarlNXSetSwitchGyroAim(int on) { s_switchGyroAim = on != 0 ? 1 : 0; }
+extern "C" int CarlNXGetSwitchGyroSensitivityPercent(void) { return s_switchGyroSensitivityPct; }
+extern "C" int CarlNXGetSwitchGyroInvertY(void) { return s_switchGyroInvertY; }
+extern "C" void CarlNXSetSwitchGyroInvertY(int on) { s_switchGyroInvertY = on != 0 ? 1 : 0; }
+
+extern "C" void CarlNXSetSwitchGyroSensitivityPercent(int pct)
+{
+    if (pct < 50)
+        pct = 50;
+    if (pct > 300)
+        pct = 300;
+    s_switchGyroSensitivityPct = pct;
+}
+
+// An aim camera's turn this frame (Camera.cpp), for its field of view: at 100% and the usual one, the controller's own
+// turn. False, and no turn, when there's none
+extern "C" int CarlNXGyroAimTurn(float fov, float *outBeta, float *outAlpha)
+{
+    float yaw = 0.0f, pitch = 0.0f;
+    if (s_switchGyroAim)
+        PortSwitchGyroGetDelta(&yaw, &pitch);
+    const float scale = (float)s_switchGyroSensitivityPct * 0.01f * (fov / DEFAULT_FOV);
+    *outBeta = yaw * scale;
+    *outAlpha = (s_switchGyroInvertY ? -pitch : pitch) * scale;
+    return yaw != 0.0f || pitch != 0.0f;
+}
+
 static void RescaleSwitchStickRadial2D(float rawX, float rawY, float dzInner, float dzOuter,
                                        float curveWeight, float *outX, float *outY)
 {
@@ -1841,6 +1874,7 @@ static void HandleEvent(const PortEvent &event)
         if (!event.down) {
 #ifdef __SWITCH__
             PortSwitchRumbleStop();
+            PortSwitchGyroStop();
 #endif
             AudioEngine.PauseAllSounds();
             ForegroundApp = FALSE;
@@ -2290,6 +2324,13 @@ int main(int argc, char **argv)
         int savedLayout = 0;
         if (PortSettingsGetInt(SETTINGS_SECTION, "ControllerLayout", &savedLayout))
             CarlNXSetSwitchControlLayout(savedLayout != 0 ? 1 : 0);
+        int savedGyro = 0;
+        if (PortSettingsGetInt(SETTINGS_SECTION, "GyroAim", &savedGyro))
+            CarlNXSetSwitchGyroAim(savedGyro);
+        if (PortSettingsGetInt(SETTINGS_SECTION, "GyroSensitivity", &savedGyro))
+            CarlNXSetSwitchGyroSensitivityPercent(savedGyro);
+        if (PortSettingsGetInt(SETTINGS_SECTION, "GyroInvertY", &savedGyro))
+            CarlNXSetSwitchGyroInvertY(savedGyro);
         int savedDeadzone = 14;
         if (PortSettingsGetInt(SETTINGS_SECTION, "StickDeadzone", &savedDeadzone))
             CarlNXSetSwitchStickDeadzonePercent(savedDeadzone);
@@ -2357,6 +2398,8 @@ int main(int argc, char **argv)
         PortSwitchLogInfo("[Controls] layout=%s stick_deadzone=%d%%",
                           desiredLayout == 1 ? "PS2_Classic" : "Modern",
                           CarlNXGetSwitchStickDeadzonePercent());
+        PortSwitchLogInfo("[Gyro] aim=%s sensitivity=%d%% invert_y=%s", CarlNXGetSwitchGyroAim() ? "on" : "off",
+                          CarlNXGetSwitchGyroSensitivityPercent(), CarlNXGetSwitchGyroInvertY() ? "on" : "off");
         PortSwitchLogInfo("[Config] gta_sa.set%s: frame_limiter=%d widescreen=%d lod=%.2f antialiasing=%d mipmap=%d "
                           "brightness=%d sfx=%d music=%d auto_retune=%d vibration=%d subtitles=%d language=%d",
                           switchHasSettings ? "" : " (missing: defaults)", (int)FrontEndMenuManager.m_PrefsFrameLimiter,
@@ -2410,6 +2453,7 @@ int main(int argc, char **argv)
             if (gGameState == GS_PLAYING_GAME && CarlNXCheatKeyboardPending()) {
                 unsigned long long kbStart = PortNanoseconds();
                 PortSwitchRumbleStop();
+                PortSwitchGyroStop();
                 AudioEngine.PauseAllSounds();
                 CTimer::Suspend();
                 int kbResult = CarlNXCheatKeyboardRun();
@@ -2687,6 +2731,7 @@ int main(int argc, char **argv)
         CGame::Shutdown();
 #ifdef __SWITCH__
     PortSwitchRumbleStop();
+    PortSwitchGyroStop();
     StopVideoPlayer();  // closed from the HOME menu during a movie: its sound device and raster, before the renderer's
 #endif
     // osw.cpp shuts the audio engine down whatever the state, but it is only initialised in GS_INIT_ONCE

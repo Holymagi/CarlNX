@@ -496,6 +496,13 @@ int  CarlNXGetSwitchControlLayout(void);
 void CarlNXSetSwitchControlLayout(int layout);
 int  CarlNXGetSwitchStickDeadzonePercent(void);
 void CarlNXSetSwitchStickDeadzonePercent(int pct);
+int  CarlNXGetSwitchGyroAim(void);
+void CarlNXSetSwitchGyroAim(int on);
+int  CarlNXGetSwitchGyroSensitivityPercent(void);
+void CarlNXSetSwitchGyroSensitivityPercent(int pct);
+int  CarlNXGetSwitchGyroInvertY(void);
+void CarlNXSetSwitchGyroInvertY(int on);
+void PortSwitchLogInfo(const char *format, ...) __attribute__((format(printf, 1, 2)));
 int  CarlNXIsInGameMenuActive(void);
 void CarlNXRefreshHelpMessageForMenuState(int menuActive);
 }
@@ -541,6 +548,32 @@ static void CycleSwitchStickDeadzone(int step)
     char buf[16];
     sprintf(buf, "%d", nextPct);
     WriteRegistryString("StickDeadzone", buf);
+}
+
+// gyro aiming's three settings, in settings.ini only (gta_sa.set keeps PC's layout)
+static void SaveSwitchGyroSettings(int aim, int sensitivity, int invertY)
+{
+    CarlNXSetSwitchGyroAim(aim);
+    CarlNXSetSwitchGyroSensitivityPercent(sensitivity);
+    CarlNXSetSwitchGyroInvertY(invertY);
+    char buf[16];
+    sprintf(buf, "%d", CarlNXGetSwitchGyroSensitivityPercent());
+    WriteRegistryString("GyroAim", CarlNXGetSwitchGyroAim() ? "1" : "0");
+    WriteRegistryString("GyroSensitivity", buf);
+    WriteRegistryString("GyroInvertY", CarlNXGetSwitchGyroInvertY() ? "1" : "0");
+    PortSwitchLogInfo("[Gyro] Settings: aim=%s sensitivity=%s%% invert_y=%s", CarlNXGetSwitchGyroAim() ? "on" : "off", buf,
+                      CarlNXGetSwitchGyroInvertY() ? "on" : "off");
+}
+
+// 50 to 300% by 25, round again past either end
+static void CycleSwitchGyroSensitivity(int step)
+{
+    int pct = (CarlNXGetSwitchGyroSensitivityPercent() + 12) / 25 * 25 + (step < 0 ? -25 : 25);
+    if (pct > 300)
+        pct = 50;
+    else if (pct < 50)
+        pct = 300;
+    SaveSwitchGyroSettings(CarlNXGetSwitchGyroAim(), pct, CarlNXGetSwitchGyroInvertY());
 }
 
 bool8 GetSwitchVibrationSetting()
@@ -657,6 +690,17 @@ bool8 CMenuManager::ProcessPCMenuOptions(int8 LeftRight, bool8 EnterMenuOption)
     case MENUOPT_SWITCH_CONTROL_LAYOUT:
         ApplyAndSaveSwitchControlLayout(CarlNXGetSwitchControlLayout() == 0 ? 1 : 0);
         SaveSettings();
+        break;
+    case MENUOPT_SWITCH_GYRO_AIM:
+        SaveSwitchGyroSettings(!CarlNXGetSwitchGyroAim(), CarlNXGetSwitchGyroSensitivityPercent(),
+                               CarlNXGetSwitchGyroInvertY());
+        break;
+    case MENUOPT_SWITCH_GYRO_SENSITIVITY:
+        CycleSwitchGyroSensitivity(LeftRight < 0 ? -1 : 1);
+        break;
+    case MENUOPT_SWITCH_GYRO_INVERT_Y:
+        SaveSwitchGyroSettings(CarlNXGetSwitchGyroAim(), CarlNXGetSwitchGyroSensitivityPercent(),
+                               !CarlNXGetSwitchGyroInvertY());
         break;
     case MENUOPT_SWITCH_STICK_DEADZONE:
         CycleSwitchStickDeadzone(LeftRight < 0 ? -1 : 1);
@@ -813,6 +857,7 @@ bool8 CMenuManager::ProcessPCMenuOptions(int8 LeftRight, bool8 EnterMenuOption)
             CarlNXSetSwitchControlLayout(0);
             WriteRegistryString("ControllerLayout", "0");
             WriteRegistryString("SwitchAppliedLayout", "0");
+            SaveSwitchGyroSettings(0, 100, 0);
             CarlNXSetSwitchStickDeadzonePercent(14);
             WriteRegistryString("StickDeadzone", "14");
             SetSwitchVibrationSetting(true);

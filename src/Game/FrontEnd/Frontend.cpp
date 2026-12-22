@@ -65,6 +65,9 @@ void EmptyFrontendFunction2() // real name unknown: an empty function nothing ca
 extern "C" {
 int CarlNXGetSwitchControlLayout(void);
 int CarlNXGetSwitchStickDeadzonePercent(void);
+int CarlNXGetSwitchGyroAim(void);
+int CarlNXGetSwitchGyroSensitivityPercent(void);
+int CarlNXGetSwitchGyroInvertY(void);
 }
 #endif
 #include "../RwStuff/TexturePool.h"
@@ -1172,6 +1175,26 @@ void CMenuManager::DrawStandardMenus(bool8 DrawingCurrentScreen)
                 pExtraString = PrintString;
                 break;
             }
+            case MENUOPT_SWITCH_GYRO_AIM:
+                AsciiToGxtChar("GYRO AIMING", gGxtString);
+                pMainString = gGxtString;
+                pExtraString = TheText.Get(CarlNXGetSwitchGyroAim() ? "FEM_ON" : "FEM_OFF");
+                break;
+            case MENUOPT_SWITCH_GYRO_SENSITIVITY:
+            {
+                char gyroText[16];
+                AsciiToGxtChar("GYRO SENSITIVITY", gGxtString);
+                pMainString = gGxtString;
+                sprintf(gyroText, "%d%%", CarlNXGetSwitchGyroSensitivityPercent());
+                AsciiToGxtChar(gyroText, PrintString);
+                pExtraString = PrintString;
+                break;
+            }
+            case MENUOPT_SWITCH_GYRO_INVERT_Y:
+                AsciiToGxtChar("GYRO INVERT Y", gGxtString);
+                pMainString = gGxtString;
+                pExtraString = TheText.Get(CarlNXGetSwitchGyroInvertY() ? "FEM_ON" : "FEM_OFF");
+                break;
             case MENUOPT_SWITCH_STICK_DEADZONE:
             {
                 char dzText[16];
