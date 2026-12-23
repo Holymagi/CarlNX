@@ -5,7 +5,7 @@
 <h1>CarlNX (Project Ganton)</h1>
 
 <p>
-  <b>🇬🇧 English</b> • <a href="README_ID.md">🇮🇩 Bahasa Indonesia</a>
+  <b>🇬🇧 English</b> • <a href="README_ID.md">🇮🇩 Bahasa Indonesia</a> • <a href="README_ZH.md">🇨🇳 中文</a> • <a href="README_RU.md">🇷🇺 Русский</a>
 </p>
 
 <p>
@@ -109,11 +109,11 @@
 
 ### Option 1: PC GUI Installer (Recommended — Windows)
 1. Download **`CarlNX_v0.7.0_BETA.zip`** from [**GitHub Releases**](https://github.com/Holymagi/CarlNX/releases) and extract it. The bundle contains both **`gta_sa.nro`** and **`CarlNX_Installer_v0.7.0_win64.zip`**.
-   - Extract **`CarlNX_Installer_v0.7.0_win64.zip`** as well and keep the `_internal/` folder alongside `CarlNX_Installer.exe` (do not move the `.exe` out by itself).
-   - *Upgrading from an older CarlNX build?* Simply overwrite `sdmc:/switch/CarlNX/gta_sa.nro` with the new `gta_sa.nro`; no full reinstall is needed.
+  - Extract **`CarlNX_Installer_v0.7.0_win64.zip`** as well and keep the `_internal/` folder alongside `CarlNX_Installer.exe` (do not move the `.exe` out by itself).
+  - *Upgrading from an older CarlNX build?* Simply overwrite `sdmc:/switch/CarlNX/gta_sa.nro` with the new `gta_sa.nro`; no full reinstall is needed.
 2. Run **`CarlNX_Installer.exe`** (supports live **EN / ID** language toggle; auto-detects `gta_sa.nro` if placed beside the folder or in `switch/CarlNX/`).
 3. Select your original **GTA: San Andreas PC v1.0** folder and your Switch SD target folder (`sdmc:/switch/CarlNX/`).
-   - *Note:* The installer automatically patches the copied `models/txd/loadscs.txd` on your SD card with the CarlNX intro watermark, anti-scam notice, and 1:1 Community QR (your original PC files are never modified).
+  - *Note:* The installer automatically patches the copied `models/txd/loadscs.txd` on your SD card with the CarlNX intro watermark, anti-scam notice, and 1:1 Community QR (your original PC files are never modified).
 4. *(Optional)* Toggle **PS2 Visual Effects** and/or select your **MP3 User Tracks** folder.
 5. Ensure `sdmc:/switch/CarlNX/gta_sa.nro` is in place, then launch **CarlNX** via **Title Takeover**!
 
@@ -164,16 +164,7 @@ Install **devkitPro** (`switch-dev`, `switch-sdl2`, `switch-mesa`, `switch-opena
 ```bash
 export PKG_CONFIG_LIBDIR=/opt/devkitpro/portlibs/switch/lib/pkgconfig
 
-cmake -G "Unix Makefiles" -S port/linux -B build/switch \
-  -DCMAKE_BUILD_TYPE=Release \
-  -DCMAKE_TOOLCHAIN_FILE=/opt/devkitpro/cmake/devkitA64.cmake \
-  -DGTASA_PORT_ARCH=aarch64 \
-  -DGTASA_PORT_VULKAN=off \
-  -DGTASA_PORT_MOVIES=plmpeg \
-  -DGTASA_PORT_AUDIO=openal \
-  -DGTASA_PORT_USERTRACKS=drmp3 \
-  -DCARLNX_BETA_BUILD=ON \
-  -DGTASA_NRO_VERSION=0.7.0
+cmake -G "Unix Makefiles" -S port/linux -B build/switch   -DCMAKE_BUILD_TYPE=Release   -DCMAKE_TOOLCHAIN_FILE=/opt/devkitpro/cmake/devkitA64.cmake   -DGTASA_PORT_ARCH=aarch64   -DGTASA_PORT_VULKAN=off   -DGTASA_PORT_MOVIES=plmpeg   -DGTASA_PORT_AUDIO=openal   -DGTASA_PORT_USERTRACKS=drmp3   -DCARLNX_BETA_BUILD=ON   -DGTASA_NRO_VERSION=0.7.0
 
 cmake --build build/switch --target gta_sa_nro -j$(nproc)
 ```
