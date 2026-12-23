@@ -26,7 +26,7 @@
     <img src="https://img.shields.io/badge/Discord-Join%20Community-5865F2?style=for-the-badge&logo=discord&logoColor=white" alt="Discord">
   </a>
   <a href="https://tako.id/hananookleafproject/gift">
-    <img src="https://img.shields.io/badge/Support-Tako-FF5E5B?style=for-the-badge" alt="Support on Tako">
+    <img src="https://img.shields.io/badge/Support-Tako-FF5E5B?style=for-the-badge&logo=heart&logoColor=white" alt="Support on Tako">
   </a>
 </p>
 
@@ -93,7 +93,7 @@
 | **PC GUI Installer (`v0.7.0`)** | ✅ | Bilingual **EN / ID** Windows `--onedir` `.zip` (`19.16 MiB`), PE metadata, PC v1.0 & 16-stream (`>= 2.4 GB`) checks, **Tako**, **Jetpack Downgrader**, anti-scam `loadscs.txd` patcher |
 | **PS2 Visual Effects** | ✅ | Optional pure-asset pack (`timecyc.dat`, `SEABED.IPL`, `effects.fxp`, `effectsPC.txd`) — zero FPS hit |
 | **Manual Mods & GXT** | ✅ | Direct file-replacement mods (`gta3.img`, textures, data, `.gxt`) supported |
-| **CLEO & ModLoader (`.asi`)** | ❌ | Not yet supported on Switch (**CLEO `.cs`** targeted for **`v1.0.0-RC1`** after `v0.8.0` vanilla feature freeze; ModLoader long-term research) |
+| **CLEO & ModLoader (`CarlNX-Mods`)** | 🧪 | Developed in the separate companion repository **`CarlNX-Mods`** (ASI Loader `CarlNX-ASI.nro`, sandboxed ARM64 `CLEO5`, & `ModLoader` with **FuraHan**); keeps vanilla `gta_sa.nro` clean, pairing with official release `.symbols.txt` files starting `v0.8.0+` |
 
 ---
 
@@ -159,11 +159,17 @@ CarlNX preserves upstream desktop compatibility while isolating Nintendo Switch 
 - **Open-Source BYOA Tooling (`tools/installer/`)**: Cross-auditable Python (`CustomTkinter` + `Pillow`) `--onedir` installer (`build_public.ps1`, `version_info.txt`, `v0.7.0`, Tako & Jetpack Downgrader links) and RenderWare `.txd` splash patcher (`carlnx_txd_patcher.py`).
 
 ### Cross-Compiling `.nro` with devkitPro (`devkitA64`)
-Install **devkitPro** (`switch-dev`, `switch-sdl2`, `switch-mesa`, `switch-openal`, `switch-libvorbis`, `switch-libpng`, `switch-libjpeg-turbo`, `switch-zlib`), then run:
+Install **devkitPro** (`switch-dev`, `switch-sdl2`, `switch-mesa`, `switch-openal`, `switch-libvorbis`, `switch-libpng`, `switch-libjpeg-turbo`, `switch-zlib`), then run inside the devkitPro MSYS2 / Linux shell:
 
 ```bash
-cmake -S port/linux -B build/switch \
+export PKG_CONFIG_LIBDIR=/opt/devkitpro/portlibs/switch/lib/pkgconfig
+
+cmake -G "Unix Makefiles" -S port/linux -B build/switch \
+  -DCMAKE_BUILD_TYPE=Release \
   -DCMAKE_TOOLCHAIN_FILE=/opt/devkitpro/cmake/devkitA64.cmake \
+  -DGTASA_PORT_ARCH=aarch64 \
+  -DGTASA_PORT_VULKAN=off \
+  -DGTASA_PORT_MOVIES=plmpeg \
   -DGTASA_PORT_AUDIO=openal \
   -DGTASA_PORT_USERTRACKS=drmp3 \
   -DCARLNX_BETA_BUILD=ON \
@@ -180,7 +186,7 @@ Output binary: `build/switch/gta_sa.nro`. See [`CONTRIBUTING.md`](CONTRIBUTING.m
 - **Do manual file-replacement mods work?**
   **Yes.** Skin/vehicle replacements in `models/gta3.img`, texture edits, data tweaks, and custom `.gxt` language packs work when applied directly to your PC v1.0 files before copying to your Switch. *(Heavy modded setups are DWYOR and typically run around 38–45 FPS.)*
 - **Are CLEO and ModLoader (`.asi`) supported?**
-  **Not yet.** `.asi` plugins are compiled for Windows x86, so native Switch support requires dedicated ARM64 porting work — native **CLEO `.cs`** support is scheduled for **`v1.0.0-RC1`** (built on top of the frozen `v0.8.0` vanilla baseline in collaboration with **FuraHan**), while ModLoader remains long-term research.
+  **In active testing via our separate companion repository (`CarlNX-Mods`).** Standard Windows x86 `.asi` plugins cannot run directly on Switch, so native ARM64 ports of **Ultimate ASI Loader** (`CarlNX-ASI.nro`), **CLEO5** (sandboxed to the CarlNX directory), and **ModLoader** are being developed in collaboration with **FuraHan** as an optional standalone launcher. This keeps vanilla `gta_sa.nro` completely clean; starting with `v0.8.0+`, official releases will include matching `gta_sa.elf.symbols.txt` files for `CarlNX-Mods`, with optional installer integration rolling out in `v0.8.1`.
 
 ---
 
@@ -201,25 +207,43 @@ Output binary: `build/switch/gta_sa.nro`. See [`CONTRIBUTING.md`](CONTRIBUTING.m
 
 ## 🐞 Known Issues
 - Occasional short hitches while driving fast through San Fierro, caused by texture uploads (`textures=`) on Mesa/nouveau (`v0.7.0` `rq thread:` profiling confirmed shader compiles are `0 ms/0`) — texture-upload pacing targeted for `v0.8.0`.
-- Minor off-thread first-buffer audio delay and rare cutscene / post-resume `draws=` spikes monitored for `v0.8.0`.
+- Minor off-thread first-buffer audio delay and rare cutscene / post-resume `draws=` spikes monitored across the `v0.8.x` stabilization cycle.
 
 ---
 
 ## 🛠️ Roadmap
 
 ### Active & Upcoming
-- **`v0.8.0 BETA RC` (Controls & Vanilla Feature Freeze)**
-  - [ ] **PR #1 — Custom Button Remapping**: Per-mode On-Foot & Vehicle remapping persisted in `settings.ini` with dynamic Switch prompt icons
-  - [ ] **PR #2 — Optional Gyro Aiming**: C11 `libnx` six-axis sensor aiming (`HidSixAxisSensorState`, OFF by default) for free-aim & scoped weapons
-  - [ ] **PR #3 — Storyline Mission Sweep & Polish**: End-to-end vanilla storyline/minigame stabilization, texture-upload pacing / minor audio polish, and 100% PC v1.0 save compatibility freeze
-- **`v1.0.0-RC1` → `v1.0.0 Stable` (CLEO Integration & Release Candidate)**
-  - [ ] **Native ARM64 CLEO `.cs` Support**: Built cleanly on top of the frozen `v0.8.0` vanilla baseline in collaboration with **FuraHan**, with CLEO error logging, crash breadcrumbs, and vanilla/mod isolation toggle
+- **`v0.8.0 BETA` (Controls, Gyro & Vanilla Feature Freeze)**
+  - [x] **Custom Button Remapping**: Per-mode On-Foot & Vehicle remapping persisted in `settings.ini` with dynamic Switch prompt icons
+  - [x] **Optional Gyro Aiming**: C11 `libnx` six-axis sensor aiming (`HidSixAxisSensorState`, OFF by default) for free-aim & scoped weapons
+  - [x] **Core Polish & GLES Upload Buffer Pool**: Real-hardware verified 58–60 FPS pacing, beat-header cache, and `gta_sa.elf.symbols.txt` release artifact for `CarlNX-Mods`
+  - [ ] **Final Release Sync**: Public source/tag sync & symbol bundle attachment on GitHub Releases
+- **`v0.8.1 BETA` (Community Features, Mod Installer Integration & QoL)**
+  - [ ] **Mission Selector**: Jump directly to storyline missions from the Debug Menu
+  - [ ] **Cutscene / Story Character Skins**: Expand the safe Skin Changer with dedicated story & cutscene character models (beyond standard ped skins)
+  - [ ] **Optional `CarlNX-Mods` Installer Integration**: Roll out opt-in ASI Loader + sandboxed CLEO5 + ModLoader support in the PC GUI Installer (paired with verified `.symbols.txt` checks)
+  - [ ] **Diagnostics & Community Hotfixes**: 5-file log rotation, reduced false missing-file warnings, documentation cleanup, and post-`v0.8.0` fixes
+- **`v0.8.2 BETA` (Frontend Refinements & Clean Shutdown Hardening)**
+  - [ ] **Frontend & Settings Polish**: Iterative C++98-safe menu and display configuration refinements
+  - [ ] **Audio Thread Shutdown Hardening**: Dedicated hardware-verified clean audio-thread teardown on exit
+  - [ ] **Core Stability Fixes**: Ongoing memory/streaming reliability improvements
+- **`v0.9.0 RC` (Release Candidate 1 — Pre-1.0 Feature Freeze)**
+  - [ ] **Pre-1.0 Feature Freeze**: Finalize frontend/settings polish and lock core behavior ahead of `v1.0.0`
+  - [ ] **End-to-End Storyline & Minigame QA Sweep**: Full hardware verification across Switch V1/V2/Lite (stock & OC), radio/Walkman, gyro, and 100% PC v1.0 save compatibility
+  - [ ] **Mod Ecosystem ABI Stabilization**: Freeze symbol/header baseline for `CarlNX-Mods` (`CarlNX-ASI.nro`, CLEO5, ModLoader)
+- **`v0.9.1 RC` (Release Candidate 2 — Final Pre-Stable Polish)**
+  - [ ] **RC Regression & Edge-Case Fixes**: Resolve final issues discovered during `v0.9.0 RC` hardware stress tests
+  - [ ] **Final Installer & Release Verification**: End-to-end validation of vanilla + optional `CarlNX-Mods` bundles prior to stable promotion
+- **`v1.0.0 Stable` (First Stable Release & Companion Mod Ecosystem)**
+  - [ ] **Stable Vanilla `gta_sa.nro` Baseline**: Production-ready native Switch port with 100% PC v1.0 save compatibility
+  - [ ] **Official `CarlNX-Mods` Companion Release**: Sandboxed native ARM64 **CLEO5**, **ModLoader**, and **Ultimate ASI Loader** (`CarlNX-ASI.nro`) in collaboration with **FuraHan**
 - **`v1.0.1` (CJK / Multi-Language Support)**
   - [ ] UTF-8/GBK support in `CText` + dynamic TTF font atlas (`stb_truetype` / FreeType)
 - **`v1.2.0` (PS2 Menu Style)**
   - [ ] Selective C++98-safe backport of **PlayStation 2 Menu Style** + Display Settings layout with safe GXT fallbacks
 - **Long-Term Research**
-  - [ ] Evaluate **`deko3d`** graphics backend migration, **Opus** User Tracks codec support, & ModLoader porting
+  - [ ] Evaluate **`deko3d`** graphics backend migration, **Opus** User Tracks codec support, & expanded `CarlNX-Mods` tooling
 
 <details>
 <summary><b>Completed Releases (v0.2.0 – v0.7.0 BETA)</b></summary>
@@ -264,8 +288,8 @@ We welcome **real-hardware Beta Testers** and **C++ / Switch Homebrew Developers
 - **[Jetpack Downgrader](https://github.com/Zalexanninev15/Jetpack-Downgrader/releases)** — Open-source patch-based PC v1.0 downgrader recommended inside the installer (external link, not bundled)
 - **Optional PS2 Visual Effects Assets** (`timecyc.dat`, `SEABED.IPL`, `effects.fxp`, `effectsPC.txd`) — *[TODO: add the exact 4 original mod titles, authors, and source links used in your optional asset pack]*
 - **Kishishako Magi / Holymagi (MoeDev / Project Ganton)** — Lead developer, Nintendo Switch port & maintenance
-- **[FuraHan](https://github.com/FuraHan) (NS3DX+)** — Contributor & beta testing (GInput, diagnostic logging reference via `Fura3DXPlus`, CLEO/ModLoader research)
-- **Beta Testers & Community** — **Poro**, **multifucctional**, **TwinFauza**, **StevensND** (SaltyNX homebrew overlay reference), **Maulana Alif Ramadhan** (Indonesian GXT mod tested on CarlNX), and the NS3DX+ / CarlNX community
+- **[FuraHan](https://github.com/FuraHan) (NS3DX+)** — Co-developer & beta testing (GInput, diagnostic logging reference via `Fura3DXPlus`, **`CarlNX-Mods`** ARM64 ASI Loader / CLEO5 / ModLoader port)
+- **Beta Testers & Community** — **Poro**, **Makiii**, **wwwwwe4331**, **Young Fellas**, **multifucctional**, **TwinFauza**, **StevensND** (SaltyNX homebrew overlay reference), **Maulana Alif Ramadhan** (Indonesian GXT mod tested on CarlNX), and the NS3DX+ / CarlNX community
 - **Claude** — AI Contributor (porting, architecture, root-cause debugging & code assistance)
 - **Gemini** — AI Contributor (debugging, telemetry log analysis, release planning & documentation)
 
