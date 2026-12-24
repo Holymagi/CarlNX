@@ -58,6 +58,8 @@ void PortSwitchRumbleTrigger(int profile, float intensity, int durationMs);
 void PortSwitchRumbleSetContinuous(float lowAmp, float lowFreq, float highAmp, float highFreq);
 void PortSwitchRumbleUpdate(int allowVibration);
 void PortSwitchRumbleStop(void);
+void PortSwitchGyroUpdate(int wanted);
+int  CarlNXGetSwitchGyroAim(void);
 
 extern int g_carlNXDebugMenuOpen;
 extern int g_carlNXActiveCheatMask;
@@ -2638,16 +2640,16 @@ void CPad::UpdatePads()
     Pads[1].Update(1);
 
 #ifdef __SWITCH__
-    bool allowVib = FrontEndMenuManager.m_PrefsUseVibration &&
-                    !FrontEndMenuManager.m_field5c &&
-                    !FrontEndMenuManager.m_MainMenu &&
-                    !CTimer::m_UserPause &&
-                    !CTimer::m_CodePause &&
-                    !CCutsceneMgr::IsCutsceneRunning() &&
-                    !g_carlNXDebugMenuOpen &&
-                    IsForeground() &&
-                    FindPlayerPed() != NULL;
-    PortSwitchRumbleUpdate(allowVib ? 1 : 0);
+    bool inPlay = !FrontEndMenuManager.m_field5c &&
+                  !FrontEndMenuManager.m_MainMenu &&
+                  !CTimer::m_UserPause &&
+                  !CTimer::m_CodePause &&
+                  !CCutsceneMgr::IsCutsceneRunning() &&
+                  !g_carlNXDebugMenuOpen &&
+                  IsForeground() &&
+                  FindPlayerPed() != NULL;
+    PortSwitchRumbleUpdate(inPlay && FrontEndMenuManager.m_PrefsUseVibration ? 1 : 0);
+    PortSwitchGyroUpdate(inPlay && CarlNXGetSwitchGyroAim() ? 1 : 0);
 #endif
 }
 

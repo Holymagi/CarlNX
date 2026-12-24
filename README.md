@@ -15,7 +15,7 @@
 
 <p>
   <a href="https://github.com/Holymagi/CarlNX/releases">
-    <img src="https://img.shields.io/badge/Release-v0.7.0%20BETA-brightgreen?style=for-the-badge&logo=github" alt="v0.7.0 BETA">
+    <img src="https://img.shields.io/badge/Release-v0.8.0%20BETA-brightgreen?style=for-the-badge&logo=github" alt="v0.8.0 BETA">
   </a>
   <a href="https://github.com/Holymagi/GantonLauncher/releases">
     <img src="https://img.shields.io/badge/OTA%20Updater-GantonLauncher-0070D1?style=for-the-badge&logo=nintendoswitch&logoColor=white" alt="GantonLauncher">
@@ -35,7 +35,7 @@
 
 <p>
   <a href="#-download--setup">Download & Setup</a> •
-  <a href="#-current-status-v070-beta">Status</a> •
+  <a href="#-current-status-v080-beta">Status</a> •
   <a href="#-architecture--building-from-source">Build from Source</a> •
   <a href="#-mod-support-faq">Mod FAQ</a> •
   <a href="#-antivirus-notice--sha-256-checksums">SHA-256</a> •
@@ -60,14 +60,21 @@
 
 ---
 
-## ✨ Highlights (`v0.7.0 BETA`)
+## ✨ Highlights (`v0.8.0 BETA`)
 
-### What's New in `v0.7.0 BETA`
+### What's New in `v0.8.0 BETA`
+- **Custom Button Remapping:** Separate On-Foot & Vehicle remaps for both `MODERN` and `PS2 CLASSIC`, set in-game with Switch prompt icons that follow your layout and saved in `settings.ini`.
+- **Optional Gyro Aiming:** Motion aiming for free-aim and scoped weapons (OFF by default), with sensitivity (`50–300%`) and Y-axis inversion. Walking, driving and lock-on are unaffected.
+- **Texture Upload Buffer Pool:** Reuses Mesa upload buffers of up to 64 KB to reduce stutter during streaming and area transitions.
+- **Controller & Lifecycle Fixes:** Disconnected controllers release their input, losing every controller pauses the game, and HOME suspend and exit are handled more cleanly.
+- **Skin Changer & Audio Fixes:** Changing skin while crouched no longer blocks movement, and track decoding stops cleanly at the end of a track.
+
+### From `v0.7.0 BETA`
 - **Diagnostic Logging & Crash Reports Overhaul:** Non-blocking 64 KB RAM logger on core 2 (eliminates periodic 10s SD flush hitches), privacy-safe Switch hardware/emulator fingerprint, startup config/path audit, full `stderr`/OpenAL/GL/pool error capture, and `__libnx_exception_handler` crash dumps with `.nro`-relative `addr2line` offsets & 32 breadcrumbs.
 - **Boot Intro Video Restoration:** Lightweight MIT [**`pl_mpeg`**](https://github.com/phoboslab/pl_mpeg) (`c871f2be022ece7ef4f64230b4fb8e1fb9eb6023`) MPEG-1/MP2 playback for user-supplied `movies/Logo.mpg` and `movies/GTAtitles.mpg` with aspect-preserved black bars, 150 ms drift-safe release-latch skip (analog sticks ignored), clean HOME-quit teardown, and single-line BYOA fallback when missing (verified on Switch V2 stock Handheld clocks with **0 dropped frames**).
 - **Frame Pacing & Audio Polish:** Lowrider/rhythm minigame SD track-header caching (**locked `30.0 FPS`** across 10 windows vs 16–17 FPS before; 503,281 calls / 91 SD reads), non-blocking radio retuning (**`openal main=0 ms`** vs 1.3–1.4s stalls before), native Switch **`48000 Hz`** OpenAL SDL output wrapper, single-call in-place Camera Gallery readback (`142–153 ms`, ~6.5× faster vs 1.1s freezes), `rq_wait` profiling (confirming shader compiles are `0 ms` during driving/teleports), and sleep/wake delta filtering (`>= 10 s` logged as `[Lifecycle] Suspended`).
 - **Native PC Cheat Keyboard & Quick Vehicle Spawner:** C11 `libnx` `swkbd` entry for official PC v1.0 cheat codes (32-char single-line alphanumeric, 250 ms post-keyboard debounce, `TIMES_CHEATED` feedback, typed text never logged), all **17 official PC vehicle cheats** + Jetpack shortcut (fixed Monster `556`, Hotring A/B `502`/`503`, and Tanker + trailer via `CCheat::TankerCheat()`), and a new **`SPAWNER`** Debug Menu tab (`46` verified `ModelIds.h` IDs across Motorcycles incl. BMX, Popular Cars incl. Patriot, and Aircraft/Boats).
-- **Public PC GUI Installer (`v0.7.0`):** Updated Windows `--onedir` `.zip` (`19.16 MiB`), **Tako** donation link (Indonesia & International: Cards, QRIS, e-wallets), dead legacy downgrader link replaced with open-source patch-based [**Jetpack Downgrader**](https://github.com/Zalexanninev15/Jetpack-Downgrader/releases) (licensed 1.01, 2.0 DVD, Steam, Rockstar Games Launcher), and updated anti-scam notice in `splash_nvidia_qr.jpeg`.
+- **Public PC GUI Installer (`v0.7.0`):** Updated Windows `--onedir` `.zip` (`15.61 MiB`), **Tako** donation link (Indonesia & International: Cards, QRIS, e-wallets), dead legacy downgrader link replaced with open-source patch-based [**Jetpack Downgrader**](https://github.com/Zalexanninev15/Jetpack-Downgrader/releases) (licensed 1.01, 2.0 DVD, Steam, Rockstar Games Launcher), and updated anti-scam notice in `splash_nvidia_qr.jpeg`.
 
 ### Companion Hub & Proven Foundation
 - **OTA Updates Without a PC ([`GantonLauncher`](https://github.com/Holymagi/GantonLauncher)):** Open-source PS4-style Switch homebrew launcher & SHA-256 verified auto-updater for Project Ganton releases. Update `gta_sa.nro` directly over Wi-Fi with atomic swaps & automatic rollback — strictly BYOA (never touches game assets or saves).
@@ -78,7 +85,7 @@
 
 ---
 
-## 📊 Current Status (`v0.7.0 BETA`)
+## 📊 Current Status (`v0.8.0 BETA`)
 
 | Component | Status | Details |
 | :--- | :---: | :--- |
@@ -91,10 +98,10 @@
 | **Handheld Touchscreen** | ✅ | Native C11 `libnx` touch for Pause/Main menus, Map (pan/pinch/waypoint) & Debug Menu; hidden PC cursor; no-op in gameplay & Docked |
 | **Debug, Cheat, Skin & Spawner Menu** | ✅ | Press **`L3 + R3`** — 2-column overlay, native `swkbd` PC cheat input, 17 vehicle cheats + Jetpack, **Quick Spawner** (`46` verified IDs), **Ped Spawner & Safe Skin Changer** (`RESTORE CJ`) |
 | **Save / Load & Overwrite** | ✅ | Atomic `sdmc:/` saves — all **8 PC v1.0 slots** (`GTASAsf1..8.b`) & `settings.ini` (100% PC v1.0 compatible) |
-| **Controls, Combat & Rumble** | ✅ | 2D radial deadzone, **`MODERN` / `PS2 CLASSIC`** toggle, calibrated analog `ZL`/`ZR`, HD Rumble, Switch icons & scoped weapons |
+| **Controls, Combat & Rumble** | ✅ | 2D radial deadzone, **`MODERN` / `PS2 CLASSIC`** toggle, calibrated analog `ZL`/`ZR`, HD Rumble, Switch icons & scoped weapons, per-mode button remapping & optional gyro aiming |
 | **SaltyNX / Status Monitor** | ✅ | Live FPS & resolution (`720p`/`1080p`) in Status Monitor / Ultrahand directly from `gta_sa.nro` (requires SaltyNX ≥ 0.7.0) |
 | **Diagnostic Logger & Crash Reports** | ✅ | Non-blocking core-2 64 KB logger (`user/carlnx.log` / `carlnx.prev.log`), HW/emulator fingerprint, sleep filter & `__libnx_exception_handler` `addr2line` offsets |
-| **PC GUI Installer (`v0.7.0`)** | ✅ | Bilingual **EN / ID** Windows `--onedir` `.zip` (`19.16 MiB`), PE metadata, PC v1.0 & 16-stream (`>= 2.4 GB`) checks, **Tako**, **Jetpack Downgrader**, anti-scam `loadscs.txd` patcher |
+| **PC GUI Installer (`v0.7.0`)** | ✅ | Bilingual **EN / ID** Windows `--onedir` `.zip` (`15.61 MiB`), PE metadata, PC v1.0 & 16-stream (`>= 2.4 GB`) checks, **Tako**, **Jetpack Downgrader**, anti-scam `loadscs.txd` patcher |
 | **OTA Auto-Updater (`GantonLauncher`)** | ✅ | Companion native Switch hub ([`Holymagi/GantonLauncher`](https://github.com/Holymagi/GantonLauncher)) for PC-less, SHA-256 verified `.nro` updates over Wi-Fi |
 | **PS2 Visual Effects** | ✅ | Optional pure-asset pack (`timecyc.dat`, `SEABED.IPL`, `effects.fxp`, `effectsPC.txd`) — zero FPS hit |
 | **Manual Mods & GXT** | ✅ | Direct file-replacement mods (`gta3.img`, textures, data, `.gxt`) supported |
@@ -113,9 +120,9 @@
 - Official releases distribute **`.nro` only** (firmware-independent, no keygen lock). If you want a HOME Menu shortcut, follow our local-only, bring-your-own-keys guide in [`docs/nro-to-nsp-forwarder.md`](docs/nro-to-nsp-forwarder.md).
 
 ### Option 1: PC GUI Installer (Recommended for First-Time Setup — Windows)
-1. Download **`CarlNX_v0.7.0_BETA.zip`** from [**GitHub Releases**](https://github.com/Holymagi/CarlNX/releases) and extract it. The bundle contains both **`gta_sa.nro`** and **`CarlNX_Installer_v0.7.0_win64.zip`**.
+1. Download **`CarlNX_v0.8.0_BETA.zip`** from [**GitHub Releases**](https://github.com/Holymagi/CarlNX/releases) and extract it. The bundle contains both **`gta_sa.nro`** and **`CarlNX_Installer_v0.7.0_win64.zip`**.
    - Extract **`CarlNX_Installer_v0.7.0_win64.zip`** as well and keep the `_internal/` folder alongside `CarlNX_Installer.exe` (do not move the `.exe` out by itself).
-   - *Upgrading from an older CarlNX build?* Simply overwrite `sdmc:/switch/CarlNX/gta_sa.nro` with the new `gta_sa.nro` (or use **Option 3: GantonLauncher**); no full reinstall is needed.
+   - *Upgrading from an older CarlNX build?* Simply overwrite `sdmc:/switch/CarlNX/gta_sa.nro` with the new `gta_sa.nro` (or use **Option 2: GantonLauncher**); no full reinstall is needed.
 2. Run **`CarlNX_Installer.exe`** (supports live **EN / ID** language toggle; auto-detects `gta_sa.nro` if placed beside the folder or in `switch/CarlNX/`).
 3. Select your original **GTA: San Andreas PC v1.0** folder and your Switch SD target folder (`sdmc:/switch/CarlNX/`).
    - *Note:* The installer automatically patches the copied `models/txd/loadscs.txd` on your SD card with the CarlNX intro watermark, anti-scam notice, and 1:1 Community QR (your original PC files are never modified).
@@ -157,6 +164,8 @@ sdmc:/switch/CarlNX/
   - In **`PLAYER`**: Select **`Enter PC Cheat Code (Keyboard)`** to type official PC v1.0 cheat codes via the native Switch keyboard (`swkbd`)
 - **Handheld Touchscreen**: Tap Pause/Main menus & sliders; drag to pan, 2-finger pinch to zoom, and long-press for waypoints on the Map; tap tabs/items & drag-scroll inside the Debug Menu
 - **Options → Controller Setup**: Switch between **`MODERN`** and **`PS2 CLASSIC`** layouts and adjust **`STICK DEADZONE`** (`10% / 14% / 18% / 22%`)
+- **Options → Controller Setup → Redefine Controls**: Remap On-Foot and Vehicle buttons separately
+- **Options → Controller Setup → Joypad Settings**: Turn on **`GYRO AIMING`** and adjust **`GYRO SENSITIVITY`** / **`GYRO INVERT Y`**
 - **`ZL` / `ZR`**: Aim / Lock-On (with 3-triangle NPC health indicator) & Fire *(On-Foot, including scoped weapons)*; Analog Brake/Reverse & Accelerate *(Vehicle)*
 - **`L` / `R` / `A` (Vehicle)**: Look Left (`L`), Look Right (`R`), Look Behind (`L + R`), Handbrake (`A`)
 
@@ -185,7 +194,7 @@ cmake -G "Unix Makefiles" -S port/linux -B build/switch \
   -DGTASA_PORT_AUDIO=openal \
   -DGTASA_PORT_USERTRACKS=drmp3 \
   -DCARLNX_BETA_BUILD=ON \
-  -DGTASA_NRO_VERSION=0.7.0
+  -DGTASA_NRO_VERSION=0.8.0
 
 cmake --build build/switch --target gta_sa_nro -j$(nproc)
 ```
@@ -208,17 +217,17 @@ Output binary: `build/switch/gta_sa.nro`. See [`CONTRIBUTING.md`](CONTRIBUTING.m
 > **`CarlNX_Installer` False-Positive Info:** Starting in `v0.5.0`, the Windows installer is packaged with **PyInstaller `--onedir --noupx`** inside a clean `.zip` archive with populated PE `FileVersionInfo` metadata and pruned native modules. Because it is an open-source build without a paid code-signing certificate, a couple of aggressive heuristic engines on VirusTotal may still flag `CarlNX_Installer.exe` (earlier `v0.5.0` builds reported **Undetected** on **SentinelOne Static ML** and major antivirus vendors such as `BitDefender`, `CrowdStrike`, `Avast`, `AVG`, `Windows Defender`, and `ClamAV`).
 > You can always inspect or run the open-source Python source directly: [`tools/installer/carlnx_installer.py`](tools/installer/carlnx_installer.py) and [`tools/installer/carlnx_txd_patcher.py`](tools/installer/carlnx_txd_patcher.py).
 
-| File (`v0.7.0 BETA`) | Size | SHA-256 |
+| File (`v0.8.0 BETA`) | Size | SHA-256 |
 | :--- | :---: | :--- |
-| `CarlNX_v0.7.0_BETA.zip` *(bundle)* | — | `a14f4d2809394383b99f16e000d314c50d87eaf81ae27063e2f683f519a22d78` |
-| `CarlNX_Installer_v0.7.0_win64.zip` *(inside bundle)* | `19.16 MiB` | `197cca5e22a486271a4da8b368c6045613cf1d3d7a8af987abb39b34be9d6604` |
+| `CarlNX_v0.8.0_BETA.zip` *(bundle)* | `21.54 MiB` | `86e81f22536988d69d147e32559037801e3ceb32281919c6e283f59655820808` |
+| `CarlNX_Installer_v0.7.0_win64.zip` *(inside bundle)* | `15.61 MiB` | `8163ccff973d511e3e59d1edc04a77dd8bca1524cdda7f904e3da457ac511c68` |
 | `CarlNX_Installer.exe` *(inside installer ZIP)* | `3.33 MB` | `2b0adefa85116c158b04c81cedb73e2d2363edac9e29676e06403526988734cf` |
-| `gta_sa.nro` *(inside bundle)* | `12.69 MiB` | `906b89bea579de592746ad36ee73f239b4ead4a9baa665d72e130d2f676a779f` |
+| `gta_sa.nro` *(inside bundle)* | `12.71 MiB` | `ae150c63b2a76fe23865b81c3cce6e9d658e01c65f33cb264db4129d98a8ba6f` |
 
 ---
 
 ## 🐞 Known Issues
-- Occasional short hitches during rapid teleports or driving fast through San Fierro, caused by Mesa/nouveau texture & buffer uploads (`rq thread:` profiling confirmed shader compiles are `0 ms/0` during driving/teleports) — upload buffer pool & `CEntryExit` streaming tuning targeted for `v0.8.1`.
+- Occasional short hitches during rapid teleports or driving fast through San Fierro, caused by Mesa/nouveau texture & buffer uploads (`rq thread:` profiling confirmed shader compiles are `0 ms/0` during driving/teleports) — reduced by the `v0.8.0` upload buffer pool; further pool & `CEntryExit` streaming tuning targeted for `v0.8.1`.
 - Minor off-thread first-buffer audio delay and rare cutscene / post-resume `draws=` spikes monitored across the `v0.8.x` stabilization cycle.
 
 ---

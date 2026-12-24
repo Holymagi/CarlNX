@@ -412,6 +412,270 @@ void PortSwitchRumbleUpdate(int allowVibration)
     }
 }
 
+// ============================================================================
+// Gyro aiming (libnx HidSixAxisSensorState): the turn the controller made since the last frame, for the aim cameras
+// (Camera.cpp, through osw_linux.cpp's CarlNXGyroAimTurn). Main thread only
+// ============================================================================
+
+// ---- the sensor's units and axes, all in one place for tuning on hardware ----
+// The controller held flat: x to the right, y away from the player, z up; a turn is right-handed about each. A positive
+// yaw turns the view left and a positive pitch turns it up, as the cameras' Beta and Alpha do
+#define GYRO_UNIT_TO_RAD  6.28318531f  // angular_velocity's unit is a revolution a second
+#define GYRO_SIGN_PITCH   1.0f
+#define GYRO_SIGN_YAW     1.0f
+#define GYRO_ACCEL_TO_UP  (-1.0f)      // acceleration at rest points down
+#define GYRO_DELTA_TO_SEC 1.0e-9f      // delta_time's unit is a nanosecond
+
+#define GYRO_DEG              0.01745329f
+#define GYRO_DEADZONE         (0.5f * GYRO_DEG)     // rad/s: nothing under it, everything from GYRO_DEADZONE_END up
+#define GYRO_DEADZONE_END     (1.5f * GYRO_DEG)
+#define GYRO_SMOOTH_FULL      (4.0f * GYRO_DEG)     // rad/s: smoothed under it, not at all from GYRO_SMOOTH_NONE up
+#define GYRO_SMOOTH_NONE      (10.0f * GYRO_DEG)
+#define GYRO_SMOOTH_TIME      0.04f                 // s
+#define GYRO_GRAVITY_TIME     0.25f                 // s
+#define GYRO_MAX_SPEED        (2000.0f * GYRO_DEG)  // rad/s: the sensor's range
+#define GYRO_YAW_RELAX        1.41f                 // how far off gravity's axis a turn still counts whole
+#define GYRO_MAX_GAP_MS       250                   // a longer time between two reads is dropped
+#define GYRO_STYLE_CHECK_MS   250
+#define GYRO_MAX_STATES       16
+
+enum
+{
+    GYRO_TARGET_NONE     = 0,
+    GYRO_TARGET_HANDHELD = 1,
+    GYRO_TARGET_FULLKEY  = 2,
+    GYRO_TARGET_JOY_DUAL = 3,  // the right Joy-Con's
+};
+
+extern bool PortSwitchLogDue(unsigned count);
+extern void PortSwitchLogWarn(const char *format, ...);
+
+static int                    g_gyroTarget      = GYRO_TARGET_NONE;  // the one started
+static HidSixAxisSensorHandle g_gyroHandle;
+static int                    g_gyroLoggedTarget = -1;
+static bool                   g_gyroLoggedSample = false;
+static unsigned               g_gyroErrors       = 0;
+static uint64_t               g_gyroCheckMs      = 0;
+static bool                   g_gyroPrimed       = false;  // g_gyroLastSample and g_gyroUp are set
+static uint64_t               g_gyroLastSample   = 0;
+static uint64_t               g_gyroLastReadMs   = 0;
+static float                  g_gyroUp[3];
+static float                  g_gyroSmoothYaw    = 0.0f;  // rad/s
+static float                  g_gyroSmoothPitch  = 0.0f;
+static float                  g_gyroYaw          = 0.0f;  // this frame's turn, rad
+static float                  g_gyroPitch        = 0.0f;
+
+static const char *GyroTargetName(int target)
+{
+    switch (target) {
+    case GYRO_TARGET_HANDHELD: return "handheld";
+    case GYRO_TARGET_FULLKEY:  return "Pro Controller";
+    case GYRO_TARGET_JOY_DUAL: return "dual Joy-Con (right)";
+    default:                   return "none (no controller with a supported gyro)";
+    }
+}
+
+// SelectActiveVibTarget's order. A Joy-Con on its own is held sideways, with other axes: not supported
+static int SelectGyroTarget(void)
+{
+    u32 sNo1 = hidGetNpadStyleSet(HidNpadIdType_No1);
+    if (sNo1 & HidNpadStyleTag_NpadFullKey)
+        return GYRO_TARGET_FULLKEY;
+    if (sNo1 & HidNpadStyleTag_NpadJoyDual)
+        return GYRO_TARGET_JOY_DUAL;
+    if (hidGetNpadStyleSet(HidNpadIdType_Handheld) & HidNpadStyleTag_NpadHandheld)
+        return GYRO_TARGET_HANDHELD;
+    return GYRO_TARGET_NONE;
+}
+
+static void GyroForgetMotion(void)
+{
+    g_gyroPrimed      = false;
+    g_gyroSmoothYaw   = 0.0f;
+    g_gyroSmoothPitch = 0.0f;
+    g_gyroYaw         = 0.0f;
+    g_gyroPitch       = 0.0f;
+}
+
+void PortSwitchGyroStop(void)
+{
+    GyroForgetMotion();
+    g_gyroCheckMs = 0;
+    if (g_gyroTarget == GYRO_TARGET_NONE)
+        return;
+    hidStopSixAxisSensor(g_gyroHandle);  // fails for a controller that has gone, which is as good
+    g_gyroTarget = GYRO_TARGET_NONE;
+}
+
+static void GyroStart(int target)
+{
+    HidSixAxisSensorHandle handles[2];
+    Result rc;
+    memset(handles, 0, sizeof(handles));
+    if (target == GYRO_TARGET_FULLKEY)
+        rc = hidGetSixAxisSensorHandles(handles, 1, HidNpadIdType_No1, HidNpadStyleTag_NpadFullKey);
+    else if (target == GYRO_TARGET_JOY_DUAL)
+        rc = hidGetSixAxisSensorHandles(handles, 2, HidNpadIdType_No1, HidNpadStyleTag_NpadJoyDual);
+    else
+        rc = hidGetSixAxisSensorHandles(handles, 1, HidNpadIdType_Handheld, HidNpadStyleTag_NpadHandheld);
+
+    HidSixAxisSensorHandle handle = handles[target == GYRO_TARGET_JOY_DUAL ? 1 : 0];
+    if (R_SUCCEEDED(rc))
+        rc = hidStartSixAxisSensor(handle);
+    if (R_FAILED(rc)) {
+        // tried again at the next style check
+        if (PortSwitchLogDue(++g_gyroErrors))
+            PortSwitchLogWarn("[Gyro] %s: the sensor didn't start (0x%x), %u time(s)", GyroTargetName(target),
+                              (unsigned)rc, g_gyroErrors);
+        return;
+    }
+    g_gyroHandle = handle;
+    g_gyroTarget = target;
+}
+
+// Each frame, before the cameras. `wanted`: gyro aiming is on and the player is in play
+void PortSwitchGyroUpdate(int wanted)
+{
+    g_gyroYaw   = 0.0f;
+    g_gyroPitch = 0.0f;
+    if (!wanted) {
+        PortSwitchGyroStop();
+        return;
+    }
+
+    uint64_t now = GetMonotonicMs();
+    if (g_gyroCheckMs == 0 || now - g_gyroCheckMs >= GYRO_STYLE_CHECK_MS) {
+        int target = SelectGyroTarget();
+        if (target != g_gyroTarget) {
+            PortSwitchGyroStop();
+            if (target != GYRO_TARGET_NONE)
+                GyroStart(target);
+        }
+        g_gyroCheckMs = now;
+        // a pause stops the sensor and play starts it again: only a change of controller is logged
+        if (target == g_gyroTarget && target != g_gyroLoggedTarget) {
+            PortSwitchLogInfo("[Gyro] Controller: %s", GyroTargetName(target));
+            g_gyroLoggedTarget = target;
+            g_gyroLoggedSample = false;
+        }
+    }
+    if (g_gyroTarget == GYRO_TARGET_NONE)
+        return;
+
+    HidSixAxisSensorState states[GYRO_MAX_STATES];
+    size_t count = hidGetSixAxisSensorStates(g_gyroHandle, states, GYRO_MAX_STATES);
+    if (count > GYRO_MAX_STATES)
+        count = GYRO_MAX_STATES;
+
+    // the turn the new samples add up to, whichever order they come in
+    uint64_t newest = 0;
+    int   used = 0;
+    float seconds = 0.0f;
+    float turn[3]  = { 0.0f, 0.0f, 0.0f };
+    float accel[3] = { 0.0f, 0.0f, 0.0f };
+    for (size_t i = 0; i < count; i++) {
+        const HidSixAxisSensorState *s = &states[i];
+        if (!(s->attributes & HidSixAxisSensorAttribute_IsConnected))
+            continue;
+        if (s->sampling_number > newest)
+            newest = s->sampling_number;
+        if (g_gyroPrimed && s->sampling_number <= g_gyroLastSample)
+            continue;
+        float dt = (float)s->delta_time * GYRO_DELTA_TO_SEC;
+        if (!(dt >= 0.001f && dt <= 0.02f))
+            dt = 0.005f;  // the sensor's usual period
+        turn[0] += ClampF(s->angular_velocity.x * GYRO_UNIT_TO_RAD, -GYRO_MAX_SPEED, GYRO_MAX_SPEED) * dt;
+        turn[1] += ClampF(s->angular_velocity.y * GYRO_UNIT_TO_RAD, -GYRO_MAX_SPEED, GYRO_MAX_SPEED) * dt;
+        turn[2] += ClampF(s->angular_velocity.z * GYRO_UNIT_TO_RAD, -GYRO_MAX_SPEED, GYRO_MAX_SPEED) * dt;
+        accel[0] += s->acceleration.x;
+        accel[1] += s->acceleration.y;
+        accel[2] += s->acceleration.z;
+        seconds += dt;
+        used++;
+    }
+    if (newest == 0) {  // no connected sample
+        GyroForgetMotion();
+        return;
+    }
+    if (g_gyroPrimed && (newest < g_gyroLastSample || now - g_gyroLastReadMs > GYRO_MAX_GAP_MS))
+        GyroForgetMotion();  // the count began again, or the game stood still: what's here isn't this frame's
+    if (g_gyroPrimed && used == 0)
+        return;
+
+    // which way is up, for the console held flat, upright or between
+    float up[3];
+    float length = 0.0f;
+    if (used > 0) {
+        for (int i = 0; i < 3; i++)
+            up[i] = accel[i] / (float)used * GYRO_ACCEL_TO_UP;
+        length = sqrtf(up[0] * up[0] + up[1] * up[1] + up[2] * up[2]);
+    }
+    // a shake isn't gravity, and neither is a NaN
+    bool gravity = length > 0.5f && length < 1.5f;
+
+    if (!g_gyroPrimed) {
+        // the first samples may be old: they only say which way is up
+        g_gyroLastSample = newest;
+        g_gyroLastReadMs = now;
+        if (!gravity)
+            return;
+        for (int i = 0; i < 3; i++)
+            g_gyroUp[i] = up[i] / length;
+        g_gyroPrimed = true;
+        if (!g_gyroLoggedSample) {
+            g_gyroLoggedSample = true;
+            PortSwitchLogInfo("[Gyro] First sample: up=(%.2f %.2f %.2f) speed=(%.3f %.3f %.3f) delta_time=%llu states=%d",
+                              (double)g_gyroUp[0], (double)g_gyroUp[1], (double)g_gyroUp[2],
+                              (double)states[0].angular_velocity.x, (double)states[0].angular_velocity.y,
+                              (double)states[0].angular_velocity.z, (unsigned long long)states[0].delta_time, (int)count);
+        }
+        return;
+    }
+    g_gyroLastSample = newest;
+    g_gyroLastReadMs = now;
+
+    if (gravity) {
+        float share = 1.0f - expf(-seconds / GYRO_GRAVITY_TIME);
+        for (int i = 0; i < 3; i++)
+            g_gyroUp[i] += (up[i] / length - g_gyroUp[i]) * share;
+        length = sqrtf(g_gyroUp[0] * g_gyroUp[0] + g_gyroUp[1] * g_gyroUp[1] + g_gyroUp[2] * g_gyroUp[2]);
+        if (length > 0.01f) {
+            for (int i = 0; i < 3; i++)
+                g_gyroUp[i] /= length;
+        }
+    }
+
+    // Yaw is the turn about gravity's axis, less the part about the controller's own x, which is the pitch: flat it's z's,
+    // upright it's y's ("player space" gyro)
+    float yaw = turn[1] * g_gyroUp[1] + turn[2] * g_gyroUp[2];
+    float most = sqrtf(turn[1] * turn[1] + turn[2] * turn[2]);
+    float size = fabsf(yaw) * GYRO_YAW_RELAX;
+    if (size > most)
+        size = most;
+    yaw = (yaw < 0.0f ? -size : size) / seconds * GYRO_SIGN_YAW;
+    float pitch = turn[0] / seconds * GYRO_SIGN_PITCH;
+
+    float speed = sqrtf(yaw * yaw + pitch * pitch);
+    float keep = ClampF((speed - GYRO_DEADZONE) / (GYRO_DEADZONE_END - GYRO_DEADZONE), 0.0f, 1.0f);
+    yaw   *= keep;
+    pitch *= keep;
+
+    // a hand's tremor is smoothed, a real turn isn't delayed
+    float direct = ClampF((speed - GYRO_SMOOTH_FULL) / (GYRO_SMOOTH_NONE - GYRO_SMOOTH_FULL), 0.0f, 1.0f);
+    float ease = 1.0f - expf(-seconds / GYRO_SMOOTH_TIME);
+    g_gyroSmoothYaw   += (yaw   * (1.0f - direct) - g_gyroSmoothYaw)   * ease;
+    g_gyroSmoothPitch += (pitch * (1.0f - direct) - g_gyroSmoothPitch) * ease;
+    g_gyroYaw   = (yaw   * direct + g_gyroSmoothYaw)   * seconds;
+    g_gyroPitch = (pitch * direct + g_gyroSmoothPitch) * seconds;
+}
+
+// this frame's turn in radians: a positive yaw is to the left and a positive pitch up
+void PortSwitchGyroGetDelta(float *outYaw, float *outPitch)
+{
+    *outYaw   = g_gyroYaw;
+    *outPitch = g_gyroPitch;
+}
+
 void PortSwitchQuerySysInfo(int *outAppletType, int *outDocked,
                             double *outFreeMB, double *outUsedMB, double *outTotalMB)
 {
@@ -1040,9 +1304,101 @@ static void DrawSystemdOk(unsigned int *fb, int x, int y, const char *msg,
     DrawText(fb, x + 9 * 8, y, msg, cWhite);
 }
 
+// ---- CarlNX v0.8.0: libnx's applet messages, and the controllers ----
+//
+// SDL's event pump reads the applet messages (appletMainLoop) on the main thread; they're taken one at a time off the
+// system's queue, so nothing else may read them. A libnx hook is told of each instead
+static AppletHookCookie g_appletHook;
+static bool             g_exitRequested = false;  // closed from the HOME menu
+static unsigned         g_awayCount     = 0;
+
+static void OnAppletMessage(AppletHookType hook, void *param)
+{
+    (void)param;
+    if (hook == AppletHookType_OnExitRequest)
+        g_exitRequested = true;
+    else if (hook == AppletHookType_OnResume)
+        g_awayCount++;
+}
+
+void PortSwitchAppletInit(void)
+{
+    static bool done = false;
+    if (done)
+        return;
+    done = true;
+    appletHook(&g_appletHook, OnAppletMessage, NULL);
+    // the HOME menu and sleep suspend the whole process, with no focus event: this has the system say so on return
+    Result rc = appletSetRestartMessageEnabled(true);
+    if (R_FAILED(rc))
+        PortSwitchLogInfo("[Lifecycle] no resume messages (0x%x): a short HOME stay logs as a long frame", rc);
+}
+
+void PortSwitchNoteAway(void)
+{
+    g_awayCount++;
+}
+
+unsigned PortSwitchAwayCount(void)
+{
+    return g_awayCount;
+}
+
+// Each controller's own connection, read past SDL, which goes on giving a disconnected one's last buttons and sticks
+unsigned PortSwitchPadMask(void)
+{
+    enum { NUM_IDS = 9 };
+    static PadState states[NUM_IDS];
+    static bool inited = false;
+    unsigned mask = 0;
+    for (int i = 0; i < NUM_IDS; i++) {
+        if (!inited)
+            padInitializeWithMask(&states[i], 1ull << (i < 8 ? i : (int)HidNpadIdType_Handheld));
+        padUpdate(&states[i]);
+        if (padIsConnected(&states[i]))
+            mask |= 1u << i;
+    }
+    inited = true;
+    return mask;
+}
+
+// SDL's Switch joystick driver opens the system's controller screen itself when a controller changes kind, from inside
+// its event pump: the game's timer and sounds went on behind it. The linker's --wrap sends that call here (the only one
+// in the .nro), and it does nothing; the game shows the screen with PortSwitchShowControllerApplet
+Result __wrap_hidLaShowControllerSupportForSystem(HidLaControllerSupportResultInfo *result_info,
+                                                  const HidLaControllerSupportArg *arg, bool flag)
+{
+    (void)arg;
+    (void)flag;
+    if (result_info)
+        memset(result_info, 0, sizeof(*result_info));
+    return 0;
+}
+
+// The system's screen to connect a controller, for one player. A blocking library applet, as swkbd is: the caller
+// (osw_linux.cpp's loop, between frames) pauses the game around it. 1: closed with a controller, 0: cancelled or failed
+int PortSwitchShowControllerApplet(void)
+{
+    HidLaControllerSupportArg arg;
+    hidLaCreateControllerSupportArg(&arg);
+    arg.hdr.player_count_min = 1;
+    arg.hdr.player_count_max = 1;
+    arg.hdr.enable_single_mode = 1;  // allows handheld mode
+    Result rc = hidLaShowControllerSupport(NULL, &arg);
+    if (R_FAILED(rc))
+        PortSwitchLogInfo("[Controls] controller screen cancelled or not shown (0x%x)", rc);
+    return R_SUCCEEDED(rc) ? 1 : 0;
+}
+
 void PortSwitchShutdownSplashGL(void *sdlWindow)
 {
     PortSwitchRumbleStop();
+
+    // closed from the HOME menu: nobody sees the splash, and its 1.65 s only keep the system waiting
+    if (g_exitRequested) {
+        PortSwitchLogInfo("[Lifecycle] closed from the HOME menu: no shutdown splash");
+        return;
+    }
 
     SDL_Window *window = (SDL_Window *)sdlWindow;
     if (!window)
