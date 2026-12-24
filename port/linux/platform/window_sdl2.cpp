@@ -425,6 +425,24 @@ bool UpdateSwitchDigitalTrigger(SDL_GameController *c, SDL_GameControllerAxis ax
     }
     return downState;
 }
+
+// PortSwitchHoldPads: the press that closed a system screen isn't the game's, so the pads read as released until every
+// button has been up, at least HOLD_MIN_NS (SDL's first read after the screen) and at most HOLD_MAX_NS (a stuck button)
+const unsigned long long HOLD_MIN_NS = 250000000ull, HOLD_MAX_NS = 2000000000ull;
+unsigned long long padsHeldSince;  // 0: not held
+
+bool PadsHeld(const PortPadState &state)
+{
+    if (!padsHeldSince)
+        return false;
+    const unsigned long long held = PortNanoseconds() - padsHeldSince;
+    bool down = false;
+    for (int i = 0; i < NUM_CONTROLLER_BUTTONS; i++)
+        down = down || state.buttons[i] != 0;
+    if ((held >= HOLD_MIN_NS && !down) || held >= HOLD_MAX_NS)
+        padsHeldSince = 0;
+    return padsHeldSince != 0;
+}
 #endif
 
 // Whether SDL's joystick at a device index is one DirectInput's DI8DEVCLASS_GAMECTRL would give (#4644): a game
@@ -481,6 +499,7 @@ bool PortWindowInitialise()
         fprintf(stderr, "SDL_InitSubSystem (pads): %s\n", SDL_GetError());
 #ifdef __SWITCH__
     PortSwitchRumbleInit();
+    PortSwitchAppletInit();
 #endif
     eventThread = pthread_self();
     pumpTrace = getenv("GTASA_PORT_TRACE") != NULL;
@@ -1003,6 +1022,7 @@ void PortWindowDestroy()
     if (window && context) {
         SDL_GL_MakeCurrent(window, context);
         PortSwitchShutdownSplashGL(window);
+        PortSwitchUploadPoolClose();
     }
 #endif
     if (context)
@@ -1077,6 +1097,8 @@ bool PortWindowPollEvent(PortEvent *event)
 #ifdef __SWITCH__
         case SDL_CONTROLLERBUTTONDOWN:
         case SDL_CONTROLLERBUTTONUP:
+            if (sdl.type == SDL_CONTROLLERBUTTONDOWN && padsHeldSince)
+                break;
             if (sdl.cbutton.button == SDL_CONTROLLER_BUTTON_START) {
                 event->type = PORT_EVENT_KEY;
                 event->down = sdl.type == SDL_CONTROLLERBUTTONDOWN;
@@ -1315,8 +1337,13 @@ bool PortPadGetState(int index, PortPadState *state)
             if (UpdateSwitchDigitalTrigger(c, SDL_CONTROLLER_AXIS_TRIGGERRIGHT, swPad.trigRightDown))
                 state->buttons[5] = 0x80;
         }
-        if (anyController)
+        if (anyController) {
+            if (PadsHeld(*state)) {
+                memset(state, 0, sizeof(*state));
+                state->pov = 0xffffffffu;
+            }
             return true;
+        }
     }
 #endif
     const Pad &pad = pads[index];
@@ -1363,11 +1390,28 @@ bool PortPadGetState(int index, PortPadState *state)
 }
 
 #ifdef __SWITCH__
+// SDL's Switch driver stops reading a controller that disconnects and never releases what was down on it, and no
+// hot-plug event tells of it (its 8 joysticks always exist): a new handle starts with everything up. The indices, and
+// so the game's DirectInput devices, stay as they are
+extern "C" void PortSwitchReopenPads(void) { PortPadEnumerate(); }
+
+extern "C" void PortSwitchHoldPads(void) { padsHeldSince = PortNanoseconds(); }
+
+// SDL reads one applet message a pump, and a stay in the HOME menu can leave a few (the focus changes first). The
+// events wait in SDL's queue for the next MessageLoop
+extern "C" void PortSwitchDrainAppletMessages(void)
+{
+    if (!pthread_equal(pthread_self(), eventThread))
+        return;
+    for (int i = 0; i < 4; i++)
+        SDL_PumpEvents();
+}
+
 extern "C" void PortSwitchGetAnalogTriggers(int index, int *outZL, int *outZR)
 {
     *outZL = 0;
     *outZR = 0;
-    if (index < 0 || index >= (int)pads.size() || !SDL_JoystickGetAttached(pads[index].joystick))
+    if (index < 0 || index >= (int)pads.size() || !SDL_JoystickGetAttached(pads[index].joystick) || padsHeldSince)
         return;
 
     int rawL = 0;

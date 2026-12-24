@@ -1373,6 +1373,16 @@ static void SwapPlayerClump(CPlayerPed *pPed, int32 newModelId)
     if (pIK)
         pIK->MakeAbortable(pPed, CTask::ABORT_PRIORITY_IMMEDIATE, NULL);
 
+    // Crouching: the duck task keeps pointers to the clump's animations, whose delete callbacks don't run when the clump
+    // goes. It would then never finish, and PlayerControlDucked ignores the stick while it ends. IMMEDIATE lets go of the
+    // animations (a crouched roll's too, which URGENT refuses), URGENT then marks the task finished
+    CTask *pDuck = pPed->GetPedIntelligence()->GetTaskSecondaryDuck();
+    if (pDuck)
+    {
+        pDuck->MakeAbortable(pPed, CTask::ABORT_PRIORITY_IMMEDIATE, NULL);
+        pDuck->MakeAbortable(pPed, CTask::ABORT_PRIORITY_URGENT, NULL);
+    }
+
     const AssocGroupId animGroup = pPed->m_motionAnimGroup;
 
     pPed->RemoveWeaponModel(-1);

@@ -111,6 +111,21 @@
 extern uint8 gCurCamColVars;
 extern float gCurDistForCam;
 
+#ifdef __SWITCH__
+#define SWITCH_GYRO_ACTIVE_TURN 0.002f  // rad a time step (about 6 degrees a second)
+
+extern "C" int CarlNXGyroAimTurn(float fov, float *outBeta, float *outAlpha);  // osw_linux.cpp
+
+// The gyro's turn this frame, for the aim cameras only (Process_AimWeapon, Process_M16_1stPerson and Process_Rocket). It
+// isn't added to CPad's sticks, which the follow cameras and the lock-on read as well
+static bool GetSwitchGyroAimTurn(float fFov, float *pBeta, float *pAlpha)
+{
+    if (CPad::GetPad(0)->DisablePlayerControls)
+        return false;
+    return CarlNXGyroAimTurn(fFov, pBeta, pAlpha) != 0;
+}
+#endif
+
 // the original defines these two at the top of its Camera.cpp (lines 153 and 155 in libGTASA's DWARF, Android's 116 and
 // 118), ahead of its every function: Process_DW_CamManCam (51b120) keeps its stack slots only while gHandShaker's symbol
 // number mod 64 is 21-63 (symptom 2026-11-12-1240), and here it's at 37 (cwbase, pay12); Process_DW_BirdyCam
@@ -2772,6 +2787,14 @@ void CCam::Process_M16_1stPerson(const CVector &ThisCamsTarget, float TargetOrie
 
         Beta += StickBetaOffset;
         Alpha += StickAlphaOffset;
+#ifdef __SWITCH__
+        float fGyroBeta, fGyroAlpha;
+        if (GetSwitchGyroAimTurn(FOV, &fGyroBeta, &fGyroAlpha))
+        {
+            Beta += fGyroBeta;
+            Alpha += fGyroAlpha;
+        }
+#endif
         ClipBeta();
 
         if (m_nCamBumpedTime > 0)
@@ -3122,6 +3145,14 @@ void CCam::Process_Rocket(const CVector &ThisCamsTarget, float TargetOrientation
 
         Beta += StickBetaOffset;
         Alpha += StickAlphaOffset;
+#ifdef __SWITCH__
+        float fGyroBeta, fGyroAlpha;
+        if (GetSwitchGyroAimTurn(FOV, &fGyroBeta, &fGyroAlpha))
+        {
+            Beta += fGyroBeta;
+            Alpha += fGyroAlpha;
+        }
+#endif
         ClipBeta();
 
         float MaxRotationUp = 60.0f * PI / 180.0f;
@@ -11461,6 +11492,17 @@ void CCam::Process_AimWeapon(const CVector &ThisCamsTarget, float TargetOrientat
             ACQUIRED_FREEAIM_PEDHEADING = -1001.0f;
             Beta += StickBetaOffset;
             Alpha += StickAlphaOffset;
+#ifdef __SWITCH__
+            float fGyroBeta, fGyroAlpha;
+            if (pWeaponInfo->GetWeaponFireType() != FIRETYPE_MELEE && GetSwitchGyroAimTurn(FOV, &fGyroBeta, &fGyroAlpha))
+            {
+                Beta += fGyroBeta;
+                Alpha += fGyroAlpha;
+                // a driver's free aim goes on while the gyro really turns it, not for a hand's tremor
+                if (CMaths::Abs(fGyroBeta) + CMaths::Abs(fGyroAlpha) > SWITCH_GYRO_ACTIVE_TURN * CTimer::GetTimeStep())
+                    ACQUIRED_FREEAIM_INCAR_IDLE_COUNTER = 0;
+            }
+#endif
         }
     }
 
