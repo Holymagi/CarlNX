@@ -15,7 +15,7 @@
 
 <p>
   <a href="https://github.com/Holymagi/CarlNX/releases">
-    <img src="https://img.shields.io/badge/发布版本-v0.7.0%20BETA-brightgreen?style=for-the-badge&logo=github" alt="v0.7.0 BETA">
+    <img src="https://img.shields.io/badge/发布版本-v0.8.0%20BETA-brightgreen?style=for-the-badge&logo=github" alt="v0.8.0 BETA">
   </a>
   <a href="https://github.com/Holymagi/GantonLauncher/releases">
     <img src="https://img.shields.io/badge/OTA%20更新器-GantonLauncher-0070D1?style=for-the-badge&logo=nintendoswitch&logoColor=white" alt="GantonLauncher">
@@ -35,7 +35,7 @@
 
 <p>
   <a href="#-下载与安装">下载与安装</a> •
-  <a href="#-当前状态v070-beta">当前状态</a> •
+  <a href="#-当前状态v080-beta">当前状态</a> •
   <a href="#-架构与源码编译">源码编译</a> •
   <a href="#-mod-支持常见问题">Mod 问答</a> •
   <a href="#-杀毒软件误报说明与-sha-256-校验">SHA-256</a> •
@@ -60,14 +60,21 @@
 
 ---
 
-## ✨ 亮点特性（`v0.7.0 BETA`）
+## ✨ 亮点特性（`v0.8.0 BETA`）
 
-### `v0.7.0 BETA` 新增内容
+### `v0.8.0 BETA` 新增内容
+- **自定义按键映射：** `MODERN` 与 `PS2 CLASSIC` 布局均支持步行与载具独立映射，可在游戏内直接设置，Switch 按键图标随布局同步更新，并保存至 `settings.ini`。
+- **可选陀螺仪瞄准：** 支持自由瞄准与瞄准镜武器（默认关闭），可调节灵敏度（`50–300%`）与 Y 轴反转；不影响步行、驾驶与锁定瞄准。
+- **贴图上传缓冲池：** 复用不超过 64 KB 的 Mesa 上传缓冲区，减少流式加载与区域切换时的卡顿。
+- **手柄与生命周期修复：** 手柄断开后会释放其输入，所有手柄断开时游戏自动暂停，HOME 挂起与退出处理更加干净。
+- **换肤与音频修复：** 蹲下时换肤不再导致无法移动，音轨解码会在结尾处正确停止。
+
+### 来自 `v0.7.0 BETA`
 - **诊断日志与崩溃报告全面重构：** 核心 2 上的非阻塞 64 KB 内存日志记录器（消除每 10 秒刷新 SD 卡导致的卡顿）、保护隐私的 Switch 硬件/模拟器指纹、启动配置/路径审计、完整的 `stderr`/OpenAL/GL/对象池错误捕获，以及带 `.nro` 相对 `addr2line` 偏移量和 32 条面包屑轨迹的 `__libnx_exception_handler` 崩溃转储。
 - **开场启动视频恢复：** 集成轻量级 MIT 协议 [**`pl_mpeg`**](https://github.com/phoboslab/pl_mpeg)（`c871f2be022ece7ef4f64230b4fb8e1fb9eb6023`）原生播放用户提供的 `movies/Logo.mpg` 与 `movies/GTAtitles.mpg`，保持画面比例黑边、150 ms 防摇杆漂移松键跳过（忽略摇杆）、按 HOME 退出时干净清理资源，缺失文件时自动单行回退（已在 Switch V2 默认掌机频率下验证 **0 丢帧**）。
 - **帧率平滑度与音频打磨：** 跳跳车/节奏小游戏 SD 音轨头缓存（10 个统计窗口稳定 **锁定 `30.0 FPS`**，此前为 16–17 FPS；503,281 次调用仅 91 次 SD 读取）、非阻塞电台切台（**`openal main=0 ms`**，此前卡顿 1.3–1.4 秒）、Switch 原生 **`48000 Hz`** OpenAL SDL 输出包装、相机图库单次原地回读（`142–153 ms`，相比此前 1.1 秒冻结提速约 6.5 倍）、`rq_wait` 性能剖析（证实驾驶/传送时着色器编译耗时 `0 ms`）以及休眠/唤醒时间差过滤（`>= 10 s` 记录为 `[Lifecycle] Suspended`）。
 - **原生 PC 秘籍键盘与快捷刷车器：** C11 `libnx` `swkbd` 原生键盘支持输入官方 PC v1.0 秘籍代码（32 字符单行字母数字、关闭键盘后 250 ms 防误触、`TIMES_CHEATED` 反馈、绝不记录输入文本）、全部 **17 个官方 PC 载具秘籍** + 喷气背包快捷方式（修复 Monster `556`、Hotring A/B `502`/`503` 及 Tanker 附带拖车 `CCheat::TankerCheat()`），以及全新的调试菜单 **`SPAWNER`** 标签页（涵盖 `46` 个经验证的 `ModelIds.h` ID：摩托车含 BMX、热门汽车含 Patriot 以及飞机/船只）。
-- **公开版 PC 图形化安装器（`v0.7.0`）：** 更新 Windows `--onedir` `.zip` 压缩包（`19.16 MiB`）、**Tako** 赞助链接（支持印尼及国际银行卡、QRIS、电子钱包）、将失效的旧版降级工具链接替换为开源补丁式 [**Jetpack Downgrader**](https://github.com/Zalexanninev15/Jetpack-Downgrader/releases)（支持正版 1.01、2.0 DVD、Steam、Rockstar Games Launcher），并更新 `splash_nvidia_qr.jpeg` 防诈骗声明。
+- **公开版 PC 图形化安装器（`v0.7.0`）：** 更新 Windows `--onedir` `.zip` 压缩包（`15.61 MiB`）、**Tako** 赞助链接（支持印尼及国际银行卡、QRIS、电子钱包）、将失效的旧版降级工具链接替换为开源补丁式 [**Jetpack Downgrader**](https://github.com/Zalexanninev15/Jetpack-Downgrader/releases)（支持正版 1.01、2.0 DVD、Steam、Rockstar Games Launcher），并更新 `splash_nvidia_qr.jpeg` 防诈骗声明。
 
 ### 配套启动器与稳定基础
 - **免 PC 无线 OTA 更新（[`GantonLauncher`](https://github.com/Holymagi/GantonLauncher)）：** 开源 PS4 风格 Switch 自制启动器与 SHA-256 校验自动更新工具。通过 Wi-Fi 直接更新 `gta_sa.nro`，支持原子替换与自动回滚 — 严格遵守 BYOA（绝不触碰游戏资产或存档）。
@@ -78,7 +85,7 @@
 
 ---
 
-## 📊 当前状态（`v0.7.0 BETA`）
+## 📊 当前状态（`v0.8.0 BETA`）
 
 | 模块 | 状态 | 说明 |
 | :--- | :---: | :--- |
@@ -91,10 +98,10 @@
 | **掌机触屏操作** | ✅ | 原生 C11 `libnx` 触控支持暂停/主菜单、地图（平移/缩放/标点）与调试菜单；隐藏 PC 光标；游玩中及底座模式禁用 |
 | **调试、秘籍、换肤与刷车菜单** | ✅ | 按 **`L3 + R3`** 呼出双栏面板，支持 `swkbd` 输入 PC 秘籍、17 个载具秘籍 + 喷气背包、**快捷刷车器**（`46` 个验证 ID）、**NPC 生成与安全换肤**（`RESTORE CJ`） |
 | **存档 / 读档与覆盖** | ✅ | 原子化 `sdmc:/` 读写 — 支持全部 **8 个 PC v1.0 存档槽**（`GTASAsf1..8.b`）及 `settings.ini`（100% 兼容 PC v1.0） |
-| **操控、战斗与震动** | ✅ | 2D 圆形摇杆死区、**`MODERN` / `PS2 CLASSIC`** 布局切换、校准线性 `ZL`/`ZR` 扳机、HD 震动、Switch 图标及狙击镜武器支持 |
+| **操控、战斗与震动** | ✅ | 2D 圆形摇杆死区、**`MODERN` / `PS2 CLASSIC`** 布局切换、校准线性 `ZL`/`ZR` 扳机、HD 震动、Switch 图标及狙击镜武器支持、分模式按键映射与可选陀螺仪瞄准 |
 | **SaltyNX / Status Monitor** | ✅ | 直接从 `gta_sa.nro` 在 Status Monitor / Ultrahand 中实时显示 FPS 与分辨率（`720p`/`1080p`，需 SaltyNX ≥ 0.7.0） |
 | **诊断日志与崩溃报告** | ✅ | 核心 2 非阻塞 64 KB 日志（`user/carlnx.log` / `carlnx.prev.log`）、硬件/模拟器指纹、休眠过滤及 `__libnx_exception_handler` `addr2line` 偏移量 |
-| **PC 图形化安装器（`v0.7.0`）** | ✅ | **中英双语说明 / EN & ID 界面** Windows `--onedir` `.zip`（`19.16 MiB`），含 PE 元数据、PC v1.0 与 16 个音频流（`>= 2.4 GB`）校验、**Tako**、**Jetpack Downgrader**、防诈骗 `loadscs.txd` 补丁 |
+| **PC 图形化安装器（`v0.7.0`）** | ✅ | **中英双语说明 / EN & ID 界面** Windows `--onedir` `.zip`（`15.61 MiB`），含 PE 元数据、PC v1.0 与 16 个音频流（`>= 2.4 GB`）校验、**Tako**、**Jetpack Downgrader**、防诈骗 `loadscs.txd` 补丁 |
 | **无线 OTA 更新（`GantonLauncher`）** | ✅ | 配套 Switch 启动器（[`Holymagi/GantonLauncher`](https://github.com/Holymagi/GantonLauncher)），支持通过 Wi-Fi 免 PC 下载并校验 SHA-256 的 `.nro` 更新 |
 | **PS2 视觉特效** | ✅ | 可选纯资源包（`timecyc.dat`、`SEABED.IPL`、`effects.fxp`、`effectsPC.txd`）— 零帧率损耗 |
 | **手动 Mod 与 GXT 汉化/语言包** | ✅ | 支持直接替换文件类 Mod（`gta3.img`、贴图、数据文件、`.gxt` 语言包） |
@@ -113,7 +120,7 @@
 - 官方仅发布 **`.nro`** 文件（不依赖特定系统固件且无密钥锁定）。如需桌面快捷方式，请参考本地自备密钥指南：[`docs/nro-to-nsp-forwarder.md`](docs/nro-to-nsp-forwarder.md)。
 
 ### 方式一：PC 图形化安装器（推荐首次安装 — Windows）
-1. 前往 [**GitHub Releases**](https://github.com/Holymagi/CarlNX/releases) 下载并解压 **`CarlNX_v0.7.0_BETA.zip`**，内含 **`gta_sa.nro`** 与 **`CarlNX_Installer_v0.7.0_win64.zip`**。
+1. 前往 [**GitHub Releases**](https://github.com/Holymagi/CarlNX/releases) 下载并解压 **`CarlNX_v0.8.0_BETA.zip`**，内含 **`gta_sa.nro`** 与 **`CarlNX_Installer_v0.7.0_win64.zip`**。
    - 请同时解压 **`CarlNX_Installer_v0.7.0_win64.zip`**，并确保 `_internal/` 文件夹与 `CarlNX_Installer.exe` 位于同一目录下（不要单独移动 `.exe`）。
    - *从旧版本升级？* 只需用新的 `gta_sa.nro` 覆盖 `sdmc:/switch/CarlNX/gta_sa.nro`（或使用**方式二：GantonLauncher**），无需重新安装全部资源。
 2. 运行 **`CarlNX_Installer.exe`**（支持界面实时切换 **EN / ID**，自动检测同级目录或 `switch/CarlNX/` 中的 `gta_sa.nro`）。
@@ -157,6 +164,8 @@ sdmc:/switch/CarlNX/
   - 在 **`PLAYER`** 标签页选择 **`Enter PC Cheat Code (Keyboard)`** 可调出 Switch 原生键盘（`swkbd`）输入官方 PC v1.0 秘籍
 - **掌机触屏**：点按暂停/主菜单与滑块；地图界面支持拖动平移、双指捏合缩放、长按设置标记点；调试菜单支持点选与滑动滚动
 - **Options → Controller Setup**：切换 **`MODERN`** / **`PS2 CLASSIC`** 操控布局并调节 **`STICK DEADZONE`**（`10% / 14% / 18% / 22%`）
+- **Options → Controller Setup → Redefine Controls**：分别重新映射步行与载具按键
+- **Options → Controller Setup → Joypad Settings**：开启 **`GYRO AIMING`** 并调节 **`GYRO SENSITIVITY`** / **`GYRO INVERT Y`**
 - **`ZL` / `ZR`**：瞄准 / 锁定（含三段三角形 NPC 血量指示）与开火 *（步行，支持瞄准镜武器）*；线性刹车/倒车与油门 *（载具）*
 - **`L` / `R` / `A`（载具）**：左看（`L`）、右看（`R`）、后视（`L + R`）、手刹（`A`）
 
@@ -185,7 +194,7 @@ cmake -G "Unix Makefiles" -S port/linux -B build/switch \
   -DGTASA_PORT_AUDIO=openal \
   -DGTASA_PORT_USERTRACKS=drmp3 \
   -DCARLNX_BETA_BUILD=ON \
-  -DGTASA_NRO_VERSION=0.7.0
+  -DGTASA_NRO_VERSION=0.8.0
 
 cmake --build build/switch --target gta_sa_nro -j$(nproc)
 ```
@@ -208,17 +217,17 @@ cmake --build build/switch --target gta_sa_nro -j$(nproc)
 > **`CarlNX_Installer` 误报说明：** 自 `v0.5.0` 起，Windows 安装器改用 **PyInstaller `--onedir --noupx`** 打包为纯净 `.zip`，填充了完整的 PE `FileVersionInfo` 元数据并精简了无关原生模块。由于属于无付费代码签名证书的开源构建，VirusTotal 上个别激进的启发式引擎仍可能误报 `CarlNX_Installer.exe`（此前 `v0.5.0` 版本在 **SentinelOne Static ML** 及 `BitDefender`、`CrowdStrike`、`Avast`、`AVG`、`Windows Defender`、`ClamAV` 等主流安全软件中均报 **未检出/安全**）。
 > 您随时可以直接查阅或运行开源 Python 源码：[`tools/installer/carlnx_installer.py`](tools/installer/carlnx_installer.py) 与 [`tools/installer/carlnx_txd_patcher.py`](tools/installer/carlnx_txd_patcher.py)。
 
-| 文件（`v0.7.0 BETA`） | 大小 | SHA-256 |
+| 文件（`v0.8.0 BETA`） | 大小 | SHA-256 |
 | :--- | :---: | :--- |
-| `CarlNX_v0.7.0_BETA.zip` *（整合包）* | — | `a14f4d2809394383b99f16e000d314c50d87eaf81ae27063e2f683f519a22d78` |
-| `CarlNX_Installer_v0.7.0_win64.zip` *（整合包内）* | `19.16 MiB` | `197cca5e22a486271a4da8b368c6045613cf1d3d7a8af987abb39b34be9d6604` |
+| `CarlNX_v0.8.0_BETA.zip` *（整合包）* | `21.54 MiB` | `86e81f22536988d69d147e32559037801e3ceb32281919c6e283f59655820808` |
+| `CarlNX_Installer_v0.7.0_win64.zip` *（整合包内）* | `15.61 MiB` | `8163ccff973d511e3e59d1edc04a77dd8bca1524cdda7f904e3da457ac511c68` |
 | `CarlNX_Installer.exe` *（安装器 ZIP 内）* | `3.33 MB` | `2b0adefa85116c158b04c81cedb73e2d2363edac9e29676e06403526988734cf` |
-| `gta_sa.nro` *（整合包内）* | `12.69 MiB` | `906b89bea579de592746ad36ee73f239b4ead4a9baa665d72e130d2f676a779f` |
+| `gta_sa.nro` *（整合包内）* | `12.71 MiB` | `ae150c63b2a76fe23865b81c3cce6e9d658e01c65f33cb264db4129d98a8ba6f` |
 
 ---
 
 ## 🐞 已知问题
-- 快速传送或高速驾车穿过圣菲耶罗（San Fierro）时偶发短暂顿挫，系 Mesa/nouveau 贴图与缓冲区上传所致（`rq thread:` 剖析已确认驾驶/传送期间着色器编译为 `0 ms/0`）— 上传缓冲池与 `CEntryExit` 流式调度优化计划于 `v0.8.1` 推进。
+- 快速传送或高速驾车穿过圣菲耶罗（San Fierro）时偶发短暂顿挫，系 Mesa/nouveau 贴图与缓冲区上传所致（`rq thread:` 剖析已确认驾驶/传送期间着色器编译为 `0 ms/0`）— `v0.8.0` 的上传缓冲池已有所改善，缓冲池与 `CEntryExit` 流式调度的进一步优化计划于 `v0.8.1` 推进。
 - 后台线程首帧音频轻微延迟，以及极少数过场动画/休眠恢复后的 `draws=` 峰值，将在 `v0.8.x` 稳定周期中持续跟进。
 
 ---

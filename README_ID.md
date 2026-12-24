@@ -15,7 +15,7 @@
 
 <p>
   <a href="https://github.com/Holymagi/CarlNX/releases">
-    <img src="https://img.shields.io/badge/Rilis-v0.7.0%20BETA-brightgreen?style=for-the-badge&logo=github" alt="v0.7.0 BETA">
+    <img src="https://img.shields.io/badge/Rilis-v0.8.0%20BETA-brightgreen?style=for-the-badge&logo=github" alt="v0.8.0 BETA">
   </a>
   <a href="https://github.com/Holymagi/GantonLauncher/releases">
     <img src="https://img.shields.io/badge/Updater%20OTA-GantonLauncher-0070D1?style=for-the-badge&logo=nintendoswitch&logoColor=white" alt="GantonLauncher">
@@ -35,7 +35,7 @@
 
 <p>
   <a href="#-unduh--instalasi">Unduh & Instalasi</a> •
-  <a href="#-status-terkini-v070-beta">Status</a> •
+  <a href="#-status-terkini-v080-beta">Status</a> •
   <a href="#-arsitektur--kompilasi-dari-source">Kompilasi</a> •
   <a href="#-faq-dukungan-mod">FAQ Mod</a> •
   <a href="#-info-antivirus--checksum-sha-256">SHA-256</a> •
@@ -60,14 +60,21 @@
 
 ---
 
-## ✨ Sorotan Fitur (`v0.7.0 BETA`)
+## ✨ Sorotan Fitur (`v0.8.0 BETA`)
 
-### Yang Baru di `v0.7.0 BETA`
+### Yang Baru di `v0.8.0 BETA`
+- **Custom Button Remapping:** Pengaturan tombol terpisah untuk Jalan Kaki & Kendaraan pada `MODERN` maupun `PS2 CLASSIC`, diatur langsung di dalam game dengan ikon prompt Switch yang mengikuti tata letak Anda dan tersimpan di `settings.ini`.
+- **Gyro Aiming Opsional:** Bidikan gerak untuk bidikan bebas & senjata berteropong (nonaktif secara bawaan), dengan sensitivitas (`50–300%`) dan pembalikan sumbu Y. Berjalan, berkendara, dan lock-on tidak terpengaruh.
+- **Texture Upload Buffer Pool:** Memakai ulang buffer unggahan Mesa hingga 64 KB untuk mengurangi *stutter* saat streaming dan perpindahan area.
+- **Perbaikan Controller & Siklus Aplikasi:** Controller yang terputus melepas inputnya, game dijeda bila semua controller terputus, serta suspend HOME dan proses keluar ditangani lebih rapi.
+- **Perbaikan Skin Changer & Audio:** Mengganti skin saat jongkok tidak lagi menghambat gerakan, dan decoding trek berhenti dengan benar di akhir trek.
+
+### Dari `v0.7.0 BETA`
 - **Perombakan Log Diagnostik & Laporan Crash:** Logger RAM 64 KB non-blocking di core 2 (menghilangkan *stutter* flush SD tiap 10 detik), sidik jari perangkat keras/emulator yang aman privasi, audit konfigurasi/path saat boot, tangkapan penuh error `stderr`/OpenAL/GL/pool, serta crash dump `__libnx_exception_handler` dengan offset `addr2line` relatif `.nro` & 32 *breadcrumb*.
 - **Pemulihan Video Intro Boot:** Pemutaran MPEG-1/MP2 ringan berbasis MIT [**`pl_mpeg`**](https://github.com/phoboslab/pl_mpeg) (`c871f2be022ece7ef4f64230b4fb8e1fb9eb6023`) untuk file `movies/Logo.mpg` dan `movies/GTAtitles.mpg` milik pengguna dengan rasio aspek terjaga, tombol lewati *release-latch* 150 ms anti-*drift* (stik analog diabaikan), penutupan bersih saat keluar lewat HOME, serta fallback BYOA satu baris bila file tidak ada (teruji di Switch V2 clock Handheld bawaan dengan **0 frame drop**).
 - **Peningkatan Frame Pacing & Audio:** Caching header trek SD untuk minigame Lowrider/ritme (**terkunci `30.0 FPS`** di 10 jendela pengujian vs 16–17 FPS sebelumnya; 503.281 panggilan / 91 bacaan SD), pergantian stasiun radio non-blocking (**`openal main=0 ms`** vs jeda 1,3–1,4 detik sebelumnya), wrapper output SDL OpenAL **`48000 Hz`** native Switch, pembacaan Camera Gallery langsung satu panggilan (`142–153 ms`, ~6,5× lebih cepat dibanding *freeze* 1,1 detik), profiling `rq_wait` (membuktikan kompilasi shader `0 ms` saat berkendara/teleport), dan filter delta tidur/bangun (`>= 10 s` dicatat sebagai `[Lifecycle] Suspended`).
 - **Keyboard Cheat PC Native & Quick Vehicle Spawner:** Input keyboard native C11 `libnx` `swkbd` untuk kode cheat resmi PC v1.0 (32 karakter alfanumerik satu baris, debounce 250 ms pasca-keyboard, umpan balik `TIMES_CHEATED`, teks ketikan tidak pernah dicatat di log), seluruh **17 cheat kendaraan resmi PC** + pintasan Jetpack (perbaikan Monster `556`, Hotring A/B `502`/`503`, dan Tanker + trailer via `CCheat::TankerCheat()`), serta tab baru **`SPAWNER`** di Debug Menu (`46` ID `ModelIds.h` terverifikasi mencakup Motor termasuk BMX, Mobil Populer termasuk Patriot, serta Pesawat/Perahu).
-- **Installer GUI PC Publik (`v0.7.0`):** Paket Windows `--onedir` `.zip` (`19.16 MiB`) terbaru, tautan donasi **Tako** (Indonesia & Internasional: Kartu, QRIS, e-wallet), penggantian tautan downgrader lama yang mati dengan [**Jetpack Downgrader**](https://github.com/Zalexanninev15/Jetpack-Downgrader/releases) berbasis *patch* open-source (untuk versi legal 1.01, 2.0 DVD, Steam, Rockstar Games Launcher), serta peringatan anti-scam terbaru pada `splash_nvidia_qr.jpeg`.
+- **Installer GUI PC Publik (`v0.7.0`):** Paket Windows `--onedir` `.zip` (`15.61 MiB`) terbaru, tautan donasi **Tako** (Indonesia & Internasional: Kartu, QRIS, e-wallet), penggantian tautan downgrader lama yang mati dengan [**Jetpack Downgrader**](https://github.com/Zalexanninev15/Jetpack-Downgrader/releases) berbasis *patch* open-source (untuk versi legal 1.01, 2.0 DVD, Steam, Rockstar Games Launcher), serta peringatan anti-scam terbaru pada `splash_nvidia_qr.jpeg`.
 
 ### Hub Pendamping & Fondasi Teruji
 - **Update OTA Tanpa PC ([`GantonLauncher`](https://github.com/Holymagi/GantonLauncher)):** Hub launcher homebrew Switch bergaya PS4 + *auto-updater* open-source terverifikasi SHA-256 untuk rilisan Project Ganton. Perbarui `gta_sa.nro` langsung lewat Wi-Fi dengan *atomic swap* & *rollback* otomatis — sepenuhnya BYOA (tidak pernah menyentuh aset game maupun save data).
@@ -78,7 +85,7 @@
 
 ---
 
-## 📊 Status Terkini (`v0.7.0 BETA`)
+## 📊 Status Terkini (`v0.8.0 BETA`)
 
 | Komponen | Status | Keterangan |
 | :--- | :---: | :--- |
@@ -91,10 +98,10 @@
 | **Layar Sentuh Handheld** | ✅ | Sentuhan native C11 `libnx` untuk menu Pause/Utama, Peta (geser/cubit/waypoint) & Debug Menu; kursor PC tersembunyi; nonaktif saat gameplay & Docked |
 | **Menu Debug, Cheat, Skin & Spawner** | ✅ | Tekan **`L3 + R3`** — overlay 2 kolom, input cheat PC via `swkbd`, 17 cheat kendaraan + Jetpack, **Quick Spawner** (`46` ID terverifikasi), **Ped Spawner & Safe Skin Changer** (`RESTORE CJ`) |
 | **Save / Load & Timpa Save** | ✅ | Penyimpanan atomik `sdmc:/` — seluruh **8 slot PC v1.0** (`GTASAsf1..8.b`) & `settings.ini` (100% kompatibel PC v1.0) |
-| **Kontrol, Pertarungan & Rumble** | ✅ | Deadzone radial 2D, pilihan **`MODERN` / `PS2 CLASSIC`**, analog `ZL`/`ZR` terkalibrasi, HD Rumble, ikon Switch & senjata berteropong |
+| **Kontrol, Pertarungan & Rumble** | ✅ | Deadzone radial 2D, pilihan **`MODERN` / `PS2 CLASSIC`**, analog `ZL`/`ZR` terkalibrasi, HD Rumble, ikon Switch & senjata berteropong, remapping tombol per mode & gyro aiming opsional |
 | **SaltyNX / Status Monitor** | ✅ | FPS & resolusi langsung (`720p`/`1080p`) di Status Monitor / Ultrahand dari `gta_sa.nro` (butuh SaltyNX ≥ 0.7.0) |
 | **Logger Diagnostik & Crash Report** | ✅ | Logger non-blocking 64 KB di core 2 (`user/carlnx.log` / `carlnx.prev.log`), sidik jari HW/emulator, filter sleep & offset `addr2line` `__libnx_exception_handler` |
-| **Installer GUI PC (`v0.7.0`)** | ✅ | Windows dwibahasa **EN / ID** `--onedir` `.zip` (`19.16 MiB`), metadata PE, cek PC v1.0 & 16 stream (`>= 2.4 GB`), **Tako**, **Jetpack Downgrader**, patcher anti-scam `loadscs.txd` |
+| **Installer GUI PC (`v0.7.0`)** | ✅ | Windows dwibahasa **EN / ID** `--onedir` `.zip` (`15.61 MiB`), metadata PE, cek PC v1.0 & 16 stream (`>= 2.4 GB`), **Tako**, **Jetpack Downgrader**, patcher anti-scam `loadscs.txd` |
 | **Auto-Updater OTA (`GantonLauncher`)** | ✅ | Hub Switch pendamping ([`Holymagi/GantonLauncher`](https://github.com/Holymagi/GantonLauncher)) untuk pembaruan `.nro` terverifikasi SHA-256 langsung via Wi-Fi tanpa PC |
 | **Efek Visual PS2** | ✅ | Paket aset murni opsional (`timecyc.dat`, `SEABED.IPL`, `effects.fxp`, `effectsPC.txd`) — tanpa penurunan FPS |
 | **Mod Manual & GXT** | ✅ | Mod penggantian file langsung (`gta3.img`, tekstur, data, paket bahasa `.gxt`) didukung |
@@ -113,7 +120,7 @@
 - Rilis resmi hanya mendistribusikan **`.nro`** (bebas ketergantungan firmware & tanpa *keygen lock*). Jika menginginkan pintasan di HOME Menu, ikuti panduan lokal dengan kunci sendiri di [`docs/nro-to-nsp-forwarder.md`](docs/nro-to-nsp-forwarder.md).
 
 ### Opsi 1: Installer GUI PC (Disarankan untuk Instalasi Pertama — Windows)
-1. Unduh **`CarlNX_v0.7.0_BETA.zip`** dari [**GitHub Releases**](https://github.com/Holymagi/CarlNX/releases) lalu ekstrak. Di dalamnya terdapat **`gta_sa.nro`** dan **`CarlNX_Installer_v0.7.0_win64.zip`**.
+1. Unduh **`CarlNX_v0.8.0_BETA.zip`** dari [**GitHub Releases**](https://github.com/Holymagi/CarlNX/releases) lalu ekstrak. Di dalamnya terdapat **`gta_sa.nro`** dan **`CarlNX_Installer_v0.7.0_win64.zip`**.
    - Ekstrak juga **`CarlNX_Installer_v0.7.0_win64.zip`** dan biarkan folder `_internal/` tetap berada satu folder dengan `CarlNX_Installer.exe` (jangan pindahkan file `.exe` sendirian).
    - *Ingin memperbarui dari versi CarlNX lama?* Cukup timpa `sdmc:/switch/CarlNX/gta_sa.nro` dengan `gta_sa.nro` terbaru (atau gunakan **Opsi 2: GantonLauncher**); tidak perlu instal ulang penuh.
 2. Jalankan **`CarlNX_Installer.exe`** (mendukung pergantian bahasa **EN / ID** langsung; otomatis mendeteksi `gta_sa.nro` jika diletakkan di sebelah folder atau di `switch/CarlNX/`).
@@ -157,6 +164,8 @@ sdmc:/switch/CarlNX/
   - Di tab **`PLAYER`**: Pilih **`Enter PC Cheat Code (Keyboard)`** untuk mengetik kode cheat resmi PC v1.0 lewat keyboard native Switch (`swkbd`)
 - **Layar Sentuh Handheld**: Ketuk menu Pause/Utama & slider; seret untuk menggeser peta, cubit 2 jari untuk zoom, tahan lama untuk pasang waypoint; ketuk tab/item & seret untuk menggulir di dalam Debug Menu
 - **Options → Controller Setup**: Ganti tata letak **`MODERN`** / **`PS2 CLASSIC`** dan atur **`STICK DEADZONE`** (`10% / 14% / 18% / 22%`)
+- **Options → Controller Setup → Redefine Controls**: Atur ulang tombol Jalan Kaki dan Kendaraan secara terpisah
+- **Options → Controller Setup → Joypad Settings**: Aktifkan **`GYRO AIMING`** dan atur **`GYRO SENSITIVITY`** / **`GYRO INVERT Y`**
 - **`ZL` / `ZR`**: Bidik / Lock-On (dengan indikator darah NPC 3 segitiga) & Tembak *(Jalan Kaki, termasuk senjata berteropong)*; Rem/Mundur & Gas Analog *(Kendaraan)*
 - **`L` / `R` / `A` (Kendaraan)**: Tengok Kiri (`L`), Tengok Kanan (`R`), Tengok Belakang (`L + R`), Rem Tangan (`A`)
 
@@ -185,7 +194,7 @@ cmake -G "Unix Makefiles" -S port/linux -B build/switch \
   -DGTASA_PORT_AUDIO=openal \
   -DGTASA_PORT_USERTRACKS=drmp3 \
   -DCARLNX_BETA_BUILD=ON \
-  -DGTASA_NRO_VERSION=0.7.0
+  -DGTASA_NRO_VERSION=0.8.0
 
 cmake --build build/switch --target gta_sa_nro -j$(nproc)
 ```
@@ -208,17 +217,17 @@ File hasil build: `build/switch/gta_sa.nro`. Lihat [`CONTRIBUTING.md`](CONTRIBUT
 > **Info False-Positive `CarlNX_Installer`:** Mulai `v0.5.0`, installer Windows dikemas menggunakan **PyInstaller `--onedir --noupx`** dalam arsip `.zip` bersih dengan metadata PE `FileVersionInfo` lengkap dan modul native yang dirampingkan. Karena ini adalah build open-source tanpa sertifikat *code-signing* berbayar, beberapa mesin heuristik agresif di VirusTotal mungkin masih memberi tanda pada `CarlNX_Installer.exe` (build `v0.5.0` sebelumnya terdeteksi **Bersih / Undetected** di **SentinelOne Static ML** dan antivirus besar seperti `BitDefender`, `CrowdStrike`, `Avast`, `AVG`, `Windows Defender`, dan `ClamAV`).
 > Anda selalu bisa memeriksa atau menjalankan langsung kode sumber Python terbukanya: [`tools/installer/carlnx_installer.py`](tools/installer/carlnx_installer.py) dan [`tools/installer/carlnx_txd_patcher.py`](tools/installer/carlnx_txd_patcher.py).
 
-| File (`v0.7.0 BETA`) | Ukuran | SHA-256 |
+| File (`v0.8.0 BETA`) | Ukuran | SHA-256 |
 | :--- | :---: | :--- |
-| `CarlNX_v0.7.0_BETA.zip` *(bundel)* | — | `a14f4d2809394383b99f16e000d314c50d87eaf81ae27063e2f683f519a22d78` |
-| `CarlNX_Installer_v0.7.0_win64.zip` *(di dalam bundel)* | `19.16 MiB` | `197cca5e22a486271a4da8b368c6045613cf1d3d7a8af987abb39b34be9d6604` |
+| `CarlNX_v0.8.0_BETA.zip` *(bundel)* | `21.54 MiB` | `86e81f22536988d69d147e32559037801e3ceb32281919c6e283f59655820808` |
+| `CarlNX_Installer_v0.7.0_win64.zip` *(di dalam bundel)* | `15.61 MiB` | `8163ccff973d511e3e59d1edc04a77dd8bca1524cdda7f904e3da457ac511c68` |
 | `CarlNX_Installer.exe` *(di dalam ZIP installer)* | `3.33 MB` | `2b0adefa85116c158b04c81cedb73e2d2363edac9e29676e06403526988734cf` |
-| `gta_sa.nro` *(di dalam bundel)* | `12.69 MiB` | `906b89bea579de592746ad36ee73f239b4ead4a9baa665d72e130d2f676a779f` |
+| `gta_sa.nro` *(di dalam bundel)* | `12.71 MiB` | `ae150c63b2a76fe23865b81c3cce6e9d658e01c65f33cb264db4129d98a8ba6f` |
 
 ---
 
 ## 🐞 Masalah yang Diketahui
-- Terkadang muncul jeda singkat saat teleport cepat atau berkendara kencang melintasi San Fierro akibat unggahan tekstur & buffer di Mesa/nouveau (profiling `rq thread:` memastikan kompilasi shader `0 ms/0` saat berkendara/teleport) — penyesuaian *upload buffer pool* & streaming `CEntryExit` ditargetkan di `v0.8.1`.
+- Terkadang muncul jeda singkat saat teleport cepat atau berkendara kencang melintasi San Fierro akibat unggahan tekstur & buffer di Mesa/nouveau (profiling `rq thread:` memastikan kompilasi shader `0 ms/0` saat berkendara/teleport) — sudah berkurang berkat *upload buffer pool* `v0.8.0`; penyesuaian lanjutan pool & streaming `CEntryExit` ditargetkan di `v0.8.1`.
 - Sedikit jeda buffer audio pertama off-thread dan lonjakan `draws=` langka saat cutscene / pasca-resume yang terus dipantau pada siklus stabilisasi `v0.8.x`.
 
 ---
