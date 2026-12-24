@@ -17,6 +17,9 @@
   <a href="https://github.com/Holymagi/CarlNX/releases">
     <img src="https://img.shields.io/badge/Release-v0.7.0%20BETA-brightgreen?style=for-the-badge&logo=github" alt="v0.7.0 BETA">
   </a>
+  <a href="https://github.com/Holymagi/GantonLauncher/releases">
+    <img src="https://img.shields.io/badge/OTA%20Updater-GantonLauncher-0070D1?style=for-the-badge&logo=nintendoswitch&logoColor=white" alt="GantonLauncher">
+  </a>
   <a href="LICENSE">
     <img src="https://img.shields.io/badge/License-GPL--3.0--or--later-orange?style=for-the-badge&logo=gnu" alt="GPL-3.0-or-later">
   </a>
@@ -66,7 +69,8 @@
 - **Native PC Cheat Keyboard & Quick Vehicle Spawner:** C11 `libnx` `swkbd` entry for official PC v1.0 cheat codes (32-char single-line alphanumeric, 250 ms post-keyboard debounce, `TIMES_CHEATED` feedback, typed text never logged), all **17 official PC vehicle cheats** + Jetpack shortcut (fixed Monster `556`, Hotring A/B `502`/`503`, and Tanker + trailer via `CCheat::TankerCheat()`), and a new **`SPAWNER`** Debug Menu tab (`46` verified `ModelIds.h` IDs across Motorcycles incl. BMX, Popular Cars incl. Patriot, and Aircraft/Boats).
 - **Public PC GUI Installer (`v0.7.0`):** Updated Windows `--onedir` `.zip` (`19.16 MiB`), **Tako** donation link (Indonesia & International: Cards, QRIS, e-wallets), dead legacy downgrader link replaced with open-source patch-based [**Jetpack Downgrader**](https://github.com/Zalexanninev15/Jetpack-Downgrader/releases) (licensed 1.01, 2.0 DVD, Steam, Rockstar Games Launcher), and updated anti-scam notice in `splash_nvidia_qr.jpeg`.
 
-### Proven Foundation (from `v0.6.0 BETA` and earlier)
+### Companion Hub & Proven Foundation
+- **OTA Updates Without a PC ([`GantonLauncher`](https://github.com/Holymagi/GantonLauncher)):** Open-source PS4-style Switch homebrew launcher & SHA-256 verified auto-updater for Project Ganton releases. Update `gta_sa.nro` directly over Wi-Fi with atomic swaps & automatic rollback — strictly BYOA (never touches game assets or saves).
 - **2-Column Debug, Cheat & Skin Changer (`L3 + R3`)** with live world/skin preview, categorized `CCheat` coverage, **Ped Spawner & Safe Player Skin Changer** (`RESTORE CJ`), and `settings.ini` persistence.
 - **On-Foot Radio ("Walkman Mode") & User Tracks Hardening** via the **`AUDIO`** tab without extra OpenAL sources, plus vehicle carryover (`RS_POLICE_BAND` fallback), rapid-skip guards, and `GetBeatInfo` crash/FPS-cap fixes.
 - **Native Handheld Touchscreen Navigation** (`hidGetTouchScreenStates()`) for Pause/Main menus, Pause Map (drag pan, 2-finger pinch zoom, long-press waypoint), Debug Menu, and intro skip — strictly ignored in normal gameplay and Docked mode, with PC mouse cursor hidden.
@@ -91,6 +95,7 @@
 | **SaltyNX / Status Monitor** | ✅ | Live FPS & resolution (`720p`/`1080p`) in Status Monitor / Ultrahand directly from `gta_sa.nro` (requires SaltyNX ≥ 0.7.0) |
 | **Diagnostic Logger & Crash Reports** | ✅ | Non-blocking core-2 64 KB logger (`user/carlnx.log` / `carlnx.prev.log`), HW/emulator fingerprint, sleep filter & `__libnx_exception_handler` `addr2line` offsets |
 | **PC GUI Installer (`v0.7.0`)** | ✅ | Bilingual **EN / ID** Windows `--onedir` `.zip` (`19.16 MiB`), PE metadata, PC v1.0 & 16-stream (`>= 2.4 GB`) checks, **Tako**, **Jetpack Downgrader**, anti-scam `loadscs.txd` patcher |
+| **OTA Auto-Updater (`GantonLauncher`)** | ✅ | Companion native Switch hub ([`Holymagi/GantonLauncher`](https://github.com/Holymagi/GantonLauncher)) for PC-less, SHA-256 verified `.nro` updates over Wi-Fi |
 | **PS2 Visual Effects** | ✅ | Optional pure-asset pack (`timecyc.dat`, `SEABED.IPL`, `effects.fxp`, `effectsPC.txd`) — zero FPS hit |
 | **Manual Mods & GXT** | ✅ | Direct file-replacement mods (`gta3.img`, textures, data, `.gxt`) supported |
 | **CLEO & ModLoader (`CarlNX-Mods`)** | 🧪 | Developed in the separate companion repository **`CarlNX-Mods`** (ASI Loader `CarlNX-ASI.nro`, sandboxed ARM64 `CLEO5`, & `ModLoader` with **FuraHan**); keeps vanilla `gta_sa.nro` clean, pairing with official release `.symbols.txt` files starting `v0.8.0+` |
@@ -107,18 +112,24 @@
 - *(Optional)* **SaltyNX ≥ 0.7.0** + Status Monitor Overlay / Ultrahand for live FPS & resolution telemetry (works directly from `gta_sa.nro`)
 - Official releases distribute **`.nro` only** (firmware-independent, no keygen lock). If you want a HOME Menu shortcut, follow our local-only, bring-your-own-keys guide in [`docs/nro-to-nsp-forwarder.md`](docs/nro-to-nsp-forwarder.md).
 
-### Option 1: PC GUI Installer (Recommended — Windows)
+### Option 1: PC GUI Installer (Recommended for First-Time Setup — Windows)
 1. Download **`CarlNX_v0.7.0_BETA.zip`** from [**GitHub Releases**](https://github.com/Holymagi/CarlNX/releases) and extract it. The bundle contains both **`gta_sa.nro`** and **`CarlNX_Installer_v0.7.0_win64.zip`**.
-  - Extract **`CarlNX_Installer_v0.7.0_win64.zip`** as well and keep the `_internal/` folder alongside `CarlNX_Installer.exe` (do not move the `.exe` out by itself).
-  - *Upgrading from an older CarlNX build?* Simply overwrite `sdmc:/switch/CarlNX/gta_sa.nro` with the new `gta_sa.nro`; no full reinstall is needed.
+   - Extract **`CarlNX_Installer_v0.7.0_win64.zip`** as well and keep the `_internal/` folder alongside `CarlNX_Installer.exe` (do not move the `.exe` out by itself).
+   - *Upgrading from an older CarlNX build?* Simply overwrite `sdmc:/switch/CarlNX/gta_sa.nro` with the new `gta_sa.nro` (or use **Option 3: GantonLauncher**); no full reinstall is needed.
 2. Run **`CarlNX_Installer.exe`** (supports live **EN / ID** language toggle; auto-detects `gta_sa.nro` if placed beside the folder or in `switch/CarlNX/`).
 3. Select your original **GTA: San Andreas PC v1.0** folder and your Switch SD target folder (`sdmc:/switch/CarlNX/`).
-  - *Note:* The installer automatically patches the copied `models/txd/loadscs.txd` on your SD card with the CarlNX intro watermark, anti-scam notice, and 1:1 Community QR (your original PC files are never modified).
+   - *Note:* The installer automatically patches the copied `models/txd/loadscs.txd` on your SD card with the CarlNX intro watermark, anti-scam notice, and 1:1 Community QR (your original PC files are never modified).
 4. *(Optional)* Toggle **PS2 Visual Effects** and/or select your **MP3 User Tracks** folder.
 5. Ensure `sdmc:/switch/CarlNX/gta_sa.nro` is in place, then launch **CarlNX** via **Title Takeover**!
 
+### Option 2: Update Directly on Switch Without a PC (`GantonLauncher`)
+Once your PC v1.0 game assets are installed on your microSD card, you never need to plug your Switch into a PC just to update `gta_sa.nro`:
+1. Download **`GantonLauncher.nro`** from [**Holymagi/GantonLauncher Releases**](https://github.com/Holymagi/GantonLauncher/releases).
+2. Place it at `sdmc:/switch/GantonLauncher/GantonLauncher.nro` (via PC, phone FTP/FTPD, or OTG reader).
+3. Launch **GantonLauncher** via **Title Takeover (Full RAM)**, connect to Wi-Fi, and press **`X` (CHECK UPDATE)** to download and install SHA-256 verified binary updates safely without touching your game assets or saves.
+
 <details>
-<summary><b>Option 2: Manual Folder Structure (Click to expand)</b></summary>
+<summary><b>Option 3: Manual Folder Structure (Click to expand)</b></summary>
 
 ```text
 sdmc:/switch/CarlNX/
@@ -130,6 +141,7 @@ sdmc:/switch/CarlNX/
 ├── movies/                  # [Optional] Logo.mpg & GTAtitles.mpg from PC v1.0 (native pl_mpeg playback)
 ├── text/                    # [Required] From PC v1.0 (GXT language mods go here)
 └── user/
+    ├── Gallery/             # In-game camera photos
     ├── User Tracks/         # Custom .mp3 / .ogg / .wav music
     ├── alsoft.ini           # Auto-created OpenAL Soft config
     ├── settings.ini         # Auto-generated (Controls, Deadzone, SaltyNX, Walkman, Debug Menu)
@@ -164,7 +176,16 @@ Install **devkitPro** (`switch-dev`, `switch-sdl2`, `switch-mesa`, `switch-opena
 ```bash
 export PKG_CONFIG_LIBDIR=/opt/devkitpro/portlibs/switch/lib/pkgconfig
 
-cmake -G "Unix Makefiles" -S port/linux -B build/switch   -DCMAKE_BUILD_TYPE=Release   -DCMAKE_TOOLCHAIN_FILE=/opt/devkitpro/cmake/devkitA64.cmake   -DGTASA_PORT_ARCH=aarch64   -DGTASA_PORT_VULKAN=off   -DGTASA_PORT_MOVIES=plmpeg   -DGTASA_PORT_AUDIO=openal   -DGTASA_PORT_USERTRACKS=drmp3   -DCARLNX_BETA_BUILD=ON   -DGTASA_NRO_VERSION=0.7.0
+cmake -G "Unix Makefiles" -S port/linux -B build/switch \
+  -DCMAKE_BUILD_TYPE=Release \
+  -DCMAKE_TOOLCHAIN_FILE=/opt/devkitpro/cmake/devkitA64.cmake \
+  -DGTASA_PORT_ARCH=aarch64 \
+  -DGTASA_PORT_VULKAN=off \
+  -DGTASA_PORT_MOVIES=plmpeg \
+  -DGTASA_PORT_AUDIO=openal \
+  -DGTASA_PORT_USERTRACKS=drmp3 \
+  -DCARLNX_BETA_BUILD=ON \
+  -DGTASA_NRO_VERSION=0.7.0
 
 cmake --build build/switch --target gta_sa_nro -j$(nproc)
 ```
@@ -177,7 +198,7 @@ Output binary: `build/switch/gta_sa.nro`. See [`CONTRIBUTING.md`](CONTRIBUTING.m
 - **Do manual file-replacement mods work?**
   **Yes.** Skin/vehicle replacements in `models/gta3.img`, texture edits, data tweaks, and custom `.gxt` language packs work when applied directly to your PC v1.0 files before copying to your Switch. *(Heavy modded setups are DWYOR and typically run around 38–45 FPS.)*
 - **Are CLEO and ModLoader (`.asi`) supported?**
-  **In active testing via our separate companion repository (`CarlNX-Mods`).** Standard Windows x86 `.asi` plugins cannot run directly on Switch, so native ARM64 ports of **Ultimate ASI Loader** (`CarlNX-ASI.nro`), **CLEO5** (sandboxed to the CarlNX directory), and **ModLoader** are being developed in collaboration with **FuraHan** as an optional standalone launcher. This keeps vanilla `gta_sa.nro` completely clean; starting with `v0.8.0+`, official releases will include matching `gta_sa.elf.symbols.txt` files for `CarlNX-Mods`, with optional installer integration rolling out in `v0.8.1`.
+  **In active testing via our separate companion repository (`CarlNX-Mods`).** Standard Windows x86 `.asi` plugins cannot run directly on Switch, so native ARM64 ports of **Ultimate ASI Loader** (`CarlNX-ASI.nro`), **CLEO5** (sandboxed to the CarlNX directory and verified on real Switch hardware), and **ModLoader** are being developed in collaboration with **FuraHan** as an optional standalone launcher. This keeps vanilla `gta_sa.nro` completely clean; starting with `v0.8.0+`, official releases will include matching `gta_sa.elf.symbols.txt` files for `CarlNX-Mods`, with optional installer integration rolling out in `v0.8.1`.
 
 ---
 
@@ -197,7 +218,7 @@ Output binary: `build/switch/gta_sa.nro`. See [`CONTRIBUTING.md`](CONTRIBUTING.m
 ---
 
 ## 🐞 Known Issues
-- Occasional short hitches while driving fast through San Fierro, caused by texture uploads (`textures=`) on Mesa/nouveau (`v0.7.0` `rq thread:` profiling confirmed shader compiles are `0 ms/0`) — texture-upload pacing targeted for `v0.8.0`.
+- Occasional short hitches during rapid teleports or driving fast through San Fierro, caused by Mesa/nouveau texture & buffer uploads (`rq thread:` profiling confirmed shader compiles are `0 ms/0` during driving/teleports) — upload buffer pool & `CEntryExit` streaming tuning targeted for `v0.8.1`.
 - Minor off-thread first-buffer audio delay and rare cutscene / post-resume `draws=` spikes monitored across the `v0.8.x` stabilization cycle.
 
 ---
@@ -208,20 +229,20 @@ Output binary: `build/switch/gta_sa.nro`. See [`CONTRIBUTING.md`](CONTRIBUTING.m
 - **`v0.8.0 BETA` (Controls, Gyro & Vanilla Feature Freeze)**
   - [x] **Custom Button Remapping**: Per-mode On-Foot & Vehicle remapping persisted in `settings.ini` with dynamic Switch prompt icons
   - [x] **Optional Gyro Aiming**: C11 `libnx` six-axis sensor aiming (`HidSixAxisSensorState`, OFF by default) for free-aim & scoped weapons
-  - [x] **Core Polish & GLES Upload Buffer Pool**: Real-hardware verified 58–60 FPS pacing, beat-header cache, and `gta_sa.elf.symbols.txt` release artifact for `CarlNX-Mods`
-  - [ ] **Final Release Sync**: Public source/tag sync & symbol bundle attachment on GitHub Releases
-- **`v0.8.1 BETA` (Community Features, Mod Installer Integration & QoL)**
-  - [ ] **Mission Selector**: Jump directly to storyline missions from the Debug Menu
-  - [ ] **Cutscene / Story Character Skins**: Expand the safe Skin Changer with dedicated story & cutscene character models (beyond standard ped skins)
-  - [ ] **Optional `CarlNX-Mods` Installer Integration**: Roll out opt-in ASI Loader + sandboxed CLEO5 + ModLoader support in the PC GUI Installer (paired with verified `.symbols.txt` checks)
-  - [ ] **Diagnostics & Community Hotfixes**: 5-file log rotation, reduced false missing-file warnings, documentation cleanup, and post-`v0.8.0` fixes
+  - [x] **Core Polish & GLES Upload Buffer Pool**: Real-hardware verified 58–60 FPS pacing across multi-hour Switch V1/V2 sessions, beat-header cache, and `gta_sa.elf.symbols.txt` release artifact for `CarlNX-Mods`
+  - [ ] **Final Release Sync**: Public GPL-3.0 source/tag sync + raw `gta_sa.nro` (for `GantonLauncher` OTA) & `.symbols.txt` attachment on GitHub Releases
+- **`v0.8.1 BETA` (Widescreen Fix, Stability, Community Features & Mod Installer)**
+  - [ ] **Memory & Streaming Stability Audit**: Investigate `CEntryExit` pool limits (preserving 100% PC v1.0 save compatibility), verify outdoor `free_heap` headroom under `modloader/` texture mods, and optimize GLES upload buffer pool buckets
+  - [ ] **Proper Widescreen Fix (16:9 HUD & Radar)**: Proportional HUD, radar, weapon icons, and text scaling on Switch 16:9 displays
+  - [ ] **Mission Selector & Cutscene/Story Character Skins**: Jump directly to storyline missions and expand the safe Skin Changer with dedicated story & cutscene models
+  - [ ] **Optional `CarlNX-Mods` Installer Integration & OTA Updates**: Roll out opt-in ASI Loader + sandboxed CLEO5 + ModLoader support in the PC GUI Installer (with verified `.symbols.txt` checks) plus raw `.nro` OTA distribution via `GantonLauncher`
+  - [ ] **Diagnostics & Community Hotfixes**: 5-file log rotation, reduced false missing-file warnings, save-log polish, and post-`v0.8.0` fixes
 - **`v0.8.2 BETA` (Frontend Refinements & Clean Shutdown Hardening)**
-  - [ ] **Frontend & Settings Polish**: Iterative C++98-safe menu and display configuration refinements
   - [ ] **Audio Thread Shutdown Hardening**: Dedicated hardware-verified clean audio-thread teardown on exit
-  - [ ] **Core Stability Fixes**: Ongoing memory/streaming reliability improvements
+  - [ ] **Frontend & Core Stability Polish**: Iterative C++98-safe menu, settings, and streaming reliability refinements
 - **`v0.9.0 RC` (Release Candidate 1 — Pre-1.0 Feature Freeze)**
-  - [ ] **Pre-1.0 Feature Freeze**: Finalize frontend/settings polish and lock core behavior ahead of `v1.0.0`
-  - [ ] **End-to-End Storyline & Minigame QA Sweep**: Full hardware verification across Switch V1/V2/Lite (stock & OC), radio/Walkman, gyro, and 100% PC v1.0 save compatibility
+  - [ ] **Pre-1.0 Feature Freeze**: Lock core vanilla behavior ahead of `v1.0.0`
+  - [ ] **End-to-End Storyline & Minigame QA Sweep**: Full hardware verification across Switch V1/V2/Lite (stock & OC), radio/Walkman, gyro, Widescreen Fix, and 100% PC v1.0 save compatibility
   - [ ] **Mod Ecosystem ABI Stabilization**: Freeze symbol/header baseline for `CarlNX-Mods` (`CarlNX-ASI.nro`, CLEO5, ModLoader)
 - **`v0.9.1 RC` (Release Candidate 2 — Final Pre-Stable Polish)**
   - [ ] **RC Regression & Edge-Case Fixes**: Resolve final issues discovered during `v0.9.0 RC` hardware stress tests
@@ -263,7 +284,8 @@ When opening an issue for crashes, freezes, or audio bugs, please include:
 
 We welcome **real-hardware Beta Testers** and **C++ / Switch Homebrew Developers**! Please read [`CONTRIBUTING.md`](CONTRIBUTING.md) before opening a Pull Request.
 
-- **Discord** *(NS3DX+ / CarlNX)*: [https://discord.gg/zmZqHVWUhZ](https://discord.gg/zmZqHVWUhZ)
+- **Companion OTA Hub (`GantonLauncher`)**: [https://github.com/Holymagi/GantonLauncher](https://github.com/Holymagi/GantonLauncher)
+- **Discord** *(Ganton Project / NS3DX+ / CarlNX)*: [https://discord.gg/zmZqHVWUhZ](https://discord.gg/zmZqHVWUhZ)
 - **WhatsApp Group**: [https://chat.whatsapp.com/LQ6Cns1es4vDcpIZIrSj9H](https://chat.whatsapp.com/LQ6Cns1es4vDcpIZIrSj9H)
 - **WhatsApp Channel**: [https://whatsapp.com/channel/0029VbEK9YIJJhzdSMyR4B3L](https://whatsapp.com/channel/0029VbEK9YIJJhzdSMyR4B3L)
 - **Optional Donation (Tako)**: [https://tako.id/hananookleafproject/gift](https://tako.id/hananookleafproject/gift) — supports **Indonesia & International** payments (Cards, QRIS, e-wallets) *(100% optional — CarlNX will always remain completely free and open-source)*
@@ -280,7 +302,7 @@ We welcome **real-hardware Beta Testers** and **C++ / Switch Homebrew Developers
 - **Optional PS2 Visual Effects Assets** (`timecyc.dat`, `SEABED.IPL`, `effects.fxp`, `effectsPC.txd`) — *[TODO: add the exact 4 original mod titles, authors, and source links used in your optional asset pack]*
 - **Kishishako Magi / Holymagi (MoeDev / Project Ganton)** — Lead developer, Nintendo Switch port & maintenance
 - **[FuraHan](https://github.com/FuraHan) (NS3DX+)** — Co-developer & beta testing (GInput, diagnostic logging reference via `Fura3DXPlus`, **`CarlNX-Mods`** ARM64 ASI Loader / CLEO5 / ModLoader port)
-- **Beta Testers & Community** — **Poro**, **Makiii**, **wwwwwe4331**, **Young Fellas**, **multifucctional**, **TwinFauza**, **StevensND** (SaltyNX homebrew overlay reference), **Maulana Alif Ramadhan** (Indonesian GXT mod tested on CarlNX), and the NS3DX+ / CarlNX community
+- **Beta Testers & Community** — **Poro**, **Makiii**, **wwwwwe4331**, **Young Fellas**, **Rain (`rainftp`)**, **multifucctional**, **TwinFauza**, **StevensND** (SaltyNX homebrew overlay reference), **Maulana Alif Ramadhan** (Indonesian GXT mod tested on CarlNX), and the Ganton Project / NS3DX+ / CarlNX community
 - **Claude** — AI Contributor (porting, architecture, root-cause debugging & code assistance)
 - **Gemini** — AI Contributor (debugging, telemetry log analysis, release planning & documentation)
 
@@ -298,3 +320,4 @@ All original source code and tooling in this repository are free software licens
 This license does **not** cover, and grants no rights to:
 - **Grand Theft Auto: San Andreas**: All original game executables, data, audio, and assets belong to Rockstar Games and Take-Two Interactive. Zero copyrighted game files or ROMs are included in this repository — **strictly BYOA**.
 - **Third-party libraries, tools & assets**: Libraries in `thirdparty/` and `port/linux/movie/` (`zlib`, `libpng`, `libjpeg`, `dr_mp3`, `pl_mpeg`, etc.), `devkitPro`/`libnx`, `OpenAL Soft`, **Kenney** Switch input icons (`CC0`), and externally linked tools (such as **Jetpack Downgrader**) remain under their respective licenses.
+
