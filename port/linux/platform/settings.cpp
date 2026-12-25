@@ -22,7 +22,7 @@
 #include <time.h>
 extern "C" void PortSwitchQuerySysInfo(int *outAppletType, int *outDocked,
                                        double *outFreeMB, double *outUsedMB, double *outTotalMB);
-// switch_saltynx.c: NX-FPS overlay reporting for Status Monitor / Ultrahand (settings.ini SaltyNXOverlay, default 1)
+// switch_saltynx.c: NX-FPS overlay reporting for Status Monitor / Ultrahand (settings.ini SaltyNXOverlay, default 0)
 extern "C" void PortSwitchSaltyNXInit(int enabled);
 #endif
 
@@ -357,10 +357,11 @@ extern "C" void PortSwitchLogInit()
                       GTASA_NRO_VERSION_STR, appletType, docked ? "Docked" : "Handheld", freeMB, totalMB, eaxSplash);
     PortSwitchLogFingerprint();
 
-    // SaltyNX overlay reporting: on unless settings.ini says SaltyNXOverlay=0 (the key is written, on, when missing)
-    int saltyNXOverlay = 1;
+    // SaltyNX overlay reporting: off unless settings.ini says SaltyNXOverlay=1 (the key is written, off, when missing;
+    // up to v0.8.0 it was written on, and those files keep it)
+    int saltyNXOverlay = 0;
     if (!PortSettingsGetInt("GTA:San Andreas", "SaltyNXOverlay", &saltyNXOverlay))
-        PortSettingsSetInt("GTA:San Andreas", "SaltyNXOverlay", 1);
+        PortSettingsSetInt("GTA:San Andreas", "SaltyNXOverlay", 0);
     LogSettingsAudit();
     PortSwitchSaltyNXInit(saltyNXOverlay != 0);
 }

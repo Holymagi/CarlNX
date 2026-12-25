@@ -2354,8 +2354,10 @@ int main(int argc, char **argv)
     // the game's folder, before anything reads it (CFileMgr::Initialise takes the working directory)
     if (!PortSelectDataDirectory(&argc, argv)) {
 #ifdef __SWITCH__
-        PortSwitchLogFatal("[Boot] no game data folder (argv[0]=%s cwd=%s): see the lines above", switchProgram,
-                           switchStartFolder);
+        const std::string missing = PortSwitchMissingFiles();
+        PortSwitchLogFatal("[Boot] no game data folder, missing or empty: %s (argv[0]=%s cwd=%s): see the lines above",
+                           missing.empty() ? "the folder itself" : missing.c_str(), switchProgram, switchStartFolder);
+        PortSwitchShowMissingFiles(missing.c_str());
         PortSwitchLogShutdown();
 #endif
         return 1;
@@ -2368,6 +2370,21 @@ int main(int argc, char **argv)
             strcpy(dataFolder, "?");
         PortSwitchLogInfo("[Boot] argv[0]=%s cwd=%s data_dir=%s user_dir=%s save_dir=%s", switchProgram,
                           switchStartFolder, dataFolder, PortUserDirectory(), PortGameUserDirectory());
+    }
+    {
+        // before rsINITIALIZE, which reads the text. One line: GantonLauncher shows a log's first fatal line
+        const std::string missing = PortSwitchMissingFiles();
+        if (!missing.empty()) {
+            PortSwitchLogFatal("[Boot] Incomplete install, missing or empty: %s. Copy the anim, audio, data, models and "
+                               "text folders of the PC v1.0 game again", missing.c_str());
+            PortSwitchShowMissingFiles(missing.c_str());
+            PortSwitchLogShutdown();
+            return 1;
+        }
+        struct stat audio;
+        if (stat(ResolvePath("audio/CONFIG/BankLkup.dat").c_str(), &audio) != 0 || audio.st_size == 0)
+            PortSwitchLogWarn("[Boot] Incomplete install: audio/CONFIG/BankLkup.dat is missing or empty, so there may be "
+                              "no sound");
     }
     // the long-frame tracer's (SwitchTraceFrame): the main thread. portRateTrace (the render queue's and the CD
     // stream's wait counters) is then set by SwitchTraceFrame each frame in play, on while ShowFPS or the Debug Menu

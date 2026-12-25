@@ -16,7 +16,7 @@ no game files and no copy of CarlNX. **You don't need one to play.** The support
 | I want to... | Forwarder needed? |
 | :--- | :---: |
 | Play CarlNX | No, use Title Takeover |
-| See FPS and resolution in SaltyNX / Status Monitor | **No**, `gta_sa.nro` reports them itself (SaltyNX 0.7.0 or later) |
+| See FPS and resolution in SaltyNX / Status Monitor | **No**, `gta_sa.nro` reports them itself (SaltyNX 0.7.0 or later, [opt-in](#saltynx-overlay-opt-in)) |
 | Start CarlNX from its own HOME Menu icon | Yes |
 
 ## Full memory is required
@@ -59,6 +59,21 @@ Updating CarlNX only means replacing `gta_sa.nro`. The forwarder stays the same 
 | The title opens, then closes or shows an error | The NRO path, and that CarlNX boots through Title Takeover |
 | `applet_type` isn't `0`, or memory runs out | Rebuild it as an application title |
 | The title won't install or start at all | Your console's setup or the builder, not CarlNX |
-| No FPS in Status Monitor | SaltyNX 0.7.0 or later is running, and `SaltyNXOverlay=1` in `settings.ini` |
+| No FPS in Status Monitor | SaltyNX 0.7.0 or later is running, and `SaltyNXOverlay=1` in `settings.ini` ([opt-in](#saltynx-overlay-opt-in)) |
+| Black screen with SaltyNX installed | [SaltyNX overlay](#saltynx-overlay-opt-in) below |
+| "Game files missing or empty" screen | Copy the listed files again from your PC v1.0 game |
+
+### SaltyNX overlay (opt-in)
+
+Since v0.8.1, FPS reporting to SaltyNX is **off by default**. To turn it on, set `SaltyNXOverlay=1` in
+`sdmc:/switch/CarlNX/user/settings.ini`. A `settings.ini` made by v0.8.0 or earlier may still have `1`.
+
+If you get a black screen on a recent HOS version:
+
+1. Keep `SaltyNXOverlay=0`. CarlNX then doesn't contact SaltyNX at all.
+2. SaltyNX still loads itself into running titles, whatever that setting says. To stop it, add a line to
+   `sdmc:/SaltySD/exceptions.txt` with `X` followed by the title ID CarlNX runs under, for example `X0100000000001234`:
+   your forwarder's title ID, or with Title Takeover the ID of the title you hold **`R`** on (that title then runs
+   without SaltyNX too). Restart the console afterwards.
 
 Before reporting a bug, reproduce it through Title Takeover and attach that `carlnx.log`.

@@ -201,6 +201,27 @@ std::string BundleFolder()
 
 }  // namespace
 
+#ifdef __SWITCH__
+// An incomplete copy of the PC files used to stop at a black screen: CText::Load, called before there's a window, never
+// ends without american.gxt. One file or more of each folder the game needs; audio isn't here, as the game runs without
+std::string PortSwitchMissingFiles()
+{
+    static const char *const names[] = {"models/gta3.img",   "models/gta_int.img",   "models/player.img",
+                                        "data/gta.dat",      "data/default.dat",     "data/script/main.scm",
+                                        "text/american.gxt", "anim/ped.ifp"};
+    std::string missing;
+    for (unsigned i = 0; i < sizeof(names) / sizeof(names[0]); i++) {
+        struct stat info;
+        if (stat(ResolvePath(names[i]).c_str(), &info) == 0 && !S_ISDIR(info.st_mode) && info.st_size > 0)
+            continue;
+        if (!missing.empty())
+            missing += ", ";
+        missing += names[i];
+    }
+    return missing;
+}
+#endif
+
 const char *PortUserDirectory()
 {
     static std::string folder;
