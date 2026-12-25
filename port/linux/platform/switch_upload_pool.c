@@ -36,10 +36,12 @@ int __real_nouveau_bo_new(struct nouveau_device *device, uint32_t flags, uint32_
 void *__real_nvc0_miptree_transfer_map(struct pipe_context *context, struct pipe_resource *resource, unsigned level,
                                        unsigned usage, const struct pipe_box *box, struct pipe_transfer **transfer);
 
-// The size cap: 768 x 4 KB, 256 x 8 KB, 96 x 16 KB, 32 x 32 KB and 16 x 64 KB, 8.5 MB if all were ever in use at once.
-// Buffers are made as they're needed. A larger level isn't pooled: there the copy counts, not the buffer
-enum { NUM_CLASSES = 5, MAX_BUFFERS = 768 + 256 + 96 + 32 + 16, PROBES = 8 };
-static const unsigned kClassLimit[NUM_CLASSES] = {768, 256, 96, 32, 16};
+// The size cap: 768 x 4 KB, 256 x 8 KB, 96 x 16 KB, 96 x 32 KB, 48 x 64 KB, 16 x 128 KB and 8 x 256 KB, 16.5 MB if all
+// were ever in use at once. Buffers are made as they're needed. v0.8.0 had 32 x 32 KB and 16 x 64 KB and nothing larger:
+// a 256 x 256 DXT1 texture's top level is 32 KB and a DXT3 or DXT5 one's 64 KB, and on hardware both sizes were at their
+// limit within minutes. A larger level isn't pooled: there the copy counts, not the buffer
+enum { NUM_CLASSES = 7, MAX_BUFFERS = 768 + 256 + 96 + 96 + 48 + 16 + 8, PROBES = 8 };
+static const unsigned kClassLimit[NUM_CLASSES] = {768, 256, 96, 96, 48, 16, 8};
 
 typedef struct PoolNode
 {
@@ -66,6 +68,9 @@ static bool s_verified;
 extern bool portRateTrace;
 static unsigned s_hits, s_misses, s_others;
 static unsigned long long s_newNs;
+static unsigned s_storages;  // of s_others, textures' own storage, and its part of s_newNs
+static unsigned long long s_storageNs;
+static unsigned s_full, s_large;  // of s_misses, with their size's buffers at the limit, and of no size here
 
 static unsigned long long Nanoseconds(void)
 {
@@ -92,13 +97,16 @@ static bool CheckLayout(struct nouveau_bo *bo)
 }
 
 static int NewBuffer(struct nouveau_device *device, uint32_t flags, uint32_t align, uint64_t size,
-                     union nouveau_bo_config *config, struct nouveau_bo **out)
+                     union nouveau_bo_config *config, struct nouveau_bo **out, bool storage)
 {
     if (!portRateTrace)
         return __real_nouveau_bo_new(device, flags, align, size, config, out);
     const unsigned long long start = Nanoseconds();
     const int result = __real_nouveau_bo_new(device, flags, align, size, config, out);
-    __atomic_fetch_add(&s_newNs, Nanoseconds() - start, __ATOMIC_RELAXED);
+    const unsigned long long took = Nanoseconds() - start;
+    __atomic_fetch_add(&s_newNs, took, __ATOMIC_RELAXED);
+    if (storage)
+        __atomic_fetch_add(&s_storageNs, took, __ATOMIC_RELAXED);
     return result;
 }
 
@@ -136,8 +144,13 @@ int __wrap_nouveau_bo_new(struct nouveau_device *device, uint32_t flags, uint32_
                           union nouveau_bo_config *config, struct nouveau_bo **out)
 {
     if (!s_inTransfer) {
+        // only a texture's (or a render target's) storage has a memory type: it's tiled, where vertices, indices,
+        // command buffers and the like are linear
+        const bool storage = config && config->nvc0.memtype != 0;
         __atomic_fetch_add(&s_others, 1u, __ATOMIC_RELAXED);
-        return NewBuffer(device, flags, align, size, config, out);
+        if (storage)
+            __atomic_fetch_add(&s_storages, 1u, __ATOMIC_RELAXED);
+        return NewBuffer(device, flags, align, size, config, out, storage);
     }
 
     s_inTransfer = false;  // one buffer a transfer
@@ -148,7 +161,9 @@ int __wrap_nouveau_bo_new(struct nouveau_device *device, uint32_t flags, uint32_
                         flags == (NOUVEAU_BO_GART | NOUVEAU_BO_MAP) && (!s_device || s_device == device);
     if (!pooled) {
         __atomic_fetch_add(&s_misses, 1u, __ATOMIC_RELAXED);
-        return NewBuffer(device, flags, align, size, config, out);
+        if (index == NUM_CLASSES)
+            s_large++;
+        return NewBuffer(device, flags, align, size, config, out, false);
     }
 
     PoolClass *pool = &s_classes[index];
@@ -162,9 +177,13 @@ int __wrap_nouveau_bo_new(struct nouveau_device *device, uint32_t flags, uint32_
     }
 
     __atomic_fetch_add(&s_misses, 1u, __ATOMIC_RELAXED);
-    const int result = NewBuffer(device, flags, align, 4096ull << index, config, out);
-    if (result != 0 || pool->count >= kClassLimit[index])
+    const int result = NewBuffer(device, flags, align, 4096ull << index, config, out, false);
+    if (result != 0)
         return result;
+    if (pool->count >= kClassLimit[index]) {
+        s_full++;
+        return 0;
+    }
     if (!s_verified) {
         if (!CheckLayout(*out)) {
             s_closed = true;
@@ -208,12 +227,18 @@ void PortSwitchUploadPoolClose(void)
     for (unsigned i = 0; i < s_nodesUsed; i++)
         nouveau_bo_ref(NULL, &s_nodes[i].bo);
     s_nodesUsed = 0;
-    PortSwitchLogInfo("[GLES] upload buffer pool: %u hits, %u misses, %llu KB kept (4K:%u 8K:%u 16K:%u 32K:%u 64K:%u)",
-                      s_hits, s_misses, bytes / 1024ull, counts[0], counts[1], counts[2], counts[3], counts[4]);
+    PortSwitchLogInfo("[GLES] upload buffer pool: %u hits, %u misses, %llu KB kept (4K:%u 8K:%u 16K:%u 32K:%u 64K:%u "
+                      "128K:%u 256K:%u) | misses: %u at the limit, %u too large | other buffers: %u, %u of them texture "
+                      "storage",
+                      s_hits, s_misses, bytes / 1024ull, counts[0], counts[1], counts[2], counts[3], counts[4],
+                      counts[5], counts[6], s_full, s_large, s_others, s_storages);
 }
 
-void PortSwitchUploadPoolStats(unsigned *hits, unsigned *misses, unsigned *others, unsigned long long *newNs)
+void PortSwitchUploadPoolStats(unsigned *hits, unsigned *misses, unsigned *others, unsigned long long *newNs,
+                               unsigned *storages, unsigned long long *storageNs)
 {
+    *storages = __atomic_load_n(&s_storages, __ATOMIC_RELAXED);
+    *storageNs = __atomic_load_n(&s_storageNs, __ATOMIC_RELAXED);
     *hits = __atomic_load_n(&s_hits, __ATOMIC_RELAXED);
     *misses = __atomic_load_n(&s_misses, __ATOMIC_RELAXED);
     *others = __atomic_load_n(&s_others, __ATOMIC_RELAXED);

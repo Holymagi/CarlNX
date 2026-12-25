@@ -428,6 +428,9 @@ void CPedSaveStructure::Construct(CPed *pPed)
 
         if (pEE->areacode)
             m_lastEntryExit = CEntryExitManager::GetEntryExitPool().GetJustIndex(pPed->m_pLastEntryExit);
+        // one past PC's pool is none in a save (NUM_SAVED_ENTRY_EXITS)
+        if (m_lastEntryExit >= NUM_SAVED_ENTRY_EXITS)
+            m_lastEntryExit = -1;
     }
 
     // PC's 32-bit CWeapon, without the effect system (nothing reads it back)
@@ -482,7 +485,7 @@ void CPedSaveStructure::Extract(CPed *pPed)
     pPed->SetCurrentWeapon(m_nCurrentWeapon);
 
     pPed->SetAreaCode(m_nAreaCode);
-    if (m_lastEntryExit >= 0 && m_lastEntryExit < CEntryExitManager::GetEntryExitPool().GetSize())
+    if (m_lastEntryExit >= 0 && m_lastEntryExit < NUM_SAVED_ENTRY_EXITS)
         pPed->m_pLastEntryExit = CEntryExitManager::GetEntryExitPool().GetSlot(m_lastEntryExit);
     else
         pPed->m_pLastEntryExit = NULL;
@@ -2041,6 +2044,12 @@ bool CRadar::Save()
             sRadarTraceSerialize Serialized;
             memcpy(&Serialized, &ms_RadarTrace[loop], offsetof(sRadarTraceSerialize, pEntryExit));
             Serialized.pEntryExit = (fakePtr)(u_native)ms_RadarTrace[loop].pEntryExit;
+#ifdef __SWITCH__
+            // CarlNX v0.8.1: none for an entry exit past PC's pool, and for one that's gone: its pointer itself went into
+            // the save, which then didn't load
+            if (!pEntryExit || Serialized.pEntryExit > NUM_SAVED_ENTRY_EXITS)
+                Serialized.pEntryExit = 0;
+#endif
             memcpy(&Serialized.nBlipSprite, &ms_RadarTrace[loop].nBlipSprite,
                    sizeof(sRadarTraceSerialize) - offsetof(sRadarTraceSerialize, nBlipSprite));
             CGenericGameStorage::SaveDataToWorkBuffer(&Serialized, sizeof(Serialized));
@@ -2068,8 +2077,7 @@ bool CRadar::Load()
             memcpy(&ms_RadarTrace[loop].nBlipSprite, &Serialized.nBlipSprite,
                    sizeof(sRadarTraceSerialize) - offsetof(sRadarTraceSerialize, nBlipSprite));
             // the same fix (#4427, saveA) for the ports' 32-bit structure
-            if (Serialized.pEntryExit &&
-                (UInt32)(Serialized.pEntryExit - 1) >= (UInt32)CEntryExitManager::GetEntryExitPool().GetSize())
+            if (Serialized.pEntryExit && (UInt32)(Serialized.pEntryExit - 1) >= NUM_SAVED_ENTRY_EXITS)
             {
                 ms_RadarTrace[loop].pEntryExit = NULL;
                 CGenericGameStorage::SetStorageFailed(true);
@@ -2469,15 +2477,23 @@ bool CEntryExitManager::Save()
     int16 index;
     int32 i;
 
-    CGenericGameStorage::SaveDataToWorkBuffer(&ms_entryExitStackPosn, sizeof(ms_entryExitStackPosn));
-    for (i = 0; i < ms_entryExitStackPosn; i++)
+    // The save has PC's indices only (NUM_SAVED_ENTRY_EXITS): the stack ends before the first entry exit past them, a
+    // link to one is none, and the list leaves them out. Those are streamed in with their buildings, which make them
+    // again after a load
+    int32 SavedStackPosn = 0;
+    while (SavedStackPosn < ms_entryExitStackPosn &&
+           mp_poolEntryExits->GetJustIndex(ms_entryExitStack[SavedStackPosn]) < NUM_SAVED_ENTRY_EXITS)
+        SavedStackPosn++;
+
+    CGenericGameStorage::SaveDataToWorkBuffer(&SavedStackPosn, sizeof(SavedStackPosn));
+    for (i = 0; i < SavedStackPosn; i++)
     {
         index = mp_poolEntryExits->GetJustIndex(ms_entryExitStack[i]);
         CGenericGameStorage::SaveDataToWorkBuffer(&index, sizeof(index));
     }
 
-    // the pool's size is a constant here: PC's has NUM_ENTRY_EXITS (400) entries, where Android's has 455
-    for (i = 0; i < NUM_ENTRY_EXITS; i++)
+    // the pool's size is a constant here: PC's has 400 entries, where Android's has 455
+    for (i = 0; i < NUM_SAVED_ENTRY_EXITS; i++)
     {
         CEntryExit *pEE = GetEntryExit(i);
         if (pEE)
@@ -2487,6 +2503,8 @@ bool CEntryExitManager::Save()
             if (pEE->pLink && mp_poolEntryExits->IsValidPtr(pEE->pLink))
                 linkIndex = mp_poolEntryExits->GetJustIndex(pEE->pLink);
             else
+                linkIndex = -1;
+            if (linkIndex >= NUM_SAVED_ENTRY_EXITS)
                 linkIndex = -1;
             CGenericGameStorage::SaveDataToWorkBuffer(&index, sizeof(index));
             CGenericGameStorage::SaveDataToWorkBuffer(&pEE->flags, sizeof(pEE->flags));
@@ -2522,8 +2540,8 @@ bool CEntryExitManager::Load()
         for (int32 i = 0; i < ms_entryExitStackPosn; i++)
         {
             CGenericGameStorage::LoadDataFromWorkBuffer(&index, sizeof(index));
-            ms_entryExitStack[i] = index >= 0 && index < mp_poolEntryExits->GetSize() ? mp_poolEntryExits->GetSlot(index)
-                                                                                       : NULL;
+            ms_entryExitStack[i] =
+                index >= 0 && index < NUM_SAVED_ENTRY_EXITS ? mp_poolEntryExits->GetSlot(index) : NULL;
             if (ms_entryExitStack[i] == NULL)
             {
                 ms_entryExitStackPosn = 0;
@@ -2535,14 +2553,14 @@ bool CEntryExitManager::Load()
 
     while (CGenericGameStorage::LoadDataFromWorkBuffer(&index, sizeof(index)) && index != -1)
     {
-        CEntryExit *pEE = index >= 0 && index < mp_poolEntryExits->GetSize() ? mp_poolEntryExits->GetSlot(index) : NULL;
+        CEntryExit *pEE = index >= 0 && index < NUM_SAVED_ENTRY_EXITS ? mp_poolEntryExits->GetSlot(index) : NULL;
         uint16 flags;
         CGenericGameStorage::LoadDataFromWorkBuffer(&flags, sizeof(flags));
         CGenericGameStorage::LoadDataFromWorkBuffer(&linkIndex, sizeof(linkIndex));
         if (pEE)
         {
             pEE->flags = flags;
-            if (linkIndex >= 0 && linkIndex < mp_poolEntryExits->GetSize())
+            if (linkIndex >= 0 && linkIndex < NUM_SAVED_ENTRY_EXITS)
                 pEE->pLink = mp_poolEntryExits->GetSlot(linkIndex);
             else
                 pEE->pLink = NULL;
