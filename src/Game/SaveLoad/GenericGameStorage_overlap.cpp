@@ -246,12 +246,13 @@ bool CGenericGameStorage::GenericLoad(bool &bWrongVersion)
     CCheat::ResetCheats();
 
 #ifdef __SWITCH__
-    PortSwitchLogInfo("[Save] GenericLoad started: %s", ms_ValidSaveName);
+    // ms_ValidSaveName is the last file saved to; the one loaded is ms_LoadFileName, set by CheckSlotDataValid
+    PortSwitchLogInfo("[Save] GenericLoad started: %s", ms_LoadFileName);
 #endif
     if (!OpenFileForReading(NULL, 0))
     {
 #ifdef __SWITCH__
-        PortSwitchLogError("[Save] GenericLoad failed to open file: %s", ms_ValidSaveName);
+        PortSwitchLogError("[Save] GenericLoad failed to open file: %s", ms_LoadFileName);
 #endif
         return false;
     }
@@ -389,7 +390,7 @@ bool CGenericGameStorage::GenericLoad(bool &bWrongVersion)
 
     DoGameSpecificStuffAfterSucessLoad();
 #ifdef __SWITCH__
-    PortSwitchLogInfo("[Save] GenericLoad succeeded: %s", ms_ValidSaveName);
+    PortSwitchLogInfo("[Save] GenericLoad succeeded: %s", ms_LoadFileName);
 #endif
 
     return true;
@@ -502,7 +503,8 @@ void CGenericGameStorage::ReportError(eBlocks block, eSaveLoadError error)
         break;
     }
 #ifdef __SWITCH__
-    PortSwitchLogError("[Save] %s (file=%s)", message, ms_ValidSaveName);
+    // GenericLoad reports SLERROR_LOAD and SLERROR_SYNC
+    PortSwitchLogError("[Save] %s (file=%s)", message, error == SLERROR_SAVE ? ms_ValidSaveName : ms_LoadFileName);
 #endif
 }
 

@@ -932,6 +932,25 @@ static int QueryEmcMHz(void)
     return R_SUCCEEDED(rc) ? (int)(hz / 1000000u) : -1;
 }
 
+// One module's clock through a session of its own. PortSwitchHwInfoInit gives up every clock when the CPU's or the GPU's
+// session fails, and a real console mustn't be taken for an emulator over one of them. -1 when it can't be read
+static int QueryClockAloneMHz(PcvModuleId module)
+{
+    ClkrstSession session;
+    u32 hz = 0;
+    int mhz = -1;
+    if (!hosversionAtLeast(8, 0, 0) || R_FAILED(clkrstInitialize()))
+        return -1;
+    if (R_SUCCEEDED(clkrstOpenSession(&session, module, 3)))
+    {
+        if (R_SUCCEEDED(clkrstGetClockRate(&session, &hz)))
+            mhz = (int)(hz / 1000000u);
+        clkrstCloseSession(&session);
+    }
+    clkrstExit();
+    return mhz;
+}
+
 void PortSwitchLogFingerprint(void)
 {
     char firmwareText[0x19] = "unknown";
@@ -972,18 +991,44 @@ void PortSwitchLogFingerprint(void)
         splExit();
     }
 
-    if (exosphere)
-        env = "hardware";
-    else if (strcmp(serialText, "emu_default") == 0 || strcmp(serialText, "blanked") == 0)
-        env = "emulator";
-    else
-        env = "unknown";
-
     int cpuMHz = -1, gpuMHz = -1;
     PortSwitchQueryHwInfo(&cpuMHz, &gpuMHz, NULL, NULL);
     int emcMHz = QueryEmcMHz();
+    if (cpuMHz <= 0)
+        cpuMHz = QueryClockAloneMHz(PcvModuleId_CpuBus);
+    if (gpuMHz <= 0)
+        gpuMHz = QueryClockAloneMHz(PcvModuleId_GPU);
+    if (emcMHz <= 0)
+        emcMHz = QueryClockAloneMHz(PcvModuleId_EMC);
+
+    // No clock at all is an emulator, whatever else it says it is (v0.8.1): a real console's always run, also with its
+    // serial number blanked by Exosphere. The model stays as reported
+    const char *verdict;
+    if (cpuMHz <= 0 && gpuMHz <= 0 && emcMHz <= 0)
+    {
+        env = "emulator";
+        verdict = "EMULATOR (CPU/GPU/EMC clocks all 0 or N/A)";
+    }
+    else if (exosphere)
+    {
+        env = "hardware";
+        verdict = "REAL SWITCH";
+    }
+    else if (strcmp(serialText, "emu_default") == 0 || strcmp(serialText, "blanked") == 0)
+    {
+        env = "emulator";
+        verdict = "EMULATOR (no Exosphere, made-up serial)";
+    }
+    else
+    {
+        env = "unknown";
+        verdict = "UNKNOWN (no Exosphere)";
+    }
+
+    // GantonLauncher's device_report.cpp reads env= and clocks= from this line
     PortSwitchLogInfo("[Boot] env=%s hos=%s model=%s ams=%s storage=%s serial=%s clocks=cpu:%d/gpu:%d/emc:%d MHz", env,
                       firmwareText, modelText, atmosphereText, storage, serialText, cpuMHz, gpuMHz, emcMHz);
+    PortSwitchLogInfo("[Boot] Environment: %s", verdict);
 }
 
 // Compact 8x8 ASCII bitmap font (32..126), MSB = left pixel
