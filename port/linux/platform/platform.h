@@ -366,9 +366,11 @@ void PortSwitchDrainAppletMessages(void);
 void PortSwitchReopenPads(void);  // lets go of the buttons and sticks SDL keeps from a controller that's gone
 void PortSwitchHoldPads(void);    // the pads read as released until every button is up
 // switch_upload_pool.c: Mesa's texture upload buffers. The totals: used again, made for an upload, made for anything
-// else, and the time making them took (while portRateTrace is on)
+// else, and the time making them took (while portRateTrace is on); then how many of those others were textures' own
+// storage, and their part of the time
 void PortSwitchUploadPoolClose(void);
-void PortSwitchUploadPoolStats(unsigned *hits, unsigned *misses, unsigned *others, unsigned long long *newNs);
+void PortSwitchUploadPoolStats(unsigned *hits, unsigned *misses, unsigned *others, unsigned long long *newNs,
+                               unsigned *storages, unsigned long long *storageNs);
 // the long-frame tracer's (osw_linux.cpp): Main.cpp's Idle phases, an OpenAL call's time (dsound_openal.cpp) and the
 // CD reader's pread slices (cdstream_linux.cpp)
 void PortSwitchFrameMark(int phase);

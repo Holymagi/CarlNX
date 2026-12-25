@@ -677,6 +677,12 @@ void PortSwitchGyroGetDelta(float *outYaw, float *outPitch)
     *outPitch = g_gyroPitch;
 }
 
+// The heap's bounds (libsysbase's sbrk). The homebrew loader gives the whole of it to the process before main, so the
+// system counts all of it as used, and mallinfo only knows the part malloc has asked sbrk for: up to v0.8.0 the rest
+// was in neither number and free_heap was a few MB from the first line on
+extern char *fake_heap_start;
+extern char *fake_heap_end;
+
 void PortSwitchQuerySysInfo(int *outAppletType, int *outDocked,
                             double *outFreeMB, double *outUsedMB, double *outTotalMB)
 {
@@ -686,7 +692,11 @@ void PortSwitchQuerySysInfo(int *outAppletType, int *outDocked,
     struct mallinfo mi = mallinfo();
     u64 freeArena = mi.fordblks > 0 ? (u64)mi.fordblks : 0;
     u64 unmapped = totalMem > usedMem ? (totalMem - usedMem) : 0;
-    u64 freeBytes = unmapped + freeArena;
+    // what sbrk hasn't handed out yet, from malloc's own count. Not from sbrk(0): it writes the break back, so it could
+    // undo another thread's malloc growing the heap at that moment
+    u64 heapSize = fake_heap_end > fake_heap_start ? (u64)(fake_heap_end - fake_heap_start) : 0;
+    u64 untouched = heapSize > (u64)mi.arena ? heapSize - (u64)mi.arena : 0;
+    u64 freeBytes = unmapped + untouched + freeArena;
     u64 usedBytes = totalMem > freeBytes ? (totalMem - freeBytes) : usedMem;
     if (outAppletType)
         *outAppletType = (int)appletGetAppletType();

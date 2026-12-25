@@ -12,8 +12,17 @@ class CPtrList;
 class CQuadTreeNode;
 class CVector2D;
 
+// how many of the entry-exit pool's slots a save knows: PC's own pool size, whatever the pool's is here. PC v1.0 reads a
+// save's indices with no test, so one past its 400 would have it write past its pool
+#define NUM_SAVED_ENTRY_EXITS 400
 // the entry-exit pool's size. Real name unknown: Android has a literal (455 there)
-#define NUM_ENTRY_EXITS 400  // real name unknown
+#ifdef __SWITCH__
+// CarlNX v0.8.1: the game's IPLs take 376 of PC's 400 for good, and the 24 left are too few for the doors that stream in
+// (burglary houses'). They come after the IPLs', which keep PC's indices
+#define NUM_ENTRY_EXITS 512
+#else
+#define NUM_ENTRY_EXITS NUM_SAVED_ENTRY_EXITS  // real name unknown
+#endif
 
 // CEntryExitManager's quad tree over the world (WORLD_HALF_SIZE's square), its stack of the entry exits the player went
 // through, the objects it moves into every area for a transition, and an entry exit's title. Real names unknown:

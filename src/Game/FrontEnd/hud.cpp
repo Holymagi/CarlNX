@@ -2102,6 +2102,19 @@ const char *CarlNXTelemetryFpsText();
 bool        CarlNXTelemetryGetMem(double *outFreeMB, double *outUsedMB, double *outTotalMB);
 void        CarlNXDebugMenuDraw();
 
+// what the streaming holds in memory, for carlnx.log: CStreaming::ms_memoryUsed (private) is this sum, kept up to date
+// as resources load and go. Only for the line every 10 s: it goes through the whole table
+static double CarlNXStreamingUsedMB()
+{
+    double sectors = 0.0;
+    for (int32 i = 0; i < NUM_RESOURCE_IDS; i++)
+    {
+        if (CStreaming::ms_aInfoForModel[i].GetStatus() == STRINFO_LOADED)
+            sectors += CStreaming::ms_aInfoForModel[i].GetCdSize();
+    }
+    return sectors * 2048.0 / (1024.0 * 1024.0);  // CDSTREAM_SECTOR_SIZE
+}
+
 // a GXT string (the radio station's name) as plain ASCII for carlnx.log. GetRadioStationName casts TheText.Get's
 // 8-bit string to GxtChar, which dma.h makes 16-bit: the old copy indexed it as GxtChar and kept each unit's low byte,
 // so the log had every other letter (and an odd-length name ran on past its end). Read here as the bytes it is: the
@@ -2274,8 +2287,11 @@ void CHud::DrawAfterFade()
                     snprintf(radioBuf, sizeof(radioBuf), "OFF");
                 }
 
-                PortSwitchLog("[Telemetry] avg_fps=%.1f worst_spike=%ums radio=%s free_heap=%.1fMB (used=%.1f/%.1fMB)",
-                              avgFps, (unsigned)s_worstSpikeMs, radioBuf, freeMB, usedMB, totalMB);
+                // new fields go at the end: GantonLauncher reads this line (device_report.cpp)
+                PortSwitchLog("[Telemetry] avg_fps=%.1f worst_spike=%ums radio=%s free_heap=%.1fMB (used=%.1f/%.1fMB) "
+                              "streaming=%.1f/%.1fMB",
+                              avgFps, (unsigned)s_worstSpikeMs, radioBuf, freeMB, usedMB, totalMB,
+                              CarlNXStreamingUsedMB(), (double)CStreaming::ms_memoryAvailable / (1024.0 * 1024.0));
 
                 s_telActiveMs = 0;
                 s_telFrames = 0;
