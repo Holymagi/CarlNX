@@ -24,6 +24,7 @@ u32 __nx_nv_transfermem_size = 0x1000000;
 
 extern void PortSwitchLog(const char *format, ...);
 extern void PortSwitchLogInfo(const char *format, ...);
+extern void PortSwitchDiagCaptureStderr(void);
 extern unsigned char *PortSwitchDecodeSplashRGBA(int splashId, int *outWidth, int *outHeight);
 extern void PortSwitchFreeSplashRGBA(unsigned char *pixels);
 
@@ -1915,6 +1916,50 @@ SDL_AudioDeviceID __wrap_SDL_OpenAudioDevice(const char *device, int iscapture, 
                           desired->freq);
     }
     return __real_SDL_OpenAudioDevice(device, iscapture, desired, obtained, allowedChanges);
+}
+
+// ---- CarlNX v0.8.1: the start's error screen, for an install with files missing ----
+//
+// libnx's text console takes the default window, so this is only for a start that ends here: SDL has no window yet, and
+// main returns after it. The system's error applet would do too, but it writes an error report to the console's log
+void PortSwitchShowMissingFiles(const char *files)
+{
+    PadState pad;
+
+    consoleInit(NULL);
+    printf("\n  \x1b[36;1mCarlNX v" GTASA_NRO_VERSION_STR " BETA\x1b[0m\n\n");
+    if (files && *files) {
+        printf("  \x1b[31;1mGAME FILES MISSING OR EMPTY / FILE GAME HILANG ATAU KOSONG\x1b[0m\n\n");
+        while (*files) {
+            size_t length = strcspn(files, ",");
+            printf("    \x1b[33;1m- %.*s\x1b[0m\n", (int)length, files);
+            files += length;
+            files += strspn(files, ", ");
+        }
+    } else {
+        printf("  \x1b[31;1mGAME FOLDER NOT FOUND / FOLDER GAME TIDAK DITEMUKAN\x1b[0m\n");
+    }
+    printf("\n  The game can't start. Copy these folders from GTA San Andreas\n"
+           "  PC v1.0 again, or run the CarlNX Installer:\n\n"
+           "  Game tidak bisa dimulai. Salin ulang folder berikut dari GTA San\n"
+           "  Andreas PC v1.0, atau jalankan CarlNX Installer:\n\n"
+           "    anim  audio  data  models  text\n"
+           "    -> sdmc:/switch/CarlNX/\n\n"
+           "  Log: sdmc:/switch/CarlNX/user/carlnx.log\n\n"
+           "  \x1b[32;1mPress A or + to exit / Tekan A atau + untuk keluar\x1b[0m\n");
+    consoleUpdate(NULL);
+
+    padConfigureInput(8, HidNpadStyleSet_NpadStandard);
+    padInitializeAny(&pad);
+    padUpdate(&pad);  // the A that started the game may still be down
+    while (appletMainLoop()) {
+        padUpdate(&pad);
+        if (padGetButtonsDown(&pad) & (HidNpadButton_A | HidNpadButton_Plus))
+            break;
+        consoleUpdate(NULL);
+    }
+    consoleExit(NULL);
+    PortSwitchDiagCaptureStderr();  // the console took it
 }
 
 // ---- CarlNX v0.7.0: the system keyboard for a PC cheat code (CarlNXDebugMenu.cpp) ----

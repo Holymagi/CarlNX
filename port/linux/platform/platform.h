@@ -14,6 +14,10 @@ std::string ResolvePath(const char *path);
 // remembered from the last start, else (macOS) the folder the .app is in. Changes to it and checks it's the game's
 // (models\gta3.img, data\gta.dat); false, with a message, if not. Called first in main.
 bool PortSelectDataDirectory(int *argc, char **argv);
+#ifdef __SWITCH__
+// The files the game can't start without that are missing or empty in the working directory, as "a, b"; empty if none
+std::string PortSwitchMissingFiles();
+#endif
 // The folder the port keeps its files in: $GTASA_USER_DIR, or $XDG_DATA_HOME/gtasa-pc, or ~/.local/share/gtasa-pc;
 // on macOS $GTASA_USER_DIR or ~/Library/Application Support/gtasa-pc.
 // It is made if missing. The game's "GTA San Andreas User Files" (saves, gta_sa.set, Gallery, User Tracks) go in it.
@@ -336,6 +340,9 @@ void PortSwitchDiagClose(void);
 void PortSwitchDiagCaptureStderr(void);
 void PortSwitchBreadcrumb(const char *what, int a, int b);  // `what` is a literal
 void PortSwitchLogFingerprint(void);                        // switch_boot.c: the console or emulator it runs on
+// switch_boot.c: the start's error screen, until A or +. Only while there's no window, and none is made after it.
+// `files` as PortSwitchMissingFiles gives them; empty: the game's folder itself wasn't found
+void PortSwitchShowMissingFiles(const char *files);
 void PortSwitchGetMemMB(double *outFreeMB, double *outUsedMB, double *outTotalMB);
 void PortSwitchRumbleInit(void);
 void PortSwitchRumbleHint(int profile);

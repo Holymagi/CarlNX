@@ -7,7 +7,8 @@
 //   2. If no session is available, walk mapped SharedMem regions via svcQueryMemory as a fallback.
 //   3. On every presented frame (zero IPC once attached), verify MAGIC == 0x465053 and refresh FPS, FPSavg,
 //      FPSticks[10], frameNumber, API=2 (EGL), proactive renderCalls[0]/viewportCalls[0], and pluginActive.
-// Everything is a no-op when SaltyNX isn't installed or settings.ini has SaltyNXOverlay=0.
+// Opt-in: everything is a no-op unless settings.ini has SaltyNXOverlay=1, and it turns itself off for the session when
+// neither port exists (0xF201: SaltyNX isn't installed or isn't running).
 #ifdef __SWITCH__
 #include <stddef.h>
 #include <stdint.h>
@@ -35,9 +36,11 @@ extern void PortSwitchLogInfo(const char *format, ...);
 #define NXFPS_FPSAVG_MAX  250.0f     // Status Monitor reads FPSavg >= 254 as "no game running"
 
 #define RC_LIMIT_REACHED  0x10801u   // kernel LimitReached: process session resource limit
+#define RC_PORT_NOT_FOUND 0xF201u    // kernel NotFound: no process has registered a port of that name
 #define SVC_SET_RES_LIMIT 0x7Eu
 #define SALTY_INIT_PASSES 20
 #define SALTY_PASS_WAIT_NS 10000000ULL // 10 ms
+#define SALTY_MISSING_TRIES 5          // one a second, after the first attempt
 
 typedef struct __attribute__((packed)) {
     uint16_t width;
@@ -100,6 +103,7 @@ static uint64_t g_tickFreq;
 static uint64_t g_firstAttemptTick;
 static uint64_t g_lastRetryTick;
 static int      g_attempts;
+static int      g_portsMissingTries; // in a row
 
 static uint64_t g_lastTick;
 static uint64_t g_windowStart;
@@ -305,6 +309,18 @@ static void SeedBlock(NxFpsSharedBlock *b, int reused)
     vb->MAGIC = NXFPS_MAGIC;
 }
 
+// Only once g_block is NULL and no frame uses it
+static void ReleaseSharedPage(void)
+{
+    if (g_ownsShmem) {
+        shmemClose(&g_shmem);
+        g_ownsShmem = 0;
+    }
+    g_mapped = 0;
+    g_shmemBase = NULL;
+    g_shmemBytes = 0;
+}
+
 static void ExitHandler(void)
 {
     NxFpsSharedBlock *b = __atomic_exchange_n(&g_block, (NxFpsSharedBlock *)NULL, __ATOMIC_SEQ_CST);
@@ -326,13 +342,7 @@ static void ExitHandler(void)
     vb->FPS = 0;
     vb->FPSavg = 0.0f;
     __atomic_thread_fence(__ATOMIC_RELEASE);
-    if (g_ownsShmem) {
-        shmemClose(&g_shmem);
-        g_ownsShmem = 0;
-    }
-    g_mapped = 0;
-    g_shmemBase = NULL;
-    g_shmemBytes = 0;
+    ReleaseSharedPage();
 }
 
 static void TryAttachOrConnect(int isInit)
@@ -356,6 +366,7 @@ static void TryAttachOrConnect(int isInit)
     Result rcPort = 0;
     Result rcHandle = 0;
     Result rcReserve = 0;
+    int portsMissing = 0; // neither port was there in the last pass
     const char *connectedPort = NULL;
 
     if (!b) {
@@ -368,12 +379,20 @@ static void TryAttachOrConnect(int isInit)
         static const char *const kPorts[2] = {"SaltySD", "InjectServ"};
 
         for (int i = 0; i < passes && !done && hasRoom; i++) {
+            int notFound = 0;
+            rcPort = 0;
             for (int p = 0; p < 2; p++) {
                 const char *portName = kPorts[p];
                 Handle session = INVALID_HANDLE;
-                rcPort = svcConnectToNamedPort(&session, portName);
-                if (R_FAILED(rcPort))
+                Result rc = svcConnectToNamedPort(&session, portName);
+                if (R_FAILED(rc)) {
+                    // the log's: any other failure tells more than a port that isn't there
+                    if (rc == RC_PORT_NOT_FOUND)
+                        notFound++;
+                    if (rcPort == 0 || rcPort == RC_PORT_NOT_FOUND)
+                        rcPort = rc;
                     continue;
+                }
 
                 Service srv;
                 serviceCreate(&srv, session);
@@ -422,6 +441,7 @@ static void TryAttachOrConnect(int isInit)
                 if (done)
                     break;
             }
+            portsMissing = notFound == 2;
             if (!done && i + 1 < passes)
                 svcSleepThread(SALTY_PASS_WAIT_NS);
         }
@@ -436,6 +456,21 @@ static void TryAttachOrConnect(int isInit)
         }
     }
 
+    // Neither port is registered: SaltyNX isn't installed, or isn't running. The first attempt has already waited
+    // SALTY_INIT_PASSES for it; later (the page was lost, or had no room) a port may be away for a moment
+    if (!b && portsMissing) {
+        g_portsMissingTries++;
+        if (isInit || g_portsMissingTries >= SALTY_MISSING_TRIES) {
+            __atomic_store_n(&g_enabled, 0, __ATOMIC_RELAXED);
+            ReleaseSharedPage();
+            PortSwitchLogInfo("[SaltyNX] Not running (both ports rc=0x%X): overlay reporting off for this session",
+                              RC_PORT_NOT_FOUND);
+            return;
+        }
+    } else {
+        g_portsMissingTries = 0;
+    }
+
     if (!g_mapped) {
         g_attempts++;
         if (R_FAILED(rcHandle) && !g_loggedNoShmem) {
@@ -447,7 +482,7 @@ static void TryAttachOrConnect(int isInit)
             if (rcPort == RC_LIMIT_REACHED)
                 PortSwitchLogInfo("[SaltyNX] IPC session limit reached (rc=0x%X); retrying once per second", rcPort);
             else
-                PortSwitchLogInfo("[SaltyNX] Ports unavailable (rc=0x%X); waiting for SaltyNX", rcPort);
+                PortSwitchLogInfo("[SaltyNX] Ports unavailable (rc=0x%X); retrying once per second", rcPort);
         }
         return;
     }
