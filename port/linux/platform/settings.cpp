@@ -15,6 +15,7 @@
 #include <string>
 
 #ifdef __SWITCH__
+#include <errno.h>
 #include <pthread.h>
 #include <stdarg.h>
 #include <sys/stat.h>
@@ -149,6 +150,7 @@ pthread_mutex_t gMissingPathLock = PTHREAD_MUTEX_INITIALIZER;
 unsigned int gMissingPathHashes[kMissingDedupSlots];
 int gMissingPathNextSlot = 0;
 unsigned int gMissingSuppressedTotal = 0;
+unsigned int gMissingOptionalTotal = 0;
 
 unsigned int HashPathCaseInsensitive(const char *s)
 {
@@ -165,6 +167,36 @@ unsigned int HashPathCaseInsensitive(const char *s)
         h *= 16777619u;
     }
     return h ? h : 1u;
+}
+
+// whether `path` is `name`, or ends in "/name"; '\\' is '/' and case doesn't count
+bool PathEndsWith(const char *path, const char *name)
+{
+    size_t pathLength = strlen(path);
+    size_t nameLength = strlen(name);
+    if (nameLength > pathLength)
+        return false;
+    const char *tail = path + (pathLength - nameLength);
+    if (tail != path && tail[-1] != '/' && tail[-1] != '\\')
+        return false;
+    return HashPathCaseInsensitive(tail) == HashPathCaseInsensitive(name);
+}
+
+// files the game looks for and does without: the languages not installed, the save slots not used, the shader cache
+bool IsOptionalFile(const char *path)
+{
+    static const char *const names[] = {"FRENCH.GXT", "GERMAN.GXT", "ITALIAN.GXT", "SPANISH.GXT", "scache.txt",
+                                        "gta3.ini", "models/generic/player.bmp"};
+    for (unsigned i = 0; i < sizeof(names) / sizeof(names[0]); i++)
+        if (PathEndsWith(path, names[i]))
+            return true;
+    char slot[16];
+    for (int i = 1; i <= 8; i++) {
+        snprintf(slot, sizeof(slot), "GTASAsf%d.b", i);
+        if (PathEndsWith(path, slot))
+            return true;
+    }
+    return false;
 }
 
 const char *LevelTag(int level)
@@ -193,6 +225,29 @@ unsigned long long UptimeMs()
     return ms > boot ? ms - boot : 0;
 }
 
+// The last session's log becomes carlnx.prev.log (the name GantonLauncher falls back to), and the older ones move up to
+// carlnx.prev4.log, the oldest kept. fsdev's rename() fails when the target exists: it's removed first
+void RotateSwitchLogs(const char *userDir, const char *slash)
+{
+    static const char *const names[] = {"carlnx.log", "carlnx.prev.log", "carlnx.prev2.log", "carlnx.prev3.log",
+                                        "carlnx.prev4.log"};
+    char from[1024];
+    char to[1024];
+    struct stat info;
+
+    snprintf(from, sizeof(from), "%s%s%s", userDir, slash, names[0]);
+    if (stat(from, &info) != 0)
+        return;  // nothing new to keep: the older ones stay where they are
+    for (int i = (int)(sizeof(names) / sizeof(names[0])) - 1; i > 0; i--) {
+        snprintf(from, sizeof(from), "%s%s%s", userDir, slash, names[i - 1]);
+        snprintf(to, sizeof(to), "%s%s%s", userDir, slash, names[i]);
+        if (stat(from, &info) != 0)
+            continue;
+        remove(to);
+        rename(from, to);
+    }
+}
+
 void OpenSwitchLog()
 {
     pthread_mutex_lock(&gSwitchLogOpenLock);
@@ -201,15 +256,10 @@ void OpenSwitchLog()
         const char *userDir = PortUserDirectory();
         if (userDir && userDir[0]) {
             char logPath[1024];
-            char prevPath[1024];
             size_t dirLen = strlen(userDir);
             bool hasSlash = userDir[dirLen - 1] == '/' || userDir[dirLen - 1] == '\\';
             snprintf(logPath, sizeof(logPath), "%s%scarlnx.log", userDir, hasSlash ? "" : "/");
-            snprintf(prevPath, sizeof(prevPath), "%s%scarlnx.prev.log", userDir, hasSlash ? "" : "/");
-
-            // Crash-safe rotation on Switch fsdev: remove destination first to avoid EEXIST on rename()
-            remove(prevPath);
-            rename(logPath, prevPath);
+            RotateSwitchLogs(userDir, hasSlash ? "" : "/");
             PortSwitchDiagOpen(logPath,
                                "[00:00.000] [INFO] === CarlNX v" GTASA_NRO_VERSION_STR " BETA Diagnostic Log ===\n");
         }
@@ -321,6 +371,9 @@ extern "C" void PortSwitchLogShutdown()
         return;
     if (gMissingSuppressedTotal > 0)
         PortSwitchLogInfo("[FS] Suppressed %u repeated missing-file open attempt(s).", gMissingSuppressedTotal);
+    if (gMissingOptionalTotal > 0)
+        PortSwitchLogInfo("[FS] Optional files not present: %u open attempt(s) (languages, empty save slots, caches).",
+                          gMissingOptionalTotal);
     PortSwitchLogInfo("[Lifecycle] Log flushed and closed cleanly.");
     gSwitchLogClosed = true;
     PortSwitchDiagClose();
@@ -357,6 +410,12 @@ extern "C" void PortSwitchLogMissingFile(const char *path, int err)
 {
     if (!path || !path[0] || gSwitchLogClosed)
         return;
+
+    // only when it isn't there: one that is and can't be opened is still a warning
+    if (err == ENOENT && IsOptionalFile(path)) {
+        __atomic_add_fetch(&gMissingOptionalTotal, 1, __ATOMIC_RELAXED);
+        return;
+    }
 
     unsigned int h = HashPathCaseInsensitive(path);
     bool alreadyLogged = false;

@@ -286,6 +286,15 @@ static bool IsPowerOfTen(u32 n)
     return n == 1;
 }
 
+// the start's own report, not a problem: diagnostics.cpp's summary and window_sdl2.cpp's line for each pad it opened
+// ("SDL2: pad 0: <name> (<ids>, type <type>), ..."). A pad that failed to open has no type, and stays a warning
+static bool IsInformational(const char *line)
+{
+    if (strncmp(line, "diagnostics: ", 13) == 0)
+        return true;
+    return strncmp(line, "SDL2: pad ", 10) == 0 && strstr(line, ", type ") != NULL;
+}
+
 static void EmitStderrLine(void)
 {
     u32 hash = 2166136261u;
@@ -313,7 +322,14 @@ static void EmitStderrLine(void)
         s_stderrCount[s_stderrNext] = 1;
         s_stderrNext = (s_stderrNext + 1) % STDERR_SEEN;
     }
-    if (count == 1)
+    if (IsInformational(s_stderrLine))
+    {
+        if (count == 1)
+            PortSwitchLogInfo("[stderr] %s", s_stderrLine);
+        else if (IsPowerOfTen(count))
+            PortSwitchLogInfo("[stderr] (%u times) %s", (unsigned)count, s_stderrLine);
+    }
+    else if (count == 1)
         PortSwitchLogWarn("[stderr] %s", s_stderrLine);
     else if (IsPowerOfTen(count))
         PortSwitchLogWarn("[stderr] (%u times) %s", (unsigned)count, s_stderrLine);
