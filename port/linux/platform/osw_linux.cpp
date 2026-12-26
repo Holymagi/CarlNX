@@ -2597,6 +2597,17 @@ int main(int argc, char **argv)
             PortSettingsSetInt(SETTINGS_SECTION, "SwitchControlsV1", 1);
         if (!PortSettingsGetInt(SETTINGS_SECTION, "SwitchAppliedLayout", &applied) || applied != desiredLayout)
             PortSettingsSetInt(SETTINGS_SECTION, "SwitchAppliedLayout", desiredLayout);
+        // v0.8.1: WIDESCREEN is on by default, as the screen is 16:9. A gta_sa.set from before has it off, PC's default,
+        // so it's turned on once; the player's choice in the menu is kept after that
+        int widescreenApplied = 0;
+        if (!PortSettingsGetInt(SETTINGS_SECTION, "WidescreenDefaultV1", &widescreenApplied) || widescreenApplied != 1) {
+            PortSettingsSetInt(SETTINGS_SECTION, "WidescreenDefaultV1", 1);
+            if (!FrontEndMenuManager.m_PrefsUseWideScreen) {
+                FrontEndMenuManager.m_PrefsUseWideScreen = true;
+                PortSwitchLogInfo("[Config] WIDESCREEN turned on (the default since v0.8.1)");
+                dialogModeToSave = true;
+            }
+        }
         PortSwitchLogInfo("[Controls] layout=%s stick_deadzone=%d%%",
                           desiredLayout == 1 ? "PS2_Classic" : "Modern",
                           CarlNXGetSwitchStickDeadzonePercent());

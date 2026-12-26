@@ -376,6 +376,13 @@ enum
 #define FRONTEND2_TXD_SIZE 0x4c000  // real name unknown
 #define FRONTEND3_TXD_SIZE 0x6800  // real name unknown
 
+#ifndef __SWITCH__
+// the Switch's widescreen scales (below); elsewhere they are all PC's StretchX, token for token
+#define StretchSizeX(x) StretchX(x)
+#define StretchFromX(x, centre) StretchX(x)
+#define StretchMapX(x) StretchX(x)
+#endif
+
 // Android's members in Android's order, at the offsets PC's code uses (Frontend_PC.cpp). PC has members Android
 // doesn't (m_fieldNN) and lacks some of Android's mobile ones. A gap that is only the next member's alignment
 // (0x01-0x03, 0xb9-0xbb) has no _pad member; the _padNN ones are bytes nothing declares yet.
@@ -585,6 +592,14 @@ public:
     void ProcessUserInput(bool8 GoDownMenu, bool8 GoUpMenu, bool8 EnterMenuOption, bool8 GoBackOneMenu, Int8 LeftRight);
     float StretchX(float x);
     float StretchY(float y);
+#ifdef __SWITCH__
+    // The places of the menus are spread over the screen (StretchX) and their sizes keep the 4:3 screen's shape when
+    // WIDESCREEN is on (HUD_SIZE_MULT_X, dma.h). StretchFromX is for a place that belongs to another one (centre), as a
+    // sprite's edge does to its middle, and StretchMapX for the map, whose 640 x 448 screen is in the middle of this one
+    float StretchSizeX(float x);
+    float StretchFromX(float x, float centre);
+    float StretchMapX(float x);
+#endif
     void SwitchToNewScreen(Int8 newCurrentScreen);
     void CheckSliderMovement(int8 LeftRight);
     void InitialiseChangedLanguageSettings(bool ReInitControls);

@@ -101,7 +101,7 @@ void CDarkel::DrawMessages()
         CFont::SetOrientation(FO_RIGHT);
         CFont::SetRightJustifyWrap(0.0f);
         CFont::SetFontStyle(FO_FONT_STYLE_SPACEAGE);
-        CFont::SetWrapx(SCALE_HUD_X(DEFAULT_HUD_WIDTH));
+        CFont::SetWrapx(STRETCH_HUD_X(DEFAULT_HUD_WIDTH));
         CFont::SetEdge(2);
         CFont::SetDropColor(CRGBA(0, 0, 0, 255));
         CFont::SetColor(HudColour.GetRGBA(HUD_COLOUR_WHITE));

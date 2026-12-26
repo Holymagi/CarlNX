@@ -50,3 +50,16 @@ float CDraw::CalculateAspectRatio()
 
     return ms_fAspectRatio;
 }
+
+#ifdef __SWITCH__
+// The HUD's and the menus' horizontal scale (dma.h's HUD_SIZE_MULT_X): the 4:3 screen as tall as this one, or PC's
+// stretch when the menu's WIDESCREEN is off or the screen is no wider than 4:3
+float CarlNXHudSizeMultX()
+{
+    const float Stretch = (float)RsGlobal.screenWidth / DEFAULT_HUD_WIDTH;
+    if (!FrontEndMenuManager.m_PrefsUseWideScreen)
+        return Stretch;
+    const float Fit = (float)RsGlobal.screenHeight * DEFAULT_ASPECTRATIO / DEFAULT_HUD_WIDTH;
+    return Fit < Stretch ? Fit : Stretch;
+}
+#endif

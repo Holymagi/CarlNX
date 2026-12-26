@@ -44,6 +44,13 @@
 #include <stdio.h>
 #include "../Core/ModelIds.h"
 
+// a place on the map's 640 x 448 screen to this one
+#ifdef __SWITCH__
+#define MAP_SCREEN_X(x) (FrontEndMenuManager.StretchMapX(x))
+#else
+#define MAP_SCREEN_X(x) (HUD_MULT_X * x)
+#endif
+
 // The numbers left bare in this file (#4452) are Android's literals too: CRGBA colours and full alphas (255), the
 // shapes the comments at their functions explain (DrawRadarMask's corners, ShowRadarTraceWithHeight's arrows,
 // ClipRadarPoly's quads and the radar's corners as -1 to 1), CalculateBlipAlpha's fade (by 255 over 6 radar units, to
@@ -537,14 +544,14 @@ void CRadar::DrawLegend(Int32 x_position, Int32 y_position, Int32 legend_list_nu
         break;
     }
 
-    CFont::PrintString(x_position + HUD_MULT_X * RADAR_LEGEND_TEXT_OFFSET_X,
+    CFont::PrintString(x_position + HUD_SIZE_MULT_X * RADAR_LEGEND_TEXT_OFFSET_X,
                        y_position + HUD_MULT_Y * RADAR_LEGEND_TEXT_OFFSET_Y, pText);
 
     if (legend_list_num >= 0)
     {
         RadarBlipSprites[legend_list_num].Draw(
-            CRect(x_position, y_position, x_position + HUD_MULT_X * RADAR_LEGEND_ICON_SIZE,
-                  y_position + HUD_MULT_X * RADAR_LEGEND_ICON_SIZE),
+            CRect(x_position, y_position, x_position + HUD_SIZE_MULT_X * RADAR_LEGEND_ICON_SIZE,
+                  y_position + HUD_SIZE_MULT_X * RADAR_LEGEND_ICON_SIZE),
             CRGBA(255, 255, 255, 255));
     }
     else
@@ -567,22 +574,22 @@ void CRadar::DrawLegend(Int32 x_position, Int32 y_position, Int32 legend_list_nu
         // the triangles reach 7 (outline) or 5 (colour) up or down and to the sides, the outline's base 6 the other
         // way, and the squares are 5 and 4 each way. ShowRadarTraceWithHeight draws the same shapes from the blip's
         // size: outline Size + 3 (base Size + 2), colour Size + 1, squares Size + 1 and Size
-        x_position = x_position + HUD_MULT_X * (RADAR_LEGEND_ICON_SIZE / 2);
+        x_position = x_position + HUD_SIZE_MULT_X * (RADAR_LEGEND_ICON_SIZE / 2);
         y_position = y_position + HUD_MULT_Y * (RADAR_LEGEND_ICON_SIZE / 2);
 
         switch (WhichToDisplay)
         {
         case BLIP_HEIGHER_THAN_PLAYER:
-            CSprite2d::Draw2DPolygon(x_position + HUD_MULT_X * 7.0f,
+            CSprite2d::Draw2DPolygon(x_position + HUD_SIZE_MULT_X * 7.0f,
                                      y_position + HUD_MULT_Y * 6.0f,
-                                     x_position - HUD_MULT_X * 7.0f,
+                                     x_position - HUD_SIZE_MULT_X * 7.0f,
                                      y_position + HUD_MULT_Y * 6.0f, x_position,
                                      y_position - HUD_MULT_Y * 7.0f, x_position,
                                      y_position - HUD_MULT_Y * 7.0f,
                                      CRGBA(0, 0, 0, 255));
-            CSprite2d::Draw2DPolygon(x_position + HUD_MULT_X * 5.0f,
+            CSprite2d::Draw2DPolygon(x_position + HUD_SIZE_MULT_X * 5.0f,
                                      y_position + HUD_MULT_Y * 5.0f,
-                                     x_position - HUD_MULT_X * 5.0f,
+                                     x_position - HUD_SIZE_MULT_X * 5.0f,
                                      y_position + HUD_MULT_Y * 5.0f, x_position,
                                      y_position - HUD_MULT_Y * 5.0f, x_position,
                                      y_position - HUD_MULT_Y * 5.0f,
@@ -591,28 +598,28 @@ void CRadar::DrawLegend(Int32 x_position, Int32 y_position, Int32 legend_list_nu
         case BLIP_LOWER_THAN_PLAYER:
             CSprite2d::Draw2DPolygon(x_position, y_position + HUD_MULT_Y * 7.0f,
                                      x_position, y_position + HUD_MULT_Y * 7.0f,
-                                     x_position + HUD_MULT_X * 7.0f,
+                                     x_position + HUD_SIZE_MULT_X * 7.0f,
                                      y_position + HUD_MULT_Y * -6.0f,
-                                     x_position - HUD_MULT_X * 7.0f,
+                                     x_position - HUD_SIZE_MULT_X * 7.0f,
                                      y_position + HUD_MULT_Y * -6.0f,
                                      CRGBA(0, 0, 0, 255));
             CSprite2d::Draw2DPolygon(x_position, y_position + HUD_MULT_Y * 5.0f,
                                      x_position, y_position + HUD_MULT_Y * 5.0f,
-                                     x_position + HUD_MULT_X * 5.0f,
+                                     x_position + HUD_SIZE_MULT_X * 5.0f,
                                      y_position - HUD_MULT_Y * 5.0f,
-                                     x_position - HUD_MULT_X * 5.0f,
+                                     x_position - HUD_SIZE_MULT_X * 5.0f,
                                      y_position - HUD_MULT_Y * 5.0f,
                                      thisBlipColour);
             break;
         case BLIP_LEVEL_TO_PLAYER:
-            CSprite2d::DrawRect(CRect(x_position - HUD_MULT_X * 5.0f,
+            CSprite2d::DrawRect(CRect(x_position - HUD_SIZE_MULT_X * 5.0f,
                                       y_position - HUD_MULT_Y * 5.0f,
-                                      x_position + HUD_MULT_X * 5.0f,
+                                      x_position + HUD_SIZE_MULT_X * 5.0f,
                                       y_position + HUD_MULT_Y * 5.0f),
                                 CRGBA(0, 0, 0, 255));
-            CSprite2d::DrawRect(CRect(x_position - HUD_MULT_X * 4.0f,
+            CSprite2d::DrawRect(CRect(x_position - HUD_SIZE_MULT_X * 4.0f,
                                       y_position - HUD_MULT_Y * 4.0f,
-                                      x_position + HUD_MULT_X * 4.0f,
+                                      x_position + HUD_SIZE_MULT_X * 4.0f,
                                       y_position + HUD_MULT_Y * 4.0f),
                                 thisBlipColour);
             break;
@@ -645,10 +652,20 @@ void CRadar::LimitToMap(float *pXPos, float *pYPos)
     else
         limit_amount = FrontEndMenuManager.NEW_MAP_SCALE;
 
+#ifdef __SWITCH__
+    // the map's 640 x 448 screen is in the middle of this one
+    const float map_left = FrontEndMenuManager.StretchMapX(FrontEndMenuManager.MAP_OFFSET_X - limit_amount);
+    const float map_right = FrontEndMenuManager.StretchMapX(FrontEndMenuManager.MAP_OFFSET_X + limit_amount);
+    if (*pXPos < map_left)
+        *pXPos = map_left;
+    if (*pXPos > map_right)
+        *pXPos = map_right;
+#else
     if (*pXPos < (FrontEndMenuManager.MAP_OFFSET_X - limit_amount) * HUD_MULT_X)
         *pXPos = (FrontEndMenuManager.MAP_OFFSET_X - limit_amount) * HUD_MULT_X;
     if (*pXPos > (FrontEndMenuManager.MAP_OFFSET_X + limit_amount) * HUD_MULT_X)
         *pXPos = (FrontEndMenuManager.MAP_OFFSET_X + limit_amount) * HUD_MULT_X;
+#endif
     if (*pYPos < (FrontEndMenuManager.MAP_OFFSET_Y - limit_amount) * HUD_MULT_Y)
         *pYPos = (FrontEndMenuManager.MAP_OFFSET_Y - limit_amount) * HUD_MULT_Y;
     if (*pYPos > HUD_MULT_Y * (limit_amount + FrontEndMenuManager.MAP_OFFSET_Y))
@@ -1040,7 +1057,7 @@ void CRadar::ShowRadarTrace(float fXPos, float fYPos, UInt32 Size, UInt8 R, UInt
 {
     if (FrontEndMenuManager.DisplayingMap)
     {
-        fXPos = HUD_MULT_X * fXPos;
+        fXPos = MAP_SCREEN_X(fXPos);
         fYPos = HUD_MULT_Y * fYPos;
         LimitToMap(&fXPos, &fYPos);
     }
@@ -1056,7 +1073,7 @@ void CRadar::ShowRadarTraceWithHeight(float fXPos, float fYPos, UInt32 Size, UIn
 {
     if (FrontEndMenuManager.DisplayingMap)
     {
-        fXPos = HUD_MULT_X * fXPos;
+        fXPos = MAP_SCREEN_X(fXPos);
         fYPos = HUD_MULT_Y * fYPos;
         LimitToMap(&fXPos, &fYPos);
     }
@@ -1160,7 +1177,7 @@ void CRadar::DrawRotatingRadarSprite(CSprite2d *pSprite, float fXPos, float fYPo
 {
     if (FrontEndMenuManager.DisplayingMap)
     {
-        fXPos = HUD_MULT_X * fXPos;
+        fXPos = MAP_SCREEN_X(fXPos);
         fYPos = HUD_MULT_Y * fYPos;
         LimitToMap(&fXPos, &fYPos);
     }
@@ -1554,7 +1571,11 @@ void CRadar::DrawAreaOnRadar(const CRect &rect, const CRGBA &rgba, bool bFullMap
         TransformRadarPointToScreenSpace(sc[i], cliprd[i]);
         if (FrontEndMenuManager.DisplayingMap)
         {
+#ifdef __SWITCH__
+            sc[i].x = MAP_SCREEN_X(sc[i].x);
+#else
             sc[i].x *= HUD_MULT_X;
+#endif
             tc[i].x *= HUD_MULT_X;
             sc[i].y *= HUD_MULT_Y;
             tc[i].y *= HUD_MULT_Y;
@@ -1751,7 +1772,7 @@ void CRadar::DrawRadarSprite(UInt16 SpriteID, float fXPos, float fYPos, UInt8 Al
 {
     if (FrontEndMenuManager.DisplayingMap)
     {
-        fXPos = HUD_MULT_X * fXPos;
+        fXPos = MAP_SCREEN_X(fXPos);
         fYPos = HUD_MULT_Y * fYPos;
         LimitToMap(&fXPos, &fYPos);
     }
@@ -2361,7 +2382,7 @@ void CRadar::DrawEntityBlip(int32 BlipIndex, bool8 bDrawSpriteBlip)
                             CSprite2d::DrawCircleAtNearClip(CVector2D(screenPt.x, screenPt.y), new_rad,
                                                             CRGBA(0, 0, 0, 150), 15);
                             CSprite2d::DrawCircleAtNearClip(CVector2D(screenPt.x, screenPt.y),
-                                                            new_rad - HUD_MULT_X,
+                                                            new_rad - HUD_SIZE_MULT_X,
                                                             CRGBA(220, 220, 220, 200), 15);
                         }
                     }
@@ -2571,8 +2592,13 @@ void CRadar::DrawBlips()
 
     Int32 top = SCALE_HUD_Y(MAP_CURSOR_MOUSE_MARGIN);
     Int32 bottom = HUD_BOTTOM_Y(MAP_CURSOR_MOUSE_MARGIN);
+#ifdef __SWITCH__
+    Int32 left = MAP_SCREEN_X(MAP_CURSOR_MOUSE_MARGIN);
+    Int32 right = MAP_SCREEN_X(DEFAULT_HUD_WIDTH - MAP_CURSOR_MOUSE_MARGIN);
+#else
     Int32 left = SCALE_HUD_X(MAP_CURSOR_MOUSE_MARGIN);
     Int32 right = HUD_RIGHT_X(MAP_CURSOR_MOUSE_MARGIN);
+#endif
 
     SetupAirstripBlips();
 
@@ -2610,7 +2636,11 @@ void CRadar::DrawBlips()
             // resolution. screenPt is on the 640 x 448 screen here, but LimitToMap clamps a point on this one (its
             // other callers scale theirs first), so at any other resolution the bounds were the wrong size for the
             // point and moved the cross away from the place picked; its lines were 2 pixels wide at every resolution
+#ifdef __SWITCH__
+            screenPt.x = MAP_SCREEN_X(screenPt.x);
+#else
             screenPt.x *= HUD_MULT_X;
+#endif
             screenPt.y *= HUD_MULT_Y;
             LimitToMap(&screenPt.x, &screenPt.y);
             CSprite2d::DrawRect(
