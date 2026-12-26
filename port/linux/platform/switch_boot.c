@@ -1446,11 +1446,33 @@ int PortSwitchShowControllerApplet(void)
     return R_SUCCEEDED(rc) ? 1 : 0;
 }
 
+// ---- CarlNX v0.8.1: the game's end ----
+//
+// A title (title override or an NSP forwarder: applet type 0) goes to the HOME menu, and its process ends there: the
+// system takes back the memory, the GPU's too, all at once. In the applet mode the homebrew menu's process lives on and
+// gets its heap back, so there everything is still taken down piece by piece
+int PortSwitchQuitsToHome(void)
+{
+    return appletGetAppletType() == AppletType_Application;
+}
+
+// libnx's own way out for a title: with the exit mode at 1 an .nro too sends the system's Exit command, where it would
+// return to its loader otherwise, and waits to be closed (svcExitProcess only if the command fails). _exit rather than
+// exit: the handlers of atexit, Mesa's among them, would take down what the process's end does anyway. __appExit still
+// runs, and unmounts the SD card. The log is closed by now
+extern u32 __nx_applet_exit_mode;
+
+void PortSwitchQuitToHome(void)
+{
+    __nx_applet_exit_mode = 1;
+    _exit(0);
+}
+
 void PortSwitchShutdownSplashGL(void *sdlWindow)
 {
     PortSwitchRumbleStop();
 
-    // closed from the HOME menu: nobody sees the splash, and its 1.65 s only keep the system waiting
+    // closed from the HOME menu: nobody sees the splash, and its time only keeps the system waiting
     if (g_exitRequested) {
         PortSwitchLogInfo("[Lifecycle] closed from the HOME menu: no shutdown splash");
         return;
@@ -1503,17 +1525,22 @@ void PortSwitchShutdownSplashGL(void *sdlWindow)
     const int x = 24;
     int y = 24;
 
+    // on the way to the HOME menu nothing is left to wait for behind it: 0.55 s in all, not 1.65
+    const bool toHome = PortSwitchQuitsToHome() != 0;
+    const int stepMs = toHome ? 50 : 200;
+    const int lastMs = toHome ? 250 : 450;
+
     DrawText(fb, x, y, "CarlNX Shutdown Sequence initiated...", kCyan); y += 22;
     PresentSplash(window, prog, tex, fb);
-    bool skipped = WaitOrSkipA(200);
+    bool skipped = WaitOrSkipA(stepMs);
 
-    static const char *const kSteps[] = {
+    const char *const kSteps[] = {
         "Stopped GTA San Andreas Engine & HD Rumble.",
         "Stopped Audio Subsystem (OpenAL Soft).",
         "Flushed SDMC save & config buffers.",
         "Unmounted game data directory.",
         "Released OpenGL ES 3.2 (Mesa) context.",
-        "Reached target Returning to hbmenu.",
+        toHome ? "Reached target Returning to HOME Menu." : "Reached target Returning to hbmenu.",
     };
     const int nSteps = (int)(sizeof(kSteps) / sizeof(kSteps[0]));
     for (int i = 0; i < nSteps; i++) {
@@ -1521,7 +1548,7 @@ void PortSwitchShutdownSplashGL(void *sdlWindow)
         y += 16;
         PresentSplash(window, prog, tex, fb);
         if (!skipped)
-            skipped = WaitOrSkipA(i == nSteps - 1 ? 450 : 200);
+            skipped = WaitOrSkipA(i == nSteps - 1 ? lastMs : stepMs);
     }
 
     glUseProgram(0);

@@ -2260,6 +2260,43 @@ static void SwitchCheckControllers(bool rateTrace)
     PortSwitchLogInfo("[Controls] controller screen closed after %llu ms (%s, connected 0x%03x), game timer paused",
                       (lastLook - now) / 1000000ull, connected ? "confirmed" : "cancelled", lastMask);
 }
+
+void PortRendererClose();     // renderer/glue/rwmbr_os.cpp
+void CdStreamShutdown();      // cdstream_linux.cpp
+
+// CarlNX v0.8.1: Quit in a title (title override or an NSP forwarder), to the HOME menu. The process ends with it, so
+// the world, the textures and the GL context aren't taken down first: on hardware each texture alive took 0.6 to 0.8 ms
+// to delete, 2.6 s for the 4162 of a longer session, and the last screen stood still for it. What has to end properly
+// does: the sound, the threads that read the card or draw, and the log. The settings and saves are on the card already:
+// each is written and closed when it's made
+static void QuitToHome()
+{
+    const unsigned long long start = PortNanoseconds();
+    PortSwitchRumbleStop();
+    PortSwitchGyroStop();
+    StopVideoPlayer();
+    if (gGameState > GS_INIT_ONCE)  // see main's end
+        AudioEngine.Shutdown();
+    const unsigned long long audioDone = PortNanoseconds();
+    CdStreamShutdown();
+    const unsigned long long streamDone = PortNanoseconds();
+    PortRendererClose();  // the render queue's thread ends, and this one has the GL context
+    PortSwitchSaltyNXStop();
+    const unsigned long long renderDone = PortNanoseconds();
+    PortSwitchShutdownSplashGL(PSGLOBAL(m_field0));
+    const unsigned long long screenDone = PortNanoseconds();
+
+    PortSwitchUploadPoolLogSummary();
+    PortSwitchLogInfo("[Lifecycle] Quit to HOME: %llu ms (audio=%llu cd_stream=%llu render=%llu screen=%llu)",
+                      (screenDone - start) / 1000000ull, (audioDone - start) / 1000000ull,
+                      (streamDone - audioDone) / 1000000ull, (renderDone - streamDone) / 1000000ull,
+                      (screenDone - renderDone) / 1000000ull);
+    fflush(NULL);  // _exit doesn't, and stderr's last lines belong in the log
+    PortSwitchDiagLogSummary();
+    PortSwitchLogInfo("[Lifecycle] Clean shutdown completed.");
+    PortSwitchLogShutdown();
+    PortSwitchQuitToHome();
+}
 #endif
 
 static void TraceGameRate()
@@ -2895,6 +2932,11 @@ int main(int argc, char **argv)
         FrontEndMenuManager.m_WantsToRestartGame = false;
     }
 
+#ifdef __SWITCH__
+    if (PortSwitchQuitsToHome())
+        QuitToHome();
+    const unsigned long long quitStart = PortNanoseconds();
+#endif
     if (gGameState == GS_PLAYING_GAME)
         CGame::Shutdown();
 #ifdef __SWITCH__
@@ -2915,6 +2957,8 @@ int main(int argc, char **argv)
     PortWindowShutdown();
     CMemoryMgr::Shutdown();
 #ifdef __SWITCH__
+    PortSwitchLogInfo("[Lifecycle] Quit to the homebrew menu: full teardown in %llu ms",
+                      (PortNanoseconds() - quitStart) / 1000000ull);
     PortSwitchDiagLogSummary();
     PortSwitchLogInfo("[Lifecycle] Clean shutdown completed.");
     PortSwitchLogShutdown();

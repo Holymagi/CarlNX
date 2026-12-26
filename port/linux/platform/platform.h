@@ -363,6 +363,12 @@ void PortSwitchNoteAway(void);       // the main loop was held up by a system sc
 unsigned PortSwitchAwayCount(void);  // how often that was, HOME and sleep included, on the main thread
 unsigned PortSwitchPadMask(void);    // the controllers connected: bits 0-7 players 1-8, bit 8 handheld
 int PortSwitchShowControllerApplet(void);
+// switch_boot.c: the game's end (osw_linux.cpp's QuitToHome). Whether it's to the HOME menu, with the process, or back to
+// the homebrew menu; the last text screen, with the GL context current here; and the process's end, the log closed
+int PortSwitchQuitsToHome(void);
+void PortSwitchShutdownSplashGL(void *sdlWindow);
+void PortSwitchQuitToHome(void) __attribute__((noreturn));
+void PortSwitchSaltyNXStop(void);  // switch_saltynx.c: the overlay's block given up
 // window_sdl2.cpp: pumps SDL now, so an applet message that came in the middle of a frame is known in it
 void PortSwitchDrainAppletMessages(void);
 void PortSwitchReopenPads(void);  // lets go of the buttons and sticks SDL keeps from a controller that's gone
@@ -370,6 +376,7 @@ void PortSwitchHoldPads(void);    // the pads read as released until every butto
 // switch_upload_pool.c: Mesa's texture upload buffers. The totals: used again, made for an upload, made for anything
 // else, and the time making them took (while portRateTrace is on); then how many of those others were textures' own
 // storage, and their part of the time
+void PortSwitchUploadPoolLogSummary(void);  // into carlnx.log, for a clean shutdown; Close does it too
 void PortSwitchUploadPoolClose(void);
 void PortSwitchUploadPoolStats(unsigned *hits, unsigned *misses, unsigned *others, unsigned long long *newNs,
                                unsigned *storages, unsigned long long *storageNs);

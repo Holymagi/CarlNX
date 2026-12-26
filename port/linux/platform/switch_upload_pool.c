@@ -227,22 +227,17 @@ void *__wrap_nvc0_miptree_transfer_map(struct pipe_context *context, struct pipe
     return map;
 }
 
-// Before the GL context goes: the pool's references are given up while the GPU's address space is still there, so the
-// pages are unmapped and cached again before the heap goes back to the homebrew menu
-void PortSwitchUploadPoolClose(void)
+// The pool's and the texture recycler's totals into carlnx.log, for a clean shutdown. Frees nothing: before
+// PortSwitchUploadPoolClose, or in its place when the process ends (osw_linux.cpp's QuitToHome). With the queue's
+// thread stopped
+void PortSwitchUploadPoolLogSummary(void)
 {
     unsigned counts[NUM_CLASSES];
     unsigned long long bytes = 0;
-    s_closed = true;
     for (int i = 0; i < NUM_CLASSES; i++) {
         counts[i] = s_classes[i].count;
         bytes += (unsigned long long)counts[i] * (4096ull << i);
-        s_classes[i].head = s_classes[i].tail = NULL;
-        s_classes[i].count = 0;
     }
-    for (unsigned i = 0; i < s_nodesUsed; i++)
-        nouveau_bo_ref(NULL, &s_nodes[i].bo);
-    s_nodesUsed = 0;
     PortSwitchLogInfo("[GLES] upload buffer pool: %u hits, %u misses, %llu KB kept (4K:%u 8K:%u 16K:%u 32K:%u 64K:%u "
                       "128K:%u 256K:%u 512K:%u 1M:%u) | misses: %u at the limit, %u too large | other buffers: %u, %u of "
                       "them texture storage | failed: %u",
@@ -250,6 +245,21 @@ void PortSwitchUploadPoolClose(void)
                       counts[5], counts[6], counts[7], counts[8], s_full, s_large, s_others, s_storages, s_failed);
     if (portRqTextureRecyclerLog)
         portRqTextureRecyclerLog();
+}
+
+// Before the GL context goes: the pool's references are given up while the GPU's address space is still there, so the
+// pages are unmapped and cached again before the heap goes back to the homebrew menu
+void PortSwitchUploadPoolClose(void)
+{
+    PortSwitchUploadPoolLogSummary();
+    s_closed = true;
+    for (int i = 0; i < NUM_CLASSES; i++) {
+        s_classes[i].head = s_classes[i].tail = NULL;
+        s_classes[i].count = 0;
+    }
+    for (unsigned i = 0; i < s_nodesUsed; i++)
+        nouveau_bo_ref(NULL, &s_nodes[i].bo);
+    s_nodesUsed = 0;
 }
 
 void PortSwitchUploadPoolStats(unsigned *hits, unsigned *misses, unsigned *others, unsigned long long *newNs,
