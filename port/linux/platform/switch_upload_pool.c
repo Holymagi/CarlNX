@@ -25,6 +25,10 @@
 #include <nouveau.h>
 
 extern void PortSwitchLogInfo(const char *format, ...);
+extern void PortSwitchLogError(const char *format, ...);
+
+// rq/es2/RQES2Texture.cpp's, set at its start: the renderer's own symbols are renamed (tools/prefix-backend.py)
+void (*portRqTextureRecyclerLog)(void);
 
 struct pipe_context;
 struct pipe_resource;
@@ -36,12 +40,13 @@ int __real_nouveau_bo_new(struct nouveau_device *device, uint32_t flags, uint32_
 void *__real_nvc0_miptree_transfer_map(struct pipe_context *context, struct pipe_resource *resource, unsigned level,
                                        unsigned usage, const struct pipe_box *box, struct pipe_transfer **transfer);
 
-// The size cap: 768 x 4 KB, 256 x 8 KB, 96 x 16 KB, 96 x 32 KB, 48 x 64 KB, 16 x 128 KB and 8 x 256 KB, 16.5 MB if all
-// were ever in use at once. Buffers are made as they're needed. v0.8.0 had 32 x 32 KB and 16 x 64 KB and nothing larger:
-// a 256 x 256 DXT1 texture's top level is 32 KB and a DXT3 or DXT5 one's 64 KB, and on hardware both sizes were at their
-// limit within minutes. A larger level isn't pooled: there the copy counts, not the buffer
-enum { NUM_CLASSES = 7, MAX_BUFFERS = 768 + 256 + 96 + 96 + 48 + 16 + 8, PROBES = 8 };
-static const unsigned kClassLimit[NUM_CLASSES] = {768, 256, 96, 96, 48, 16, 8};
+// The size cap: 768 x 4 KB, 256 x 8 KB, 96 x 16 KB, 96 x 32 KB, 48 x 64 KB, 24 x 128 KB, 16 x 256 KB, 4 x 512 KB and
+// 2 x 1 MB, 23.5 MB if all were ever in use at once. Buffers are made as they're needed. v0.8.0 had 32 x 32 KB and
+// 16 x 64 KB and nothing larger: a 256 x 256 DXT1 texture's top level is 32 KB and a DXT3 or DXT5 one's 64 KB, and on
+// hardware both sizes were at their limit within minutes. With 16 x 128 KB and 8 x 256 KB the most, sessions still had
+// 59-91 uploads at a limit and 30-424 too large. A level over 1 MB isn't pooled: there the copy counts, not the buffer
+enum { NUM_CLASSES = 9, MAX_BUFFERS = 768 + 256 + 96 + 96 + 48 + 24 + 16 + 4 + 2, PROBES = 8 };
+static const unsigned kClassLimit[NUM_CLASSES] = {768, 256, 96, 96, 48, 24, 16, 4, 2};
 
 typedef struct PoolNode
 {
@@ -71,6 +76,7 @@ static unsigned long long s_newNs;
 static unsigned s_storages;  // of s_others, textures' own storage, and its part of s_newNs
 static unsigned long long s_storageNs;
 static unsigned s_full, s_large;  // of s_misses, with their size's buffers at the limit, and of no size here
+static unsigned s_failed;         // of all, those that couldn't be made
 
 static unsigned long long Nanoseconds(void)
 {
@@ -96,13 +102,23 @@ static bool CheckLayout(struct nouveau_bo *bo)
     return before == 1 && with == 2 && RefCount(bo) == 1;
 }
 
+// a buffer that couldn't be made: no memory, or no more of the system's handles or GPU addresses. Mesa may try again
+// after a flush, so it needn't show
+static int NoteFailure(int result, uint64_t size)
+{
+    if (result != 0 && s_failed++ < 8)
+        PortSwitchLogError("[GLES] a buffer of %llu KB couldn't be made: %d (%u made so far)",
+                           (unsigned long long)size / 1024ull, result, s_misses + s_others);
+    return result;
+}
+
 static int NewBuffer(struct nouveau_device *device, uint32_t flags, uint32_t align, uint64_t size,
                      union nouveau_bo_config *config, struct nouveau_bo **out, bool storage)
 {
     if (!portRateTrace)
-        return __real_nouveau_bo_new(device, flags, align, size, config, out);
+        return NoteFailure(__real_nouveau_bo_new(device, flags, align, size, config, out), size);
     const unsigned long long start = Nanoseconds();
-    const int result = __real_nouveau_bo_new(device, flags, align, size, config, out);
+    const int result = NoteFailure(__real_nouveau_bo_new(device, flags, align, size, config, out), size);
     const unsigned long long took = Nanoseconds() - start;
     __atomic_fetch_add(&s_newNs, took, __ATOMIC_RELAXED);
     if (storage)
@@ -228,10 +244,12 @@ void PortSwitchUploadPoolClose(void)
         nouveau_bo_ref(NULL, &s_nodes[i].bo);
     s_nodesUsed = 0;
     PortSwitchLogInfo("[GLES] upload buffer pool: %u hits, %u misses, %llu KB kept (4K:%u 8K:%u 16K:%u 32K:%u 64K:%u "
-                      "128K:%u 256K:%u) | misses: %u at the limit, %u too large | other buffers: %u, %u of them texture "
-                      "storage",
+                      "128K:%u 256K:%u 512K:%u 1M:%u) | misses: %u at the limit, %u too large | other buffers: %u, %u of "
+                      "them texture storage | failed: %u",
                       s_hits, s_misses, bytes / 1024ull, counts[0], counts[1], counts[2], counts[3], counts[4],
-                      counts[5], counts[6], s_full, s_large, s_others, s_storages);
+                      counts[5], counts[6], counts[7], counts[8], s_full, s_large, s_others, s_storages, s_failed);
+    if (portRqTextureRecyclerLog)
+        portRqTextureRecyclerLog();
 }
 
 void PortSwitchUploadPoolStats(unsigned *hits, unsigned *misses, unsigned *others, unsigned long long *newNs,

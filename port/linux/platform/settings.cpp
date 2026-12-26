@@ -315,7 +315,8 @@ void LogSettingsAudit()
                                         "GyroAim", "GyroSensitivity", "GyroInvertY",
                                         "Vibration", "ShowFPS", "ShowWatermark", "DbgActionLog", "SaltyNXOverlay",
                                         "WalkmanEnabled", "WalkmanStation", "ButtonMapModernFoot",
-                                        "ButtonMapModernCar", "ButtonMapPS2Foot", "ButtonMapPS2Car"};
+                                        "ButtonMapModernCar", "ButtonMapPS2Foot", "ButtonMapPS2Car",
+                                        "StreamingBudgetMB"};
     char text[768];
     int used = 0;
     text[0] = '\0';
@@ -337,6 +338,51 @@ extern "C" void PortSwitchGetMemMB(double *outFreeMB, double *outUsedMB, double 
     PortSwitchQuerySysInfo(NULL, NULL, outFreeMB, outUsedMB, outTotalMB);
 }
 
+// CarlNX v0.8.1: whether the game has a title's memory (title override or a forwarder: applet type 0, about 3.2 GB) and
+// at least SWITCH_MEMORY_RESERVE_MB of it is free. The applet mode has some 400 MB in all
+#define SWITCH_FULL_MEMORY_MB    2048.0
+#define SWITCH_MEMORY_RESERVE_MB 1024.0
+extern "C" int PortSwitchMemoryIsAmple(void)
+{
+    int appletType = -1;
+    double freeMB = 0.0, usedMB = 0.0, totalMB = 0.0;
+    PortSwitchQuerySysInfo(&appletType, NULL, &freeMB, &usedMB, &totalMB);
+    return appletType == 0 && totalMB >= SWITCH_FULL_MEMORY_MB && freeMB >= SWITCH_MEMORY_RESERVE_MB;
+}
+
+// CarlNX v0.8.1: the memory CStreaming may use, in bytes (CStreaming::Init2, once a start). PC's fixed 50 MB is the
+// least; with a title's memory it gets an eighth of what's free past the reserve on top, up to 128 MB. It counts the
+// files' sizes: on hardware a loaded MB took about 2 MB of the heap. settings.ini's StreamingBudgetMB sets it by hand,
+// 50 to 256 (0 or missing: automatic); without a title's memory the 50 MB stay whatever it says
+#define SWITCH_STREAMING_MIN_MB      50
+#define SWITCH_STREAMING_AUTO_MAX_MB 128
+#define SWITCH_STREAMING_SET_MAX_MB  256
+extern "C" unsigned PortSwitchStreamingBudget(void)
+{
+    int appletType = -1;
+    double freeMB = 0.0, usedMB = 0.0, totalMB = 0.0;
+    PortSwitchQuerySysInfo(&appletType, NULL, &freeMB, &usedMB, &totalMB);
+
+    int budget = SWITCH_STREAMING_MIN_MB;
+    int wanted = 0;
+    const char *how = "limited memory";
+    if (PortSwitchMemoryIsAmple()) {
+        if (PortSettingsGetInt("GTA:San Andreas", "StreamingBudgetMB", &wanted) && wanted > 0) {
+            how = "settings.ini";
+            budget = wanted < SWITCH_STREAMING_SET_MAX_MB ? wanted : SWITCH_STREAMING_SET_MAX_MB;
+        } else {
+            how = "auto";
+            double automatic = SWITCH_STREAMING_MIN_MB + (freeMB - SWITCH_MEMORY_RESERVE_MB) / 8.0;
+            budget = automatic < SWITCH_STREAMING_AUTO_MAX_MB ? (int)automatic : SWITCH_STREAMING_AUTO_MAX_MB;
+        }
+        if (budget < SWITCH_STREAMING_MIN_MB)
+            budget = SWITCH_STREAMING_MIN_MB;
+    }
+    PortSwitchLogInfo("[Streaming] budget=%dMB (%s) applet_type=%d mem_free=%.1fMB mem_total=%.1fMB", budget, how,
+                      appletType, freeMB, totalMB);
+    return (unsigned)budget * 1024u * 1024u;
+}
+
 extern "C" void PortSwitchLogInit()
 {
     OpenSwitchLog();
@@ -356,6 +402,11 @@ extern "C" void PortSwitchLogInit()
     PortSwitchLogInfo("[Boot] version=%s applet_type=%d mode=%s mem_free=%.1fMB mem_total=%.1fMB eax_watermark=%s",
                       GTASA_NRO_VERSION_STR, appletType, docked ? "Docked" : "Handheld", freeMB, totalMB, eaxSplash);
     PortSwitchLogFingerprint();
+
+    // the streaming budget (PortSwitchStreamingBudget): written, automatic, when missing, so that it's there to edit
+    int streamingBudget = 0;
+    if (!PortSettingsGetInt("GTA:San Andreas", "StreamingBudgetMB", &streamingBudget))
+        PortSettingsSetInt("GTA:San Andreas", "StreamingBudgetMB", 0);
 
     // SaltyNX overlay reporting: off unless settings.ini says SaltyNXOverlay=1 (the key is written, off, when missing;
     // up to v0.8.0 it was written on, and those files keep it)

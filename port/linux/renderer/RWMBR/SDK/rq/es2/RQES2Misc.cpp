@@ -85,8 +85,15 @@ void RQ_Command_rqReadPixels(char *&qData)
     PortRendererReadPixels(x, y, width, height, dst);
 }
 
+#ifdef __SWITCH__
+void ES2TrimTextures();  // RQES2Texture.cpp
+#endif
+
 void RQ_Command_rqSwapBuffers(char *&qData)
 {
+#ifdef __SWITCH__
+    ES2TrimTextures();
+#endif
     OS_ScreenSwapBuffers();
 }
 

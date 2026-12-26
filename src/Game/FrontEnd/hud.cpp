@@ -90,7 +90,9 @@ void PortSwitchQuerySysInfo(int *outAppletType, int *outDocked,
 void PortSwitchRumbleTrigger(int profile, float intensity, int durationMs);
 unsigned PortSwitchAwayCount(void);
 void PortSwitchDrainAppletMessages(void);
+void PortSwitchTextureRecyclerStats(unsigned *hits, unsigned *misses);
 }
+extern unsigned long long portRateCdBytes;  // osw_linux.cpp: counted while the telemetry is on
 #endif
 
 // The file's .bss, defined last to first of the original's (baa388-bab213), as the precompiled header lays out the
@@ -2287,11 +2289,25 @@ void CHud::DrawAfterFade()
                     snprintf(radioBuf, sizeof(radioBuf), "OFF");
                 }
 
+                // since the line before: what the CD stream read, and the textures that took a deleted one's memory of
+                // all that were made
+                static unsigned long long s_cdBytes = 0;
+                static unsigned s_texturesReused = 0, s_texturesNew = 0;
+                const unsigned long long cdBytes = portRateCdBytes;
+                unsigned texturesReused = 0, texturesNew = 0;
+                PortSwitchTextureRecyclerStats(&texturesReused, &texturesNew);
+                const unsigned reused = texturesReused - s_texturesReused;
+                const unsigned made = reused + (texturesNew - s_texturesNew);
+
                 // new fields go at the end: GantonLauncher reads this line (device_report.cpp)
                 PortSwitchLog("[Telemetry] avg_fps=%.1f worst_spike=%ums radio=%s free_heap=%.1fMB (used=%.1f/%.1fMB) "
-                              "streaming=%.1f/%.1fMB",
+                              "streaming=%.1f/%.1fMB cd_read=%.1fMB tex_reused=%u/%u",
                               avgFps, (unsigned)s_worstSpikeMs, radioBuf, freeMB, usedMB, totalMB,
-                              CarlNXStreamingUsedMB(), (double)CStreaming::ms_memoryAvailable / (1024.0 * 1024.0));
+                              CarlNXStreamingUsedMB(), (double)CStreaming::ms_memoryAvailable / (1024.0 * 1024.0),
+                              (double)(cdBytes - s_cdBytes) / (1024.0 * 1024.0), reused, made);
+                s_cdBytes = cdBytes;
+                s_texturesReused = texturesReused;
+                s_texturesNew = texturesNew;
 
                 s_telActiveMs = 0;
                 s_telFrames = 0;
