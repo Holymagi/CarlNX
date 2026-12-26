@@ -2742,6 +2742,16 @@ void CStreaming::SetMissionDoesntRequireModel(int32 index)
     }
 }
 
+#ifdef __SWITCH__
+// RequestSpecialModel doesn't test FindItem's result: a name no image has would be read from a position and size that
+// were never set. The Debug Menu's story characters ask here first
+bool CStreaming::CarlNXHasExtraModel(const char *pName)
+{
+    uint32 posn = 0, size = 0;
+    return ms_pExtraObjectsDir != NULL && ms_pExtraObjectsDir->FindItem(pName, posn, size) && size != 0;
+}
+#endif
+
 void CStreaming::RequestSpecialModel(int32 index, const char *pName, int32 flags)
 {
     CBaseModelInfo *pModelInfo = CModelInfo::GetModelInfo(index);
