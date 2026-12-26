@@ -345,6 +345,13 @@ static void ExitHandler(void)
     ReleaseSharedPage();
 }
 
+// The overlay's block marked as no longer in use, for an end that runs no atexit handlers (osw_linux.cpp's QuitToHome)
+void PortSwitchSaltyNXStop(void)
+{
+    __atomic_store_n(&g_enabled, 0, __ATOMIC_RELAXED);
+    ExitHandler();
+}
+
 static void TryAttachOrConnect(int isInit)
 {
     if (g_tickFreq == 0)
