@@ -2733,6 +2733,10 @@ Int32 CPopulation::FindPedRaceFromName(char *NameString)
     return RACE_UNKNOWN;
 }
 
+#ifdef __SWITCH__
+extern "C" unsigned PortSwitchStreamingBudget(void);
+#endif
+
 void CStreaming::Init2()
 {
     int32 i;
@@ -2838,6 +2842,10 @@ void CStreaming::Init2()
     ms_pStreamingBuffer[1] = ms_pStreamingBuffer[0] + ms_streamingBufferSize * CDSTREAM_SECTOR_SIZE;
 
     ms_memoryAvailable = STREAMING_DEFAULT_MEMORY;
+#ifdef __SWITCH__
+    // CarlNX v0.8.1: more than PC's 50 MB when the console has it free, and never less (settings.cpp)
+    ms_memoryAvailable = PortSwitchStreamingBudget();
+#endif
     desiredNumVehiclesLoaded = STREAMING_DEFAULT_VEHICLES_LOADED;
 
     ms_rwObjectInstances.Init(NUM_RW_OBJECT_INSTANCES);

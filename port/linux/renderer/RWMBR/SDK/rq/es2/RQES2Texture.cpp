@@ -1,3 +1,4 @@
+#include <stdio.h>
 #include <stdlib.h>
 #include "RQES2.h"
 #include "../RQTexture.h"
@@ -116,6 +117,288 @@ ES2ResourceContainer::ES2ResourceContainer(unsigned int maxSize)
 {
 }
 
+#ifdef __SWITCH__
+// CarlNX v0.8.1: the deleted textures kept for reuse, in place of the pool above.
+//
+// A new texture's memory is a buffer object of its own: allocated, mapped for the GPU and cleared by libdrm_nouveau,
+// about 0.9 ms at the stock 1020 MHz, and deleting it waits for the GPU's last use of it. Mesa 20.1 uses a texture
+// object's memory again when a glTexImage2D fits it (st_AllocTextureImageBuffer): the same format, and the level's size
+// that of the same level there. The pool above goes by the size in bytes alone, so most of what it gave out was of
+// another shape, and its memory was made anew all the same.
+//
+// The key is thus all that decides that memory: the format, the width, the height and whether there are mipmaps. The
+// number of levels follows from those: a texture with mipmaps always has them down to 1 x 1, one without has one. A
+// render target's texture isn't in the key as it never comes here (~ES2Texture deletes it).
+//
+// The one longest out of use goes first, both to be used again and to be deleted: the GPU is done with it by then. Past
+// a soft limit, of bytes or of textures, a few are deleted a frame, so an area change's don't all go in one: on hardware
+// a teleport gave back over 1000 at once, and with room for 1536 and no soft limit on their number (29 MB) each
+// one deleted another there and then, 283 ms in a frame. The hard limits, which hold at once, leave room for two such
+// teleports. The queue's thread alone is here, but for the totals.
+extern "C" int PortSwitchMemoryIsAmple(void);
+// not renamed with the rest here, as they are elsewhere: osw_linux.cpp and switch_upload_pool.c
+extern unsigned portRqTexturesReused, portRqTexturesNew;
+extern "C" void (*portRqTextureRecyclerLog)(void);
+extern "C" void PortSwitchLogInfo(const char *format, ...);
+unsigned long long RQ_Nanoseconds();  // RenderQueue.cpp
+
+enum
+{
+    RECYCLER_TEXTURES = 4096,  // the hard limit on their number
+    RECYCLER_SOFT_TEXTURES = 2048,
+    RECYCLER_BUCKETS = 1024,
+    RECYCLER_TRIM_PER_SWAP = 8,
+    RECYCLER_TRIM_NS = 1000000,  // no more are begun in a frame after this long
+    RECYCLER_SHAPES = 128,
+    RECYCLER_SHAPES_LOGGED = 10,
+};
+
+struct RecycledTexture
+{
+    unsigned long long key;
+    GLuint id;
+    unsigned int size;
+    // indices into recycled, -1 for none: every kept texture by age, and those of its bucket by age. A free entry's
+    // `newer` is the next free one
+    short older, newer;
+    short bucketOlder, bucketNewer;
+};
+
+struct RecyclerShape
+{
+    unsigned long long key;
+    unsigned int made;
+};
+
+static RecycledTexture recycled[RECYCLER_TEXTURES];
+static short recyclerFree, recyclerOldest, recyclerNewest;
+static short recyclerBucketOldest[RECYCLER_BUCKETS], recyclerBucketNewest[RECYCLER_BUCKETS];
+static unsigned int recyclerCount, recyclerBytes;
+static unsigned int recyclerSoftBytes, recyclerHardBytes, recyclerTextureBytes;
+// for carlnx.log: totals, and the shapes made new, to tell what would be worth making ahead of time
+static unsigned int recyclerTrimmed, recyclerForced, recyclerTooLarge;  // deleted: a few a frame, at a hard limit
+static unsigned int recyclerCountPeak;
+static unsigned int texturesAlive, texturesAlivePeak;  // the kept ones too
+static RecyclerShape recyclerShapes[RECYCLER_SHAPES];
+
+static unsigned long long RecyclerKey(unsigned int width, unsigned int height, RQTextureFormat format, bool mips)
+{
+    return (unsigned long long)(width & 0xffff) | (unsigned long long)(height & 0xffff) << 16 |
+           (unsigned long long)format << 32 | (unsigned long long)(mips ? 1 : 0) << 40;
+}
+
+static unsigned int RecyclerHash(unsigned long long key)
+{
+    return (unsigned int)((key * 0x9e3779b97f4a7c15ull) >> 32);
+}
+
+// all the levels, in whole pages. The GPU's tiles can take some more
+static unsigned int RecyclerSize(unsigned int width, unsigned int height, RQTextureFormat format, bool mips)
+{
+    unsigned int size = RQTexture::GetTextureSize(width, height, format);
+    while (mips && (width > 1 || height > 1))
+    {
+        width = RQMax(width >> 1, 1u);
+        height = RQMax(height >> 1, 1u);
+        size += RQTexture::GetTextureSize(width, height, format);
+    }
+    return (size + 0xfff) & ~0xfffu;
+}
+
+static void RecyclerDeleteTexture(GLuint id)
+{
+    glDeleteTextures(1, &id);
+    texturesAlive--;
+}
+
+// out of both lists; returns its name
+static GLuint RecyclerRemove(short index)
+{
+    RecycledTexture &entry = recycled[index];
+    const unsigned int bucket = RecyclerHash(entry.key) % RECYCLER_BUCKETS;
+    if (entry.older >= 0)
+        recycled[entry.older].newer = entry.newer;
+    else
+        recyclerOldest = entry.newer;
+    if (entry.newer >= 0)
+        recycled[entry.newer].older = entry.older;
+    else
+        recyclerNewest = entry.older;
+    if (entry.bucketOlder >= 0)
+        recycled[entry.bucketOlder].bucketNewer = entry.bucketNewer;
+    else
+        recyclerBucketOldest[bucket] = entry.bucketNewer;
+    if (entry.bucketNewer >= 0)
+        recycled[entry.bucketNewer].bucketOlder = entry.bucketOlder;
+    else
+        recyclerBucketNewest[bucket] = entry.bucketOlder;
+    entry.newer = recyclerFree;
+    recyclerFree = index;
+    recyclerCount--;
+    recyclerBytes -= entry.size;
+    return entry.id;
+}
+
+static void RecyclerDeleteOldest()
+{
+    RecyclerDeleteTexture(RecyclerRemove(recyclerOldest));
+}
+
+static void RecyclerNoteShape(unsigned long long key)
+{
+    unsigned int slot = RecyclerHash(key) % RECYCLER_SHAPES;
+    for (int i = 0; i < RECYCLER_SHAPES; i++, slot = (slot + 1) % RECYCLER_SHAPES)
+    {
+        if (recyclerShapes[slot].made == 0)
+            recyclerShapes[slot].key = key;
+        if (recyclerShapes[slot].key == key)
+        {
+            recyclerShapes[slot].made++;
+            return;
+        }
+    }
+}
+
+// a kept texture of this very shape, 0 when there's none
+static GLuint RecyclerGet(unsigned long long key)
+{
+    for (short i = recyclerBucketOldest[RecyclerHash(key) % RECYCLER_BUCKETS]; i >= 0; i = recycled[i].bucketNewer)
+    {
+        if (recycled[i].key == key)
+        {
+            __atomic_fetch_add(&portRqTexturesReused, 1u, __ATOMIC_RELAXED);
+            return RecyclerRemove(i);
+        }
+    }
+    __atomic_fetch_add(&portRqTexturesNew, 1u, __ATOMIC_RELAXED);
+    RecyclerNoteShape(key);
+    return 0;
+}
+
+static void RecyclerPut(GLuint id, unsigned long long key, unsigned int size)
+{
+    if (!id)
+        return;
+    if (size > recyclerTextureBytes)
+    {
+        RecyclerDeleteTexture(id);
+        recyclerTooLarge++;
+        return;
+    }
+    while (recyclerCount && (recyclerFree < 0 || recyclerBytes + size > recyclerHardBytes))
+    {
+        RecyclerDeleteOldest();
+        recyclerForced++;
+    }
+
+    const short index = recyclerFree;
+    const unsigned int bucket = RecyclerHash(key) % RECYCLER_BUCKETS;
+    RecycledTexture &entry = recycled[index];
+    recyclerFree = entry.newer;
+    entry.key = key;
+    entry.id = id;
+    entry.size = size;
+    entry.older = recyclerNewest;
+    entry.newer = -1;
+    entry.bucketOlder = recyclerBucketNewest[bucket];
+    entry.bucketNewer = -1;
+    if (recyclerNewest >= 0)
+        recycled[recyclerNewest].newer = index;
+    else
+        recyclerOldest = index;
+    recyclerNewest = index;
+    if (recyclerBucketNewest[bucket] >= 0)
+        recycled[recyclerBucketNewest[bucket]].bucketNewer = index;
+    else
+        recyclerBucketOldest[bucket] = index;
+    recyclerBucketNewest[bucket] = index;
+    recyclerBytes += size;
+    if (++recyclerCount > recyclerCountPeak)
+        recyclerCountPeak = recyclerCount;
+}
+
+// each frame's (RQ_Command_rqSwapBuffers)
+void ES2TrimTextures()
+{
+    if (recyclerBytes <= recyclerSoftBytes && recyclerCount <= RECYCLER_SOFT_TEXTURES)
+        return;
+    const unsigned long long start = RQ_Nanoseconds();
+    for (int i = 0; i < RECYCLER_TRIM_PER_SWAP; i++)
+    {
+        RecyclerDeleteOldest();
+        recyclerTrimmed++;
+        if ((recyclerBytes <= recyclerSoftBytes && recyclerCount <= RECYCLER_SOFT_TEXTURES) ||
+            RQ_Nanoseconds() - start >= RECYCLER_TRIM_NS)
+            break;
+    }
+}
+
+static void RecyclerLog();
+
+void ES2InitTextures()
+{
+    for (int i = 0; i < RECYCLER_TEXTURES; i++)
+        recycled[i].newer = (short)(i + 1 < RECYCLER_TEXTURES ? i + 1 : -1);
+    for (int i = 0; i < RECYCLER_BUCKETS; i++)
+        recyclerBucketOldest[i] = recyclerBucketNewest[i] = -1;
+    recyclerFree = 0;
+    recyclerOldest = recyclerNewest = -1;
+    recyclerCount = recyclerBytes = 0;
+    // One texture may take 4 MB: 1024 x 1024 of 32 bits, or any DXT one up to that size with its mipmaps. The pool above
+    // deleted all of 1 MB and more. In the applet mode the limits are about that pool's
+    const bool ample = PortSwitchMemoryIsAmple() != 0;
+    recyclerSoftBytes = ample ? 48u << 20 : 4u << 20;
+    recyclerHardBytes = ample ? 96u << 20 : 6u << 20;
+    recyclerTextureBytes = ample ? 4u << 20 : 1u << 20;
+    portRqTextureRecyclerLog = RecyclerLog;
+}
+
+void RQ_Command_rqCleanup(char *&qData)
+{
+    while (recyclerCount)
+        RecyclerDeleteOldest();
+}
+
+// at the end, with the queue's thread out of GL
+static void RecyclerLog()
+{
+    static const char *const names[] = {"RGBA8888", "RGB888", "RGB565", "RGBA5551", "RGBA4444", "L8",
+                                        "LA88",     "DXT1",   "DXT1A",  "DXT3",     "DXT5"};
+    PortSwitchLogInfo("[GLES] texture recycler: %u hits, %u misses, %u KB kept in %u, at most %u (soft limit %u KB, %u) | "
+                      "deleted: %u over the soft limit, %u at the hard limit, %u too large | textures alive: %u, at most "
+                      "%u",
+                      portRqTexturesReused, portRqTexturesNew, recyclerBytes / 1024u, recyclerCount, recyclerCountPeak,
+                      recyclerSoftBytes / 1024u, (unsigned int)RECYCLER_SOFT_TEXTURES, recyclerTrimmed, recyclerForced,
+                      recyclerTooLarge, texturesAlive, texturesAlivePeak);
+
+    char text[512];
+    int used = 0;
+    text[0] = '\0';
+    for (int n = 0; n < RECYCLER_SHAPES_LOGGED; n++)
+    {
+        int most = 0;
+        for (int i = 1; i < RECYCLER_SHAPES; i++)
+        {
+            if (recyclerShapes[i].made > recyclerShapes[most].made)
+                most = i;
+        }
+        if (recyclerShapes[most].made == 0)
+            break;
+        const unsigned long long key = recyclerShapes[most].key;
+        const unsigned int format = (unsigned int)(key >> 32) & 0xff;
+        const int wrote = snprintf(text + used, sizeof(text) - used, " %s/%ux%u%s=%u",
+                                   format < sizeof(names) / sizeof(names[0]) ? names[format] : "other",
+                                   (unsigned int)(key & 0xffff), (unsigned int)(key >> 16) & 0xffff,
+                                   (key >> 40) & 1 ? "+mips" : "", recyclerShapes[most].made);
+        if (wrote < 0 || used + wrote >= (int)sizeof(text))
+            break;
+        used += wrote;
+        recyclerShapes[most].made = 0;
+    }
+    if (used)
+        PortSwitchLogInfo("[GLES] textures made new, the most by shape:%s", text);
+}
+#else
 ES2TextureContainer es2TexPool;
 
 void ES2InitTextures()
@@ -127,6 +410,7 @@ void RQ_Command_rqCleanup(char *&qData)
 {
     es2TexPool.Cleanup();
 }
+#endif
 
 RQTextureFormat GetES2TargetFormat(RQRenderTarget *forTarget)
 {
@@ -167,7 +451,12 @@ public:
         if (target)
             glDeleteTextures(1, &texID);
         else
+#ifdef __SWITCH__
+            RecyclerPut(texID, RecyclerKey(width, height, format, hasMips),
+                        RecyclerSize(width, height, format, hasMips));
+#else
             es2TexPool.PutResource(texID, GetTextureSize(width, height, format));
+#endif
     }
     virtual void UploadMip(unsigned int mipLevel, const void *data)
     {
@@ -304,9 +593,19 @@ void RQTexture::Delete(RQTexture *toDelete)
 void RQ_Command_rqInitTexture(char *&qData)
 {
     ES2Texture *tex = RQ_PopFromQueue<ES2Texture *>(qData);
+#ifdef __SWITCH__
+    tex->texID = RecyclerGet(RecyclerKey(tex->GetWidth(), tex->GetHeight(), tex->GetFormat(), tex->HasMips()));
+    if (!tex->texID)
+    {
+        glGenTextures(1, &tex->texID);
+        if (++texturesAlive > texturesAlivePeak)
+            texturesAlivePeak = texturesAlive;
+    }
+#else
     tex->texID = es2TexPool.GetResource(RQTexture::GetTextureSize(tex->GetWidth(), tex->GetHeight(), tex->GetFormat()));
     if (!tex->texID)
         glGenTextures(1, &tex->texID);
+#endif
     // Unit 5 is a scratch unit for uploads and parameter changes, away from the 3 units draws use
     ES2Texture::BindTexture(tex->texID, 5, true);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);

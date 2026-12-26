@@ -344,6 +344,8 @@ void PortSwitchLogFingerprint(void);                        // switch_boot.c: th
 // `files` as PortSwitchMissingFiles gives them; empty: the game's folder itself wasn't found
 void PortSwitchShowMissingFiles(const char *files);
 void PortSwitchGetMemMB(double *outFreeMB, double *outUsedMB, double *outTotalMB);
+int PortSwitchMemoryIsAmple(void);         // settings.cpp: a title's memory, with plenty of it free
+unsigned PortSwitchStreamingBudget(void);  // settings.cpp: CStreaming's memory, in bytes
 void PortSwitchRumbleInit(void);
 void PortSwitchRumbleHint(int profile);
 void PortSwitchRumbleTrigger(int profile, float intensity, int durationMs);
@@ -371,6 +373,11 @@ void PortSwitchHoldPads(void);    // the pads read as released until every butto
 void PortSwitchUploadPoolClose(void);
 void PortSwitchUploadPoolStats(unsigned *hits, unsigned *misses, unsigned *others, unsigned long long *newNs,
                                unsigned *storages, unsigned long long *storageNs);
+// osw_linux.cpp: the textures made again from a deleted one of the same shape (rq/es2/RQES2Texture.cpp), and those made
+// new. Totals
+void PortSwitchTextureRecyclerStats(unsigned *hits, unsigned *misses);
+// switch_upload_pool.c: the recycler's totals into carlnx.log, for a clean shutdown; RQES2Texture.cpp sets it
+extern void (*portRqTextureRecyclerLog)(void);
 // the long-frame tracer's (osw_linux.cpp): Main.cpp's Idle phases, an OpenAL call's time (dsound_openal.cpp) and the
 // CD reader's pread slices (cdstream_linux.cpp)
 void PortSwitchFrameMark(int phase);

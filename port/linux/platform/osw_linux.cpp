@@ -2017,11 +2017,20 @@ static void TraceLongFrame(bool afterAway)
 #define SWITCH_SUSPENDED_NS 10000000000ull
 
 // rq/RenderQueue.cpp's: what the render queue's thread did, as its RQ_TIMED_* kinds: shaders built, textures uploaded,
-// draws, swaps, and idle
-#define SWITCH_RQ_KINDS 5
+// draws, swaps, idle, textures deleted, and vertex and index buffers made, filled and deleted
+#define SWITCH_RQ_KINDS 7
 unsigned long long portRqTimedNs[SWITCH_RQ_KINDS];
 unsigned portRqTimedCount[SWITCH_RQ_KINDS];
 unsigned long long portRqTextureBytes;  // rq/es2/RQES2Texture.cpp's
+// its recycler's: the textures made again from a deleted one of the same shape, and those made new. Here as the
+// backend's own symbols are renamed (tools/prefix-backend.py)
+unsigned portRqTexturesReused, portRqTexturesNew;
+
+extern "C" void PortSwitchTextureRecyclerStats(unsigned *hits, unsigned *misses)
+{
+    *hits = __atomic_load_n(&portRqTexturesReused, __ATOMIC_RELAXED);
+    *misses = __atomic_load_n(&portRqTexturesNew, __ATOMIC_RELAXED);
+}
 
 extern "C" int CarlNXTelemetryEnabled();
 
@@ -2111,6 +2120,14 @@ static void SwitchTraceFrame(unsigned long long loopStart, unsigned long long li
     poolOthers = others;
     poolNewNs = newNs;
 
+    // how many of the textures made took a deleted one's memory (RQES2Texture.cpp)
+    static unsigned recyclerHits, recyclerMisses;
+    unsigned recycled, madeNew;
+    PortSwitchTextureRecyclerStats(&recycled, &madeNew);
+    const unsigned frameRecycled = recycled - recyclerHits, frameMadeNew = madeNew - recyclerMisses;
+    recyclerHits = recycled;
+    recyclerMisses = madeNew;
+
     // a stay in the HOME menu shorter than SWITCH_SUSPENDED_NS is known by libnx's message, which a long frame looks for
     static unsigned awaySeen;
     if (!skip && now - loopStart >= SWITCH_LONG_FRAME_NS && telemetry)
@@ -2136,12 +2153,14 @@ static void SwitchTraceFrame(unsigned long long loopStart, unsigned long long li
             snprintf(alMaxText, sizeof(alMaxText), "%llu ms %s", alMax / 1000000ull, what ? what : "-");
         // a suspend is logged too, with where it fell, but not as a stall
         bool suspended = wasAway || now - loopStart >= SWITCH_SUSPENDED_NS;
+        // new fields go at the end: GantonLauncher reads this line (device_report.cpp)
         PortSwitchLogLevelV(suspended ? SWITCH_LOG_INFO : SWITCH_LOG_WARN,
                           "%s %llu ms (area=%d): loop=%llu limit=%llu process=%llu (cd_wait=%llu, %u reads) "
                           "audio=%llu render=%llu (rq_wait=%llu) | openal main=%llu ms/%u calls, max=%s | "
                           "pread_max=%llu ms | rq thread: shaders=%llu ms/%u textures=%llu ms/%u (%llu KB) draws=%llu ms/%u "
                           "swap=%llu ms idle=%llu ms | upload pool: %u hits, %u misses, %u other buffers, "
-                          "%llu ms making them (texture storage: %u of the others, %llu ms)",
+                          "%llu ms making them (texture storage: %u of the others, %llu ms) | "
+                          "texture deletes=%llu ms/%u buffers=%llu ms/%u recycler: %u hits, %u misses",
                           suspended ? "[Lifecycle] Suspended (sleep or HOME), not a stall:" : "[LongFrame]",
                           (now - loopStart) / 1000000ull, (int)CGame::currArea, (limitStart - loopStart) / 1000000ull,
                           (idleStart - limitStart) / 1000000ull, process / 1000000ull,
@@ -2151,7 +2170,8 @@ static void SwitchTraceFrame(unsigned long long loopStart, unsigned long long li
                           alMaxText,
                           __atomic_load_n(&switchPreadMaxNs, __ATOMIC_RELAXED) / 1000000ull, rqMs[0], rqDone[0],
                           rqMs[1], rqDone[1], textureKB, rqMs[2], rqDone[2], rqMs[3], rqMs[4],
-                          frameHits, frameMisses, frameOthers, frameNewMs, frameStorages, frameStorageMs);
+                          frameHits, frameMisses, frameOthers, frameNewMs, frameStorages, frameStorageMs, rqMs[5],
+                          rqDone[5], rqMs[6], rqDone[6], frameRecycled, frameMadeNew);
     }
 
     lastEnd = now;

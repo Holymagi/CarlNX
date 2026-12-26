@@ -46,7 +46,8 @@ extern bool portRateTrace;
 #define RQ_MAIN_WAIT_TRACE (rateTrace || portRateTrace)
 // CarlNX v0.7.0: for the same tracer, what the queue's thread spent its time on while the main thread waited. Totals
 // since the start, written by the queue's thread alone and read by the main thread. Commands of no kind here (state,
-// buffers, targets) aren't timed: they're most of them and take the least
+// targets, the vertices sent with a draw) aren't timed: they're most of them and take the least. v0.8.1 has the
+// textures' deletes and the vertex and index buffers too: a teleport's 801 ms had 433 ms in none of the others
 enum
 {
     RQ_TIMED_SHADER,
@@ -54,7 +55,9 @@ enum
     RQ_TIMED_DRAW,
     RQ_TIMED_SWAP,
     RQ_TIMED_IDLE,
-    RQ_TIMED_KINDS,
+    RQ_TIMED_DELETE,
+    RQ_TIMED_BUFFER,
+    RQ_TIMED_KINDS,  // osw_linux.cpp's SWITCH_RQ_KINDS
 };
 extern unsigned long long portRqTimedNs[RQ_TIMED_KINDS];
 extern unsigned portRqTimedCount[RQ_TIMED_KINDS];
@@ -73,6 +76,15 @@ static int TimedKind(RQCommand cmd)
         return RQ_TIMED_DRAW;
     case rqSwapBuffers:
         return RQ_TIMED_SWAP;
+    case rqDeleteTexture:
+        return RQ_TIMED_DELETE;
+    case rqVertexBufferCreate:
+    case rqVertexBufferUpdate:
+    case rqVertexBufferDelete:
+    case rqIndexBufferCreate:
+    case rqIndexBufferUpdate:
+    case rqIndexBufferDelete:
+        return RQ_TIMED_BUFFER;
     default:
         return RQ_TIMED_KINDS;
     }
