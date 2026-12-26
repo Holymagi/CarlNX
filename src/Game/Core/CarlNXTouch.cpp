@@ -107,12 +107,20 @@ void PanelToGame(float x, float y, float *gameX, float *gameY)
     *gameY = (y - (kPanelHeight - height) * 0.5f) * gameHeight / height;
 }
 
-// and to the HUD's 640 x 448, which SCALE_HUD_X / SCALE_HUD_Y and the menu's StretchX / StretchY scale to that screen
+// and to the 640 x 448 screen that STRETCH_HUD_X / SCALE_HUD_Y and the menu's StretchX / StretchY spread over that one
 void PanelToHud(float x, float y, float *hudX, float *hudY)
 {
     PanelToGame(x, y, hudX, hudY);
     *hudX = *hudX * DEFAULT_HUD_WIDTH / (float)RsGlobal.screenWidth;
     *hudY = *hudY * DEFAULT_HUD_HEIGHT / (float)RsGlobal.screenHeight;
+}
+
+// and to the map's, which is in the middle of the game's screen (CMenuManager::StretchMapX)
+void PanelToMap(float x, float y, float *mapX, float *mapY)
+{
+    PanelToGame(x, y, mapX, mapY);
+    *mapX = (*mapX - RsGlobal.screenWidth * 0.5f) / HUD_SIZE_MULT_X + DEFAULT_HUD_WIDTH * 0.5f;
+    *mapY = *mapY * DEFAULT_HUD_HEIGHT / (float)RsGlobal.screenHeight;
 }
 
 void SetPointer(float x, float y)
@@ -137,7 +145,7 @@ void SetGesture(Gesture gesture)
 bool IsInMapWindow(float x, float y)
 {
     float hudX, hudY;
-    PanelToHud(x, y, &hudX, &hudY);
+    PanelToMap(x, y, &hudX, &hudY);
     return hudX > MAP_WINDOW_LEFT && hudX < MAP_WINDOW_RIGHT && hudY > MAP_WINDOW_TOP && hudY < MAP_WINDOW_BOTTOM;
 }
 
@@ -151,8 +159,8 @@ void SetDebugEvent(int phase, float x, float y)
 void MoveMap(float fromX, float fromY, float toX, float toY)
 {
     float hudFromX, hudFromY, hudToX, hudToY;
-    PanelToHud(fromX, fromY, &hudFromX, &hudFromY);
-    PanelToHud(toX, toY, &hudToX, &hudToY);
+    PanelToMap(fromX, fromY, &hudFromX, &hudFromY);
+    PanelToMap(toX, toY, &hudToX, &hudToY);
     s_panX += hudToX - hudFromX;
     s_panY += hudToY - hudFromY;
     s_mapGesture = true;
@@ -175,7 +183,7 @@ void UpdatePinch(const int *x, const int *y)
     MoveMap(oldX, oldY, s_lastX, s_lastY);
     if (oldSpread > kPinchMinSpread && s_lastSpread > kPinchMinSpread)
         s_zoom = s_lastSpread / oldSpread;
-    PanelToHud(s_lastX, s_lastY, &s_zoomX, &s_zoomY);
+    PanelToMap(s_lastX, s_lastY, &s_zoomX, &s_zoomY);
 }
 
 void UpdateFrontend(int count, const int *x, const int *y, bool down, float distance, bool *left, bool *right)

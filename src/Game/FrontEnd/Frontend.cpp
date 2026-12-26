@@ -502,26 +502,26 @@ void CMenuManager::DrawBackground()
         switch (backgroundToDraw)
         {
         case SPRITEI_MENU_BACKGROUND2:
-            BackGroundBox = CRect(RsGlobal.screenWidth - StretchX(256.0f), 0.0f, RsGlobal.screenWidth, StretchY(256.0f));
+            BackGroundBox = CRect(RsGlobal.screenWidth - StretchSizeX(256.0f), 0.0f, RsGlobal.screenWidth, StretchY(256.0f));
             break;
         case SPRITEI_MENU_BACKGROUND3:
-            BackGroundBox = CRect(RsGlobal.screenWidth - StretchX(256.0f), 0.0f, RsGlobal.screenWidth, StretchY(256.0f));
+            BackGroundBox = CRect(RsGlobal.screenWidth - StretchSizeX(256.0f), 0.0f, RsGlobal.screenWidth, StretchY(256.0f));
             break;
         case SPRITEI_MENU_BACKGROUND4:
-            BackGroundBox = CRect(RsGlobal.screenWidth - StretchX(256.0f), 0.0f, RsGlobal.screenWidth, StretchY(256.0f));
+            BackGroundBox = CRect(RsGlobal.screenWidth - StretchSizeX(256.0f), 0.0f, RsGlobal.screenWidth, StretchY(256.0f));
             break;
         case SPRITEI_MENU_BACKGROUND5:
-            BackGroundBox = CRect(RsGlobal.screenWidth / 2 - StretchX(128.0f), 0.0f,
-                                  RsGlobal.screenWidth / 2 + StretchX(128.0f), StretchY(256.0f));
+            BackGroundBox = CRect(RsGlobal.screenWidth / 2 - StretchSizeX(128.0f), 0.0f,
+                                  RsGlobal.screenWidth / 2 + StretchSizeX(128.0f), StretchY(256.0f));
             break;
         case SPRITEI_MENU_BACKGROUND6:
-            BackGroundBox = CRect(RsGlobal.screenWidth - StretchX(256.0f), 0.0f, RsGlobal.screenWidth, StretchY(256.0f));
+            BackGroundBox = CRect(RsGlobal.screenWidth - StretchSizeX(256.0f), 0.0f, RsGlobal.screenWidth, StretchY(256.0f));
             break;
         case SPRITEI_MENU_BACKGROUND7:
-            BackGroundBox = CRect(RsGlobal.screenWidth - StretchX(256.0f), 0.0f, RsGlobal.screenWidth, StretchY(256.0f));
+            BackGroundBox = CRect(RsGlobal.screenWidth - StretchSizeX(256.0f), 0.0f, RsGlobal.screenWidth, StretchY(256.0f));
             break;
         case SPRITEI_MENU_BACKGROUND8:
-            BackGroundBox = CRect(RsGlobal.screenWidth - StretchX(300.0f), 0.0f, RsGlobal.screenWidth, StretchY(200.0f));
+            BackGroundBox = CRect(RsGlobal.screenWidth - StretchSizeX(300.0f), 0.0f, RsGlobal.screenWidth, StretchY(200.0f));
             break;
         }
     }
@@ -771,7 +771,7 @@ void CMenuManager::DrawStandardMenus(bool8 DrawingCurrentScreen)
         {
             CFont::SetOrientation(FO_LEFT);
             CFont::SetFontStyle(FO_FONT_STYLE_BANK);
-            CFont::SetScale(StretchX(MENU_TITLE_SCALE_X), StretchY(MENU_TITLE_SCALE_Y));
+            CFont::SetScale(StretchSizeX(MENU_TITLE_SCALE_X), StretchY(MENU_TITLE_SCALE_Y));
             CFont::SetEdge(1);
             CFont::SetColor(HudColour.GetRGBA(HUD_COLOUR_LIGHTBLUE));
             CFont::SetDropColor(HudColour.GetRGBA(HUD_COLOUR_BLACK));
@@ -784,7 +784,7 @@ void CMenuManager::DrawStandardMenus(bool8 DrawingCurrentScreen)
         // Fix from SilentPatch (MIT, by Silent): the subtitle's wrap scales to the resolution, as above
         CFont::SetWrapx(RsGlobal.screenWidth - StretchX(40.0f));
         CFont::SetFontStyle(FO_FONT_STYLE_STANDARD);
-        CFont::SetScaleLang(StretchX(0.7f * 0.7f), StretchY(1.2f));
+        CFont::SetScaleLang(StretchSizeX(0.7f * 0.7f), StretchY(1.2f));
         CFont::SetOrientation(FO_LEFT);
         CFont::SetEdge(2);
         CFont::SetDropColor(CRGBA(0, 0, 0, 255));
@@ -864,13 +864,13 @@ void CMenuManager::DrawStandardMenus(bool8 DrawingCurrentScreen)
         {
             CFont::SetFontStyle(FO_FONT_STYLE_SPACEAGE);
             CFont::SetEdge(1);
-            CFont::SetScale(StretchX(0.7f * 0.6f), StretchY(0.95f));
+            CFont::SetScale(StretchSizeX(0.7f * 0.6f), StretchY(0.95f));
             CFont::SetDropColor(CRGBA(0, 0, 0, 255));
         }
         else
         {
             CFont::SetFontStyle(FO_FONT_STYLE_SPACEAGE);
-            CFont::SetScale(StretchX(0.7f), StretchY(1.0f));
+            CFont::SetScale(StretchSizeX(0.7f), StretchY(1.0f));
             CFont::SetEdge(2);
             CFont::SetDropColor(CRGBA(0, 0, 0, 255));
         }
@@ -1283,11 +1283,11 @@ void CMenuManager::DrawStandardMenus(bool8 DrawingCurrentScreen)
                 CFont::SetOrientation(FO_RIGHT);
                 if (aScreens[CurrentScreen].m_aEntries[OptionLoop].m_nTextType >= TI_SLOT1 &&
                     aScreens[CurrentScreen].m_aEntries[OptionLoop].m_nTextType <= TI_SLOT8)
-                    CFont::SetScale(StretchX(0.35f), StretchY(0.95f));
+                    CFont::SetScale(StretchSizeX(0.35f), StretchY(0.95f));
                 else if (CurrentScreen == SCR_AUDIO && OptionLoop == 5)
-                    CFont::SetScale(StretchX(0.56f), StretchY(1.0f));
+                    CFont::SetScale(StretchSizeX(0.56f), StretchY(1.0f));
                 else
-                    CFont::SetScale(StretchX(0.7f), StretchY(1.0f));
+                    CFont::SetScale(StretchSizeX(0.7f), StretchY(1.0f));
                 CFont::PrintString(RsGlobal.screenWidth - StretchX(MENU_VALUE_RIGHT_MARGIN),
                                    StretchY(aScreens[CurrentScreen].m_aEntries[OptionLoop].m_nY), pExtraString);
             }
@@ -1304,19 +1304,19 @@ void CMenuManager::DrawStandardMenus(bool8 DrawingCurrentScreen)
                             ArrowPosition =
                                 (RsGlobal.screenWidth / DEFAULT_HUD_WIDTH) *
                                     aScreens[CurrentScreen].m_aEntries[OptionLoop].m_nX -
-                                StretchX(MENU_ARROW_GAP);
+                                StretchSizeX(MENU_ARROW_GAP);
                             break;
                         case MENU_ALIGN_RIGHT:
                             ArrowPosition =
                                 (RsGlobal.screenWidth / DEFAULT_HUD_WIDTH) *
                                     aScreens[CurrentScreen].m_aEntries[OptionLoop].m_nX +
-                                StretchX(MENU_ARROW_GAP);
+                                StretchSizeX(MENU_ARROW_GAP);
                             break;
                         default:
                             ArrowPosition =
                                 (RsGlobal.screenWidth / DEFAULT_HUD_WIDTH) *
                                     aScreens[CurrentScreen].m_aEntries[OptionLoop].m_nX -
-                                StretchX(MENU_ARROW_GAP) - CFont::GetStringWidth(pMainString, true, false) / 2;
+                                StretchSizeX(MENU_ARROW_GAP) - CFont::GetStringWidth(pMainString, true, false) / 2;
                             break;
                         }
                     }
@@ -1326,11 +1326,11 @@ void CMenuManager::DrawStandardMenus(bool8 DrawingCurrentScreen)
                             CRect(ArrowPosition,
                                   (RsGlobal.screenHeight / DEFAULT_HUD_HEIGHT) *
                                       aScreens[CurrentScreen].m_aEntries[OptionLoop].m_nY -
-                                      StretchX(5.0f),
-                                  StretchX(32.0f) + ArrowPosition,
+                                      StretchSizeX(5.0f),
+                                  StretchSizeX(32.0f) + ArrowPosition,
                                   (RsGlobal.screenHeight / DEFAULT_HUD_HEIGHT) *
                                       aScreens[CurrentScreen].m_aEntries[OptionLoop].m_nY +
-                                      StretchX(47.0f)),
+                                      StretchSizeX(47.0f)),
                             CRGBA(255, 255, 255, 255));
                 }
             }
@@ -1507,12 +1507,12 @@ void CMenuManager::PrintRadioStationList()
     for (uint8 c = RS_CLASSIC_HIP_HOP; c < RS_OFF; c++)
     {
         if (m_PrefsRadioStation != c)
-            FrontEndSprites[c].Draw(StretchX(47 * c - 3), StretchY(300.0f), StretchX(35.0f), StretchY(35.0f),
+            FrontEndSprites[c].Draw(StretchFromX(47 * c - 3, 47 * c + 14.5f), StretchY(300.0f), StretchSizeX(35.0f), StretchY(35.0f),
                                     CRGBA(255, 255, 255, 30));
     }
     if (m_PrefsRadioStation > 0 && m_PrefsRadioStation < RS_OFF)
-        FrontEndSprites[m_PrefsRadioStation].Draw(StretchX(47 * m_PrefsRadioStation - 15), StretchY(290.0f),
-                                                  StretchX(60.0f), StretchY(60.0f), CRGBA(255, 255, 255, 255));
+        FrontEndSprites[m_PrefsRadioStation].Draw(StretchFromX(47 * m_PrefsRadioStation - 15, 47 * m_PrefsRadioStation + 15), StretchY(290.0f),
+                                                  StretchSizeX(60.0f), StretchY(60.0f), CRGBA(255, 255, 255, 255));
 }
 
 // PC only: Android's is empty. The current category's stats scroll up the screen (m_field0 picks the way, m_field4
@@ -1532,7 +1532,7 @@ void CMenuManager::PrintStats()
 
     Int32 NumLines = CStats::ConstructStatLine(STATS_COUNT_LINES, StatCategory);
     CFont::SetFontStyle(FO_FONT_STYLE_SPACEAGE);
-    CFont::SetScale(StretchX(0.3f), StretchY(0.75f));
+    CFont::SetScale(StretchSizeX(0.3f), StretchY(0.75f));
 
     // A fix of PC's own frame-rate dependence (#4956, GTA_FIXES: the wiki's Fixes page). The scroll steps in a frame
     // more than STATS_SCROLL_TIME (40) ms after the last step: every other frame at 25 fps, every third at 60 and every
@@ -1601,7 +1601,7 @@ void CMenuManager::PrintStats()
     CFont::SetDropColor(CRGBA(0, 0, 0, 255));
     CFont::SetColor(CRGBA(225, 225, 225, 255));
     CFont::SetFontStyle(FO_FONT_STYLE_HEADING);
-    CFont::SetScale(StretchX(0.6f), StretchY(0.8f));
+    CFont::SetScale(StretchSizeX(0.6f), StretchY(0.8f));
     CFont::SetOrientation(FO_CENTRE);
     char RatingNumber[80];
     sprintf(gString, "%d", CStats::FindCriminalRatingNumber());
@@ -1827,10 +1827,10 @@ void CMenuManager::PrintMap()
 
     Int32 max_n = StretchY(MAP_WINDOW_TOP);
     Int32 max_s = StretchY(MAP_WINDOW_BOTTOM);
-    Int32 max_w = StretchX(MAP_WINDOW_LEFT);
-    Int32 max_e = StretchX(MAP_WINDOW_RIGHT);
+    Int32 max_w = StretchMapX(MAP_WINDOW_LEFT);
+    Int32 max_e = StretchMapX(MAP_WINDOW_RIGHT);
 
-    float xxx = StretchX((MAP_OFFSET_X - NEW_MAP_SCALE));
+    float xxx = StretchMapX((MAP_OFFSET_X - NEW_MAP_SCALE));
     float yyy = StretchY(MAP_OFFSET_Y - NEW_MAP_SCALE);
 
     // the full map waits 400ms after the menu opens, with a message
@@ -1869,9 +1869,9 @@ void CMenuManager::PrintMap()
             {
                 for (j = 0; j < RADAR_NUM_TILES; j++)
                 {
-                    if (xxx + StretchX(SECTION_SCALE) * i > max_w - StretchX(SECTION_SCALE) &&
+                    if (xxx + StretchSizeX(SECTION_SCALE) * i > max_w - StretchSizeX(SECTION_SCALE) &&
                         yyy + StretchY(SECTION_SCALE) * j > max_n - StretchY(SECTION_SCALE) &&
-                        xxx + StretchX(SECTION_SCALE) * (i + 1) < max_e + StretchX(SECTION_SCALE) &&
+                        xxx + StretchSizeX(SECTION_SCALE) * (i + 1) < max_e + StretchSizeX(SECTION_SCALE) &&
                         yyy + StretchY(SECTION_SCALE) * (j + 1) < max_s + StretchY(SECTION_SCALE))
                     {
                         // FAKEMATCH (#2970): a probe (no code). Its IL keeps one more early temporary from the import
@@ -1882,8 +1882,8 @@ void CMenuManager::PrintMap()
                         CModelInfo::GetModelInfo(i);
                         CRadar::DrawRadarSectionMap(
                             i, j,
-                            CRect(xxx + StretchX(SECTION_SCALE) * i, yyy + StretchY(SECTION_SCALE) * j,
-                                  xxx + StretchX(SECTION_SCALE) * (i + 1), yyy + StretchY(SECTION_SCALE) * (j + 1)));
+                            CRect(xxx + StretchSizeX(SECTION_SCALE) * i, yyy + StretchY(SECTION_SCALE) * j,
+                                  xxx + StretchSizeX(SECTION_SCALE) * (i + 1), yyy + StretchY(SECTION_SCALE) * (j + 1)));
                     }
                 }
             }
@@ -1891,18 +1891,18 @@ void CMenuManager::PrintMap()
     }
     else
     {
-        CSprite2d::DrawRect(CRect(StretchX(MAP_OFFSET_X - 145.0f), StretchY(MAP_OFFSET_Y - 145.0f),
-                                  StretchX(MAP_OFFSET_X + 145.0f), StretchY(MAP_OFFSET_Y + 145.0f)),
+        CSprite2d::DrawRect(CRect(StretchMapX(MAP_OFFSET_X - 145.0f), StretchY(MAP_OFFSET_Y - 145.0f),
+                                  StretchMapX(MAP_OFFSET_X + 145.0f), StretchY(MAP_OFFSET_Y + 145.0f)),
                             CRGBA(100, 100, 100, 255));
-        CSprite2d::DrawRect(CRect(StretchX(MAP_OFFSET_X - 141.0f), StretchY(MAP_OFFSET_Y - 141.0f),
-                                  StretchX(MAP_OFFSET_X + 141.0f), StretchY(MAP_OFFSET_Y + 141.0f)),
+        CSprite2d::DrawRect(CRect(StretchMapX(MAP_OFFSET_X - 141.0f), StretchY(MAP_OFFSET_Y - 141.0f),
+                                  StretchMapX(MAP_OFFSET_X + 141.0f), StretchY(MAP_OFFSET_Y + 141.0f)),
                             CRGBA(0, 0, 0, 255));
-        CSprite2d::DrawRect(CRect(StretchX(MAP_OFFSET_X - 140.0f), StretchY(MAP_OFFSET_Y - 140.0f),
-                                  StretchX(MAP_OFFSET_X + 140.0f), StretchY(MAP_OFFSET_Y + 140.0f)),
+        CSprite2d::DrawRect(CRect(StretchMapX(MAP_OFFSET_X - 140.0f), StretchY(MAP_OFFSET_Y - 140.0f),
+                                  StretchMapX(MAP_OFFSET_X + 140.0f), StretchY(MAP_OFFSET_Y + 140.0f)),
                             CRGBA(111, 137, 170, 255));
-        FrontEndSprites[SPRITEI_MAP].Draw(CRect(StretchX(MAP_OFFSET_X - NEW_MAP_SCALE),
+        FrontEndSprites[SPRITEI_MAP].Draw(CRect(StretchMapX(MAP_OFFSET_X - NEW_MAP_SCALE),
                                                 StretchY(MAP_OFFSET_Y - NEW_MAP_SCALE),
-                                                StretchX(MAP_OFFSET_X + NEW_MAP_SCALE),
+                                                StretchMapX(MAP_OFFSET_X + NEW_MAP_SCALE),
                                                 StretchY(MAP_OFFSET_Y + NEW_MAP_SCALE)),
                                           CRGBA(255, 255, 255, 255));
     }
@@ -1921,9 +1921,9 @@ void CMenuManager::PrintMap()
                 do
                 {
                     if (!CTheZones::ZonesVisited[i][j])
-                        CSprite2d::DrawRect(CRect(xxx + StretchX(SECTION_BLANK_SCALE) * i,
+                        CSprite2d::DrawRect(CRect(xxx + StretchSizeX(SECTION_BLANK_SCALE) * i,
                                                   yyy + StretchY(SECTION_BLANK_SCALE) * j,
-                                                  xxx + StretchX(SECTION_BLANK_SCALE) * (i + 1),
+                                                  xxx + StretchSizeX(SECTION_BLANK_SCALE) * (i + 1),
                                                   yyy + StretchY(SECTION_BLANK_SCALE) * (j + 1)),
                                             CRGBA(111, 137, 170, 200));
                     j++;
@@ -1938,7 +1938,7 @@ void CMenuManager::PrintMap()
     if (InOptionsMenu)
     {
         char *AreaName = (char *)CUserDisplay::PlaceName.GetForMap(m_field70, m_field74);
-        uint8 BorderX = StretchX(MAP_BORDER_SIZE);
+        uint8 BorderX = StretchSizeX(MAP_BORDER_SIZE);
         uint8 BorderY = StretchY(MAP_BORDER_SIZE);
 
         // grey round the map, then black borders inside it
@@ -1964,11 +1964,11 @@ void CMenuManager::PrintMap()
                 // PC wraps it at x 640 in pixels, the 640-wide screen's edge but not this one's
                 CFont::SetWrapx(RsGlobal.screenWidth);
                 CFont::SetDropColor(CRGBA(0, 0, 0, 255));
-                CFont::SetScale(StretchX(0.8f), StretchY(0.8f));
+                CFont::SetScale(StretchSizeX(0.8f), StretchY(0.8f));
                 CFont::SetColor(CRGBA(225, 225, 225, 255));
                 CFont::SetEdge(2);
                 CFont::SetOrientation(FO_RIGHT);
-                CFont::PrintString(max_e - StretchX(30.0f), max_s - StretchY(30.0f), AreaName);
+                CFont::PrintString(max_e - StretchSizeX(30.0f), max_s - StretchY(30.0f), AreaName);
             }
 
             if (m_PrefsShowLegend)
@@ -1977,7 +1977,7 @@ void CMenuManager::PrintMap()
                 Int32 y_bottom = StretchY(100.0f);
                 for (i = 0; i < halfy + 3; i++)
                     y_bottom += StretchY(19.0f);
-                DrawWindow(CRect(StretchX(95.0f), StretchY(100.0f), StretchX(555.0f), y_bottom), "FE_MLG", 0,
+                DrawWindow(CRect(StretchMapX(95.0f), StretchY(100.0f), StretchMapX(555.0f), y_bottom), "FE_MLG", 0,
                            CRGBA(0, 0, 0, 190), SWIRLS_BOTH, true);
 
                 // Fix from SilentPatch (MIT, by Silent): the legend's wraps scale to the resolution, as the
@@ -1988,11 +1988,11 @@ void CMenuManager::PrintMap()
                 CFont::SetDropColor(CRGBA(0, 0, 0, 255));
                 CFont::SetOrientation(FO_LEFT);
                 CFont::SetFontStyle(FO_FONT_STYLE_SPACEAGE);
-                CFont::SetScale(StretchX(0.3f), StretchY(0.55f));
+                CFont::SetScale(StretchSizeX(0.3f), StretchY(0.55f));
                 CFont::SetColor(CRGBA(172, 203, 241, 255));
 
                 Int32 y_position = StretchY(127.0f);
-                Int32 x_position = StretchX(160.0f);
+                Int32 x_position = StretchMapX(160.0f);
                 // Accepted as readable (maintainer, 2026-11-24; was FAKEMATCH #2970).
                 // a guarded do-while for the for loop (same bytes, early temporaries fewer)
                 i = 0;
@@ -2004,7 +2004,7 @@ void CMenuManager::PrintMap()
                         // two columns
                         if (i == halfy)
                         {
-                            x_position = StretchX(350.0f);
+                            x_position = StretchMapX(350.0f);
                             y_position = StretchY(127.0f);
                         }
                         else
@@ -2041,7 +2041,7 @@ void CMenuManager::PrintBrief()
     CFont::SetOrientation(FO_LEFT);
     CFont::SetFontStyle(FO_FONT_STYLE_STANDARD);
     // 0.7f squared (0x3efae147), one ulp under 0.49f
-    CFont::SetScaleLang(StretchX(0.7f * 0.7f), StretchY(0.7f));
+    CFont::SetScaleLang(StretchSizeX(0.7f * 0.7f), StretchY(0.7f));
     CFont::SetWrapx(StretchX(560.0f));
     CFont::SetDropShadowPosition(1);
     CFont::SetJustify(false);
@@ -2079,12 +2079,12 @@ void CMenuManager::PrintBrief()
         if (bBriefHistoryAllowedToUpdate)
         {
             if (BriefDisplay < BRIEF_DISPLAY_MAX && CMessages::PreviousBriefs[BriefDisplay + 1].pMessage)
-                CSprite2d::Draw2DPolygon(StretchX(50.0f), StretchY(100.0f), StretchX(55.0f), StretchY(110.0f),
-                                         StretchX(45.0f), StretchY(110.0f), StretchX(50.0f), StretchY(100.0f),
+                CSprite2d::Draw2DPolygon(StretchX(50.0f), StretchY(100.0f), StretchFromX(55.0f, 50.0f), StretchY(110.0f),
+                                         StretchFromX(45.0f, 50.0f), StretchY(110.0f), StretchX(50.0f), StretchY(100.0f),
                                          CRGBA(225, 225, 225, 255));
             if (BriefDisplay > NUM_BRIEFS_SHOWN - 1)
-                CSprite2d::Draw2DPolygon(StretchX(50.0f), StretchY(348.0f), StretchX(55.0f), StretchY(338.0f),
-                                         StretchX(45.0f), StretchY(338.0f), StretchX(50.0f), StretchY(348.0f),
+                CSprite2d::Draw2DPolygon(StretchX(50.0f), StretchY(348.0f), StretchFromX(55.0f, 50.0f), StretchY(338.0f),
+                                         StretchFromX(45.0f, 50.0f), StretchY(338.0f), StretchX(50.0f), StretchY(348.0f),
                                          CRGBA(225, 225, 225, 255));
         }
     }
@@ -2421,6 +2421,23 @@ float CMenuManager::StretchY(float y)
         return new_size;
     }
 }
+
+#ifdef __SWITCH__
+float CMenuManager::StretchSizeX(float x)
+{
+    return x * HUD_SIZE_MULT_X;
+}
+
+float CMenuManager::StretchFromX(float x, float centre)
+{
+    return StretchX(centre) + StretchSizeX(x - centre);
+}
+
+float CMenuManager::StretchMapX(float x)
+{
+    return StretchFromX(x, DEFAULT_HUD_WIDTH / 2.0f);
+}
+#endif
 
 void CMenuManager::ProcessMenuOptions(int8 LeftRight, bool8 *GoBackOneMenu, bool8 EnterMenuOption)
 {
@@ -2792,8 +2809,8 @@ static void MoveMapWithTouch()
     if (bottom < MAP_WINDOW_BOTTOM)
         menu.MAP_OFFSET_Y += MAP_WINDOW_BOTTOM - bottom;
 
-    const Int32 minX = (Int32)menu.StretchX(MAP_WINDOW_LEFT + MAP_CURSOR_MARGIN);
-    const Int32 maxX = (Int32)menu.StretchX(MAP_WINDOW_RIGHT - MAP_CURSOR_MARGIN);
+    const Int32 minX = (Int32)menu.StretchMapX(MAP_WINDOW_LEFT + MAP_CURSOR_MARGIN);
+    const Int32 maxX = (Int32)menu.StretchMapX(MAP_WINDOW_RIGHT - MAP_CURSOR_MARGIN);
     const Int32 minY = (Int32)menu.StretchY(MAP_WINDOW_TOP + MAP_CURSOR_MARGIN);
     const Int32 maxY = (Int32)menu.StretchY(MAP_WINDOW_BOTTOM - MAP_CURSOR_MARGIN);
     menu.MousePosX = MIN(MAX(menu.MousePosX, minX), maxX);
@@ -2977,8 +2994,8 @@ void CMenuManager::AdditionalOptionInput(bool8 *pGoUpMenu, bool8 *pGoDownMenu)
                 if (DisplayTheMouse)
                 {
                     ScrollSpeed = MAP_SCROLL_SPEED_MOUSE;
-                    if (MousePosY > StretchY(MAP_WINDOW_TOP) && MousePosY < StretchY(MAP_WINDOW_BOTTOM) && MousePosX > StretchX(MAP_WINDOW_LEFT) &&
-                        MousePosX < StretchX(MAP_WINDOW_RIGHT))
+                    if (MousePosY > StretchY(MAP_WINDOW_TOP) && MousePosY < StretchY(MAP_WINDOW_BOTTOM) && MousePosX > StretchMapX(MAP_WINDOW_LEFT) &&
+                        MousePosX < StretchMapX(MAP_WINDOW_RIGHT))
                     {
                         CRadar::TransformRealWorldPointToRadarSpace(radarPt,
                                                                     CVector2D(CVector(m_field70, m_field74, 0.0f)));
@@ -3000,7 +3017,7 @@ void CMenuManager::AdditionalOptionInput(bool8 *pGoUpMenu, bool8 *pGoDownMenu)
                         {
                             XAxis = 0;
                             YAxis = 0;
-                            while (MousePosX < StretchX(screenPt.x) && screenPt.x > max_w + MAP_CURSOR_MARGIN)
+                            while (MousePosX < StretchMapX(screenPt.x) && screenPt.x > max_w + MAP_CURSOR_MARGIN)
                             {
                                 m_field70 -= MAP_MOUSE_DRAG_STEP;
                                 CRadar::TransformRealWorldPointToRadarSpace(
@@ -3008,7 +3025,7 @@ void CMenuManager::AdditionalOptionInput(bool8 *pGoUpMenu, bool8 *pGoDownMenu)
                                 CRadar::LimitRadarPoint(radarPt);
                                 CRadar::TransformRadarPointToScreenSpace(screenPt, radarPt);
                             }
-                            while (MousePosX > StretchX(screenPt.x) && screenPt.x < max_e - MAP_CURSOR_MARGIN)
+                            while (MousePosX > StretchMapX(screenPt.x) && screenPt.x < max_e - MAP_CURSOR_MARGIN)
                             {
                                 m_field70 -= -MAP_MOUSE_DRAG_STEP;
                                 CRadar::TransformRealWorldPointToRadarSpace(
@@ -3169,8 +3186,8 @@ void CMenuManager::AdditionalOptionInput(bool8 *pGoUpMenu, bool8 *pGoDownMenu)
                 CPad::GetPad(CurrentPadInUse)->OldKeyState.kAscii[' '] && m_field30 == MENU_NONE)
             {
                 AudioEngine.ReportFrontendAudioEvent(AUDIO_EVENT_FRONTEND_SELECT, 0.0f, 1.0f);
-                m_field30 = CMenuSystem::CreateNewMenu(MENU_TYPE_STANDARD, "FEP_OPT", StretchX(77.0f), StretchY(250.0f),
-                                                       StretchX(100.0f), 2, true, true, true);
+                m_field30 = CMenuSystem::CreateNewMenu(MENU_TYPE_STANDARD, "FEP_OPT", StretchMapX(77.0f), StretchY(250.0f),
+                                                       StretchSizeX(100.0f), 2, true, true, true);
                 CMenuSystem::InsertMenu(m_field30, 0, NULL, "FED_BL1", "FED_BL2", "FED_BL3", "FED_BL4", "FED_BL5",
                                         NULL, NULL, NULL, NULL, NULL, NULL, NULL);
                 if (m_field45[0])
@@ -3411,7 +3428,11 @@ void CMenuManager::SetDefaultPreferences(int8 ScreenToDefault)
         m_PrefsMipMap = true;
         m_PrefsAntiAliasing = 1;
         m_PrefsAntiAliasingDisp = 1;
+#ifdef __SWITCH__
+        m_PrefsUseWideScreen = true;  // the screen is 16:9, docked or not
+#else
         m_PrefsUseWideScreen = false;
+#endif
         m_PrefsShowLegend = false;
         m_field24 = 0;
         m_PrefsResolutionDisp = m_PrefsResolution;
@@ -3526,6 +3547,13 @@ uint8 CMenuManager::GetNumberOfMenuOptions()
     return 2;
 }
 
+// the scale of a window's header and margins
+#ifdef __SWITCH__
+#define WINDOW_MULT_X HUD_SIZE_MULT_X
+#else
+#define WINDOW_MULT_X (RsGlobal.screenWidth / DEFAULT_HUD_WIDTH)
+#endif
+
 // The parentheses round SetScaleLang's first argument decide where cl puts its `add esp, 8` (after the load of
 // Rectangle.bottom without them)
 void CMenuManager::DrawWindow(const CRect &Rectangle, char *Header, uint8 FadedAmount, CRGBA colour, uint8 swirls,
@@ -3543,13 +3571,13 @@ void CMenuManager::DrawWindow(const CRect &Rectangle, char *Header, uint8 FadedA
         CFont::SetEdge(2);
         CFont::SetOrientation(FO_LEFT);
         CFont::SetFontStyle(FO_FONT_STYLE_BANK);
-        CFont::SetScaleLang((RsGlobal.screenWidth / DEFAULT_HUD_WIDTH),
+        CFont::SetScaleLang(WINDOW_MULT_X,
                             1.4f * (RsGlobal.screenHeight / DEFAULT_HUD_HEIGHT));
         if (Rectangle.bottom < Rectangle.top)
             pos = Rectangle.bottom;
         else
             pos = Rectangle.top;
-        CFont::PrintString(Rectangle.left + 10.0f * (RsGlobal.screenWidth / DEFAULT_HUD_WIDTH),
+        CFont::PrintString(Rectangle.left + 10.0f * WINDOW_MULT_X,
                            pos - 16.0f * (RsGlobal.screenHeight / DEFAULT_HUD_HEIGHT), TheText.Get(Header));
     }
 }
@@ -3563,7 +3591,7 @@ void CMenuManager::DrawWindowedText(float x, float y, float width, char *Header,
     CFont::SetCentreSize(width - 2.0f * SCALE_HUD_X(10.0f));
     CFont::SetFontStyle(FO_FONT_STYLE_STANDARD);
     CFont::SetOrientation(align);
-    CFont::SetScale(StretchX(0.7f), StretchY(1.0f));
+    CFont::SetScale(StretchSizeX(0.7f), StretchY(1.0f));
     CFont::GetTextRect(&TextBox, x, y, TheText.Get(Body));
     TextBox.left -= 4.0f;
     TextBox.bottom += StretchY(22.0f);
@@ -3574,11 +3602,11 @@ void CMenuManager::DrawWindowedText(float x, float y, float width, char *Header,
     CFont::SetEdge(2);
     CFont::SetOrientation(FO_LEFT);
     CFont::SetFontStyle(FO_FONT_STYLE_BANK);
-    CFont::SetScaleLang(1.1f * (RsGlobal.screenWidth / DEFAULT_HUD_WIDTH),
+    CFont::SetScaleLang(1.1f * WINDOW_MULT_X,
                         1.4f * (RsGlobal.screenHeight / DEFAULT_HUD_HEIGHT));
     CFont::SetWrapx(TextBox.right);
     if (Header && Header[0])
-        CFont::PrintString(TextBox.left + 20.0f * (RsGlobal.screenWidth / DEFAULT_HUD_WIDTH),
+        CFont::PrintString(TextBox.left + 20.0f * WINDOW_MULT_X,
                            TextBox.top - 16.0f * (RsGlobal.screenHeight / DEFAULT_HUD_HEIGHT), TheText.Get(Header));
 
     if (Body && Body[0])
@@ -3588,7 +3616,7 @@ void CMenuManager::DrawWindowedText(float x, float y, float width, char *Header,
         CFont::SetCentreSize(width - 2.0f * SCALE_HUD_X(10.0f));
         CFont::SetFontStyle(FO_FONT_STYLE_STANDARD);
         CFont::SetOrientation(align);
-        CFont::SetScale(StretchX(0.7f), StretchY(1.0f));
+        CFont::SetScale(StretchSizeX(0.7f), StretchY(1.0f));
         CFont::SetColor(HudColour.GetRGBA(HUD_COLOUR_LIGHTBLUE));
         CFont::SetDropShadowPosition(2);
         CFont::SetDropColor(CRGBA(0, 0, 0, 255));
@@ -3634,7 +3662,7 @@ void CMenuManager::SmallMessageScreen(const char *pMsg)
     CFont::SetOrientation(FO_CENTRE);
     CFont::SetColor(HudColour.GetRGBA(HUD_COLOUR_WHITE));
     CFont::SetDropShadowPosition(0);
-    CFont::SetScale(StretchX(0.56f), StretchY(1.0f));
+    CFont::SetScale(StretchSizeX(0.56f), StretchY(1.0f));
     DrawWindow(CRect(StretchX(95.0f), StretchY(125.0f), RsGlobal.screenWidth - StretchX(95.0f),
                      RsGlobal.screenHeight - StretchY(165.0f)),
                NULL, 0, CRGBA(0, 0, 0, 255), SWIRLS_NONE, true);

@@ -92,7 +92,21 @@ inline Int64 ClFtol(float f)
 #define DEFAULT_HUD_HEIGHT 448.0f
 #define HUD_MULT_X ((float)RsGlobal.screenWidth / DEFAULT_HUD_WIDTH)
 #define HUD_MULT_Y ((float)RsGlobal.screenHeight / DEFAULT_HUD_HEIGHT)
-#define SCALE_HUD_X(x) ((x) * HUD_MULT_X)
+// HUD_MULT_X stretches the 640 wide screen over this one, which on a 16:9 screen draws everything a third too wide.
+// HUD_SIZE_MULT_X is the scale of sizes, and of places measured from an edge or the middle (SCALE_HUD_X's, HUD_X's and
+// HUD_RIGHT_X's): on the Switch, with the menu's WIDESCREEN on, the one that keeps the 4:3 screen's shape (Draw.cpp).
+// STRETCH_HUD_X is for what spans the screen (a wrap at its right edge) or lines up with the scripts' places.
+// HUD_SPAN_X is the width the HUD_SIZE_MULT_X scaled 640 has. Elsewhere all of them are PC's, token for token.
+#ifdef __SWITCH__
+float CarlNXHudSizeMultX();
+#define HUD_SIZE_MULT_X (CarlNXHudSizeMultX())
+#define HUD_SPAN_X (DEFAULT_HUD_WIDTH * HUD_SIZE_MULT_X)
+#else
+#define HUD_SIZE_MULT_X HUD_MULT_X
+#define HUD_SPAN_X RsGlobal.screenWidth
+#endif
+#define STRETCH_HUD_X(x) ((x) * HUD_MULT_X)
+#define SCALE_HUD_X(x) ((x) * HUD_SIZE_MULT_X)
 #define SCALE_HUD_Y(y) ((y) * HUD_MULT_Y)
 #define HUD_X(x) (SCALE_HUD_X(x))
 #define HUD_Y(y) (SCALE_HUD_Y(y))

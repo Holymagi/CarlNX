@@ -18,6 +18,13 @@
 #include <string.h>
 #include <stdio.h>
 
+// the horizontal scale of the menus' text; their columns and windows are where the scripts put them
+#ifdef __SWITCH__
+#define MENU_TEXT_MULT_X HUD_SIZE_MULT_X
+#else
+#define MENU_TEXT_MULT_X (RsGlobal.screenWidth * (1.0f / DEFAULT_HUD_WIDTH))
+#endif
+
 // The numbers left bare in this file (#4452): the item and column subscripts go with their own parameters (Item4,
 // active5...), and the colours are CRGBA components (the menus' 225 grey, the windows' black at 190 alpha, full alpha),
 // as Android writes them.
@@ -412,7 +419,7 @@ void CMenuSystem::DisplayStandardMenu(uint8 id, bool8 selected)
     }
 
     CFont::SetFontStyle(FO_FONT_STYLE_STANDARD);
-    CFont::SetScale(MENU_TEXT_SCALE * (RsGlobal.screenWidth * (1.0f / DEFAULT_HUD_WIDTH)),
+    CFont::SetScale(MENU_TEXT_SCALE * MENU_TEXT_MULT_X,
                     (RsGlobal.screenHeight * (1.0f / DEFAULT_HUD_HEIGHT)));
     CFont::SetDropShadowPosition(2);
     CFont::SetDropColor(CRGBA(0, 0, 0, 255));
@@ -519,14 +526,14 @@ void CMenuSystem::DisplayStandardMenu(uint8 id, bool8 selected)
                     CMessages::InsertPlayerControlKeysInString(TempString);
 
                     float adptsize = MENU_TEXT_SCALE;
-                    CFont::SetScale(MENU_TEXT_SCALE * (RsGlobal.screenWidth * (1.0f / DEFAULT_HUD_WIDTH)),
+                    CFont::SetScale(MENU_TEXT_SCALE * MENU_TEXT_MULT_X,
                                     RsGlobal.screenHeight * (1.0f / DEFAULT_HUD_HEIGHT));
 
                     float width = CFont::GetStringWidth(TempString, true, false);
                     while (width > MenuNumber[id]->ColumnSize[Column])
                     {
                         adptsize -= MENU_TEXT_SCALE_STEP;
-                        CFont::SetScale(adptsize * (RsGlobal.screenWidth * (1.0f / DEFAULT_HUD_WIDTH)),
+                        CFont::SetScale(adptsize * MENU_TEXT_MULT_X,
                                         RsGlobal.screenHeight * (1.0f / DEFAULT_HUD_HEIGHT));
                         width = CFont::GetStringWidth(TempString, true, false);
                     }

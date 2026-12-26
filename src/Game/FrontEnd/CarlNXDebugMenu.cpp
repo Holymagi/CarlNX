@@ -2326,16 +2326,16 @@ static const CRGBA kColWarn(255, 150, 90, 255);
 
 static void DbgRect(float x0, float y0, float x1, float y1, const CRGBA &col)
 {
-    CSprite2d::DrawRect(CRect(SCALE_HUD_X(x0), SCALE_HUD_Y(y0), SCALE_HUD_X(x1), SCALE_HUD_Y(y1)), col);
+    CSprite2d::DrawRect(CRect(STRETCH_HUD_X(x0), SCALE_HUD_Y(y0), STRETCH_HUD_X(x1), SCALE_HUD_Y(y1)), col);
 }
 
 static void DbgText(float x, float y, const char *text, const CRGBA &col, float sx, float sy, bool right, bool spaceAge)
 {
     CFont::SetFontStyle(spaceAge ? FO_FONT_STYLE_SPACEAGE : FO_FONT_STYLE_STANDARD);
-    CFont::SetScale(sx * HUD_MULT_X, sy * HUD_MULT_Y);
+    CFont::SetScale(sx * HUD_SIZE_MULT_X, sy * HUD_MULT_Y);
     CFont::SetOrientation(right ? FO_RIGHT : FO_LEFT);
     CFont::SetColor(col);
-    CFont::PrintString(SCALE_HUD_X(x), SCALE_HUD_Y(y), (char *)text);
+    CFont::PrintString(STRETCH_HUD_X(x), SCALE_HUD_Y(y), (char *)text);
 }
 
 struct CarlNXDebugContext
@@ -2702,7 +2702,7 @@ static void DrawCarlNXDebugMenuImpl()
     CFont::SetProportional(true);
     CFont::SetEdge(1);
     CFont::SetDropColor(CRGBA(0, 0, 0, 235));
-    CFont::SetWrapx(SCALE_HUD_X(640.0f));
+    CFont::SetWrapx(STRETCH_HUD_X(640.0f));
     CFont::SetRightJustifyWrap(0.0f);
 
     // ---- header ----

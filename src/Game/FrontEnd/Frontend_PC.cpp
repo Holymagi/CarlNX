@@ -1686,7 +1686,7 @@ void CMenuManager::DisplayHelperText(char *passedHelper)
     static UInt32 LastFlash = 0;
     int fade_value = 255;
 
-    CFont::SetScale(StretchX(0.42f), StretchY(0.65f));
+    CFont::SetScale(StretchSizeX(0.42f), StretchY(0.65f));
     CFont::SetFontStyle(FO_FONT_STYLE_SPACEAGE);
     CFont::SetOrientation(FO_RIGHT);
     CFont::SetWrapx(RsGlobal.screenWidth - StretchX(10.0f));
@@ -1810,9 +1810,9 @@ void CMenuManager::DisplayHelperText(char *passedHelper)
     int fade_value = 255;
 
     if (CurrentScreen != SCR_MAP)
-        CFont::SetScale(StretchX(0.4f), StretchY(0.6f));
+        CFont::SetScale(StretchSizeX(0.4f), StretchY(0.6f));
     else
-        CFont::SetScale(StretchX(0.4f), StretchY(0.5f));
+        CFont::SetScale(StretchSizeX(0.4f), StretchY(0.5f));
 
     CFont::SetFontStyle(FO_FONT_STYLE_SPACEAGE);
     CFont::SetOrientation(FO_RIGHT);
@@ -2327,7 +2327,7 @@ void CMenuManager::DrawControllerBound(uint16 StartingYPos, bool bOppositeScreen
         }
 
         CFont::SetOrientation(FO_LEFT);
-        CFont::SetScale(StretchX(0.3f), StretchY(0.6f));
+        CFont::SetScale(StretchSizeX(0.3f), StretchY(0.6f));
         CFont::SetFontStyle(FO_FONT_STYLE_STANDARD);
         CFont::SetWrapx(RsGlobal.screenWidth + StretchX(100.0f));
 
@@ -2807,7 +2807,7 @@ void CMenuManager::DrawControllerSetupScreen()
     ControllerList[NUM_OF_CLASSIC_ACTIONS] = NULL;
 
     CFont::SetFontStyle(FO_FONT_STYLE_BANK);
-    CFont::SetScale(StretchX(0.9f), StretchY(1.7f));
+    CFont::SetScale(StretchSizeX(0.9f), StretchY(1.7f));
     CFont::SetEdge(0);
     CFont::SetColor(HudColour.GetRGBA(HUD_COLOUR_LIGHTBLUE));
     CFont::SetOrientation(FO_RIGHT);
@@ -2889,7 +2889,7 @@ void CMenuManager::DrawControllerSetupScreen()
         else
             CFont::SetColor(CRGBA(74, 90, 107, 255));
 
-        CFont::SetScale(StretchX(0.4f), StretchY(0.6f));
+        CFont::SetScale(StretchSizeX(0.4f), StretchY(0.6f));
         CFont::SetFontStyle(FO_FONT_STYLE_SPACEAGE);
         CFont::SetWrapx(RsGlobal.screenWidth + StretchX(100.0f));
 
@@ -2912,7 +2912,7 @@ void CMenuManager::DrawControllerSetupScreen()
 
     if (!m_EditingControlOptions)
     {
-        CFont::SetScale(StretchX(0.7f), StretchY(1.0f));
+        CFont::SetScale(StretchSizeX(0.7f), StretchY(1.0f));
 
         if (MousePosX < StretchX(35.0f) + StretchX(CFont::GetStringWidth(TheText.Get("FEDS_TB"), true, false)) &&
             MousePosX > StretchX(15.0f) && MousePosY > RsGlobal.screenHeight - StretchY(33.0f) &&
@@ -2926,7 +2926,7 @@ void CMenuManager::DrawControllerSetupScreen()
     }
 
     CFont::SetFontStyle(FO_FONT_STYLE_SPACEAGE);
-    CFont::SetScale(StretchX(0.7f), StretchY(1.0f));
+    CFont::SetScale(StretchSizeX(0.7f), StretchY(1.0f));
     CFont::SetOrientation(FO_LEFT);
     CFont::SetEdge(0);
     CFont::SetColor(CRGBA(74, 90, 107, 255));

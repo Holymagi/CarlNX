@@ -1871,7 +1871,7 @@ void CGarages::PrintMessages()
         // arguments right to left, and the original calls Get before the numbers are pushed
         char *pString;
 
-        CFont::SetScale(GARAGE_MESSAGE_SCALE_X * (RsGlobal.screenWidth * (1.0f / DEFAULT_HUD_WIDTH)),
+        CFont::SetScale(GARAGE_MESSAGE_SCALE_X * HUD_SIZE_MULT_X,
                         GARAGE_MESSAGE_SCALE_Y * (RsGlobal.screenHeight * (1.0f / DEFAULT_HUD_HEIGHT)));
         CFont::SetProportional(true);
         CFont::SetBackground(false, false);
