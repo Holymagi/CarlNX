@@ -18,11 +18,14 @@
 #include "../Audio/RadioStations.h"
 #include "../Clothes/clothes.h"
 #include "../Collision/ColStore.h"
+#include "../Collision/TempColModels.h"
+#include "../Control/commands.h"
 #include "../Control/replay.h"
 #include "../Control/script.h"
 #include "../Core/Camera.h"
 #include "../Core/CarlNXTouch.h"
 #include "../Core/Clock.h"
+#include "../Core/FileMgr.h"
 #include "../Core/Game.h"
 #include "../Core/General.h"
 #include "../Core/Pools.h"
@@ -90,12 +93,13 @@ enum CarlNXDebugCategory
     CAT_SETTINGS,
     CAT_AUDIO,
     CAT_SPAWNER,  // v0.7.0: appended after AUDIO, as DbgLastCategory in settings.ini is an index into these
+    CAT_MISSIONS,  // v0.8.1: appended, for the same reason
     CAT_COUNT
 };
 
 static const char *const kCategoryNames[CAT_COUNT] = {
     "PLAYER", "CHARACTER", "WANTED", "WEAPONS", "VEHICLES", "WORLD", "PED / TRAFFIC", "TELEPORT", "SETTINGS",
-    "AUDIO", "SPAWNER",
+    "AUDIO", "SPAWNER", "MISSIONS",
 };
 
 enum CarlNXDebugCheatMask
@@ -104,7 +108,8 @@ enum CarlNXDebugCheatMask
     DBG_CHEAT_MASK_INF_AMMO     = 1 << 1,
     DBG_CHEAT_MASK_GOD_MODE     = 1 << 2,
     DBG_CHEAT_MASK_SKIN         = 1 << 3,
-    DBG_CHEAT_MASK_KB_RESULT    = 1 << 4   // a cheat keyboard result waits for CarlNXDebugMenuTickCheats
+    DBG_CHEAT_MASK_KB_RESULT    = 1 << 4,  // a cheat keyboard result waits for CarlNXDebugMenuTickCheats
+    DBG_CHEAT_MASK_MISSION      = 1 << 5   // so does a mission to start
 };
 
 enum CarlNXDebugItemKind
@@ -217,7 +222,9 @@ enum CarlNXDebugItemId
     IT_TF_BASE     = 100,  // + TwinFauza preset index
     IT_SPAWN_BASE  = 200,  // + kVehicleSpawns index
     IT_TP_BASE     = 300,  // + kTeleportPresets index
-    IT_WX_BASE     = 400   // + kWeatherPresets index
+    IT_WX_BASE     = 400,  // + kWeatherPresets index
+    IT_STORY_BASE  = 500,  // + kStoryCharacters index
+    IT_MI_BASE     = 600   // + the mission's index in main.scm (0 to NUM_MULTI_SCRIPTS - 1)
 };
 
 struct CarlNXDebugItem
@@ -245,6 +252,31 @@ static const CarlNXNamedModel kTwinFauzaSkins[] = {
     { "fam1",   105 },  { "fam2",    106 }, { "fam3",    107 },
 };
 static const int kTwinFauzaCount = (int)(sizeof(kTwinFauzaSkins) / sizeof(kTwinFauzaSkins[0]));
+
+// v0.8.1: the story's people. peds.ide gives them no model ID: the missions load them by name (LOAD_SPECIAL_CHARACTER)
+struct CarlNXStoryCharacter
+{
+    const char *label;
+    const char *model;  // the .dff's name in gta3.img, lower case
+};
+
+static const CarlNXStoryCharacter kStoryCharacters[] = {
+    { "Sweet",            "sweet" },    { "Big Smoke",        "smoke" },   { "Big Smoke (Vest)", "smokev" },
+    { "Ryder",            "ryder" },    { "Ryder (Masked)",   "ryder3" },  { "Kendl",            "kendl" },
+    { "Cesar Vialpando",  "cesar" },    { "OG Loc",           "ogloc" },   { "Madd Dogg",        "maddogg" },
+    { "Big Bear",         "bb" },       { "Big Bear (Thin)",  "bbthin" },  { "Emmet",            "emmet" },
+    { "Tenpenny",         "tenpen" },   { "Pulaski",          "pulaski" }, { "Hernandez",        "hern" },
+    { "Catalina",         "cat" },      { "Claude",           "claude" },  { "The Truth",        "truth" },
+    { "Zero",             "zero" },     { "Dwayne",           "dwayne" },  { "Jethro",           "jethro" },
+    { "Wu Zi Mu",         "wuzimu" },   { "Su Xi Mu",         "suzie" },   { "Jizzy B.",         "jizzy" },
+    { "T-Bone Mendez",    "tbone" },    { "Mike Toreno",      "torino" },  { "Ken Rosenberg",    "rose" },
+    { "Kent Paul",        "paul" },     { "Maccer",           "maccer" },  { "Johnny Sindacco",  "sindaco" },
+    { "Forelli",          "forelli" },
+};
+static const int kStoryCharacterCount = (int)(sizeof(kStoryCharacters) / sizeof(kStoryCharacters[0]));
+// kItemsCharacter lists them one by one
+typedef char CarlNXStoryCharactersAreAllListed
+    [sizeof(kStoryCharacters) / sizeof(kStoryCharacters[0]) == 31 ? 1 : -1];
 
 // Every model ID is from Core/ModelIds.h (vehicles.ide's order). The official PC cheats' models are the ones cheat.cpp's
 // own cheat functions pass to CCheat::VehicleCheat; `fn` is set only where the cheat does more than spawn one model
@@ -410,9 +442,16 @@ static const CarlNXDebugItem kItemsPlayer[] = {
     DBG_I(IT_SKINNY,        "Skinny"),
 };
 
+#define DBG_STORY(n) DBG_I(IT_STORY_BASE + (n), NULL)
 static const CarlNXDebugItem kItemsCharacter[] = {
     DBG_H("PLAYER SKIN"),
     DBG_I(IT_RESTORE_CJ,    "RESTORE CJ"),
+    DBG_H("STORY CHARACTERS"),
+    DBG_STORY(0),  DBG_STORY(1),  DBG_STORY(2),  DBG_STORY(3),  DBG_STORY(4),  DBG_STORY(5),  DBG_STORY(6),
+    DBG_STORY(7),  DBG_STORY(8),  DBG_STORY(9),  DBG_STORY(10), DBG_STORY(11), DBG_STORY(12), DBG_STORY(13),
+    DBG_STORY(14), DBG_STORY(15), DBG_STORY(16), DBG_STORY(17), DBG_STORY(18), DBG_STORY(19), DBG_STORY(20),
+    DBG_STORY(21), DBG_STORY(22), DBG_STORY(23), DBG_STORY(24), DBG_STORY(25), DBG_STORY(26), DBG_STORY(27),
+    DBG_STORY(28), DBG_STORY(29), DBG_STORY(30),
     DBG_H("TWINFAUZA 11-SKIN PRESETS"),
     DBG_I(IT_TF_MODE,       "Preset Action"),
     DBG_I(IT_TF_BASE + 0,   NULL),
@@ -432,6 +471,7 @@ static const CarlNXDebugItem kItemsCharacter[] = {
     DBG_I(IT_PED_SPAWN,     "Spawn Ped In Front"),
     DBG_I(IT_PED_CLEAR,     "Remove Spawned Peds"),
 };
+#undef DBG_STORY
 
 static const CarlNXDebugItem kItemsWanted[] = {
     DBG_H("WANTED LEVEL"),
@@ -568,6 +608,161 @@ static const CarlNXDebugItem kItemsAudio[] = {
     DBG_I(IT_USER_TRACKS,     "Tracks Found"),
 };
 
+// v0.8.1: the story missions by their index in PC v1.0's main.scm (LOAD_AND_LAUNCH_MISSION_INTERNAL's). The others are
+// left out: the start-up's (0 to 2), the arcade games, races and side jobs. ScanMissionScripts checks the numbers
+#define DBG_M(index, label) DBG_I(IT_MI_BASE + (index), label)
+static const CarlNXDebugItem kItemsMissions[] = {
+    DBG_H("SAVE FIRST! STORY ORDER CAN BREAK"),
+    DBG_H("LOS SANTOS"),
+    DBG_M(11, "Big Smoke"),
+    DBG_M(12, "Ryder"),
+    DBG_M(13, "Tagging Up Turf"),
+    DBG_M(14, "Cleaning The Hood"),
+    DBG_M(15, "Drive-Thru"),
+    DBG_M(16, "Nines And AKs"),
+    DBG_M(17, "Drive-By"),
+    DBG_M(18, "Sweet's Girl"),
+    DBG_M(19, "Cesar Vialpando"),
+    DBG_M(20, "Los Sepulcros"),
+    DBG_M(21, "Doberman"),
+    DBG_M(22, "Burning Desire"),
+    DBG_M(23, "Gray Imports"),
+    DBG_M(24, "Home Invasion"),
+    DBG_M(25, "Catalyst"),
+    DBG_M(26, "Robbing Uncle Sam"),
+    DBG_M(27, "OG Loc"),
+    DBG_M(28, "Running Dog"),
+    DBG_M(29, "Wrong Side Of The Tracks"),
+    DBG_M(30, "Just Business"),
+    DBG_M(31, "Life's A Beach"),
+    DBG_M(32, "Madd Dogg's Rhymes"),
+    DBG_M(33, "Management Issues"),
+    DBG_M(34, "House Party"),
+    DBG_M(36, "High Stakes, Low-Rider"),
+    DBG_M(37, "Reuniting The Families"),
+    DBG_M(38, "The Green Sabre"),
+    DBG_H("BADLANDS"),
+    DBG_M(39, "Badlands"),
+    DBG_M(40, "First Date"),
+    DBG_M(41, "Local Liquor Store"),
+    DBG_M(42, "Small Town Bank"),
+    DBG_M(43, "Tanker Commander"),
+    DBG_M(44, "Against All Odds"),
+    DBG_M(45, "King In Exile"),
+    DBG_M(46, "Body Harvest"),
+    DBG_M(47, "Are You Going To San Fierro?"),
+    DBG_M(48, "Wu Zi Mu / Farewell"),
+    DBG_H("SAN FIERRO"),
+    DBG_M(49, "Wear Flowers In Your Hair"),
+    DBG_M(50, "Deconstruction"),
+    DBG_M(51, "555 We Tip"),
+    DBG_M(52, "Snail Trail"),
+    DBG_M(53, "Mountain Cloud Boys"),
+    DBG_M(54, "Ran Fa Li"),
+    DBG_M(55, "Lure"),
+    DBG_M(56, "Amphibious Assault"),
+    DBG_M(57, "The Da Nang Thang"),
+    DBG_M(58, "Photo Opportunity"),
+    DBG_M(59, "Jizzy"),
+    DBG_M(60, "Outrider"),
+    DBG_M(61, "Ice Cold Killa"),
+    DBG_M(62, "Toreno's Last Flight"),
+    DBG_M(63, "Yay Ka-Boom-Boom"),
+    DBG_M(64, "Pier 69"),
+    DBG_M(65, "T-Bone Mendez"),
+    DBG_M(66, "Mike Toreno"),
+    DBG_M(67, "Zeroing In"),
+    DBG_M(68, "Test Drive"),
+    DBG_M(69, "Customs Fast Track"),
+    DBG_M(70, "Puncture Wounds"),
+    DBG_M(71, "Back To School"),
+    DBG_M(72, "Air Raid"),
+    DBG_M(73, "Supply Lines"),
+    DBG_M(74, "New Model Army"),
+    DBG_H("DESERT"),
+    DBG_M(75, "Monster"),
+    DBG_M(76, "Highjack"),
+    DBG_M(77, "Interdiction"),
+    DBG_M(78, "Verdant Meadows"),
+    DBG_M(79, "N.O.E."),
+    DBG_M(80, "Stowaway"),
+    DBG_M(81, "Black Project"),
+    DBG_M(82, "Green Goo"),
+    DBG_M(83, "Learning To Fly"),
+    DBG_H("LAS VENTURAS"),
+    DBG_M(84, "Fender Ketchup"),
+    DBG_M(85, "Explosive Situation"),
+    DBG_M(86, "You've Had Your Chips"),
+    DBG_M(87, "Fish In A Barrel"),
+    DBG_M(88, "Don Peyote"),
+    DBG_M(89, "Intensive Care"),
+    DBG_M(90, "The Meat Business"),
+    DBG_M(91, "Freefall"),
+    DBG_M(92, "Saint Mark's Bistro"),
+    DBG_M(93, "Misappropriation"),
+    DBG_M(94, "High Noon"),
+    DBG_M(95, "Madd Dogg"),
+    DBG_M(96, "Architectural Espionage"),
+    DBG_M(97, "Key To Her Heart"),
+    DBG_M(98, "Dam And Blast"),
+    DBG_M(99, "Cop Wheels"),
+    DBG_M(100, "Up, Up And Away!"),
+    DBG_M(101, "Breaking The Bank"),
+    DBG_H("RETURN TO LOS SANTOS"),
+    DBG_M(102, "A Home In The Hills"),
+    DBG_M(103, "Vertical Bird"),
+    DBG_M(104, "Home Coming"),
+    DBG_M(105, "Cut Throat Business"),
+    DBG_M(106, "Beat Down On B Dup"),
+    DBG_M(107, "Grove 4 Life"),
+    DBG_M(108, "Riot"),
+    DBG_M(109, "Los Desperados"),
+    DBG_M(110, "End Of The Line (1)"),
+    DBG_M(111, "End Of The Line (2)"),
+    DBG_M(112, "End Of The Line (3)"),
+};
+#undef DBG_M
+
+// the SCRIPT_NAME of every mission in kItemsMissions, from PC v1.0's main.scm (ScanMissionScripts' dump of it). A
+// mission whose script has another name in this main.scm isn't started. `anchor`: one of those wrong, no number holds
+struct CarlNXMissionName
+{
+    int         index;
+    const char *name;
+    bool        anchor;
+};
+
+static const CarlNXMissionName kMissionNames[] = {
+    { 11, "INTRO1", false },    { 12, "INTRO2", false },    { 13, "SWEET1", true },     { 14, "SWEET1B", true },
+    { 15, "SWEET3", false },    { 16, "SWEET2", false },    { 17, "SWEET4", false },    { 18, "HOODS5", false },
+    { 19, "SWEET6", false },    { 20, "SWEET7", false },    { 21, "CRASH4", false },    { 22, "CRASH1", true },
+    { 23, "DRUGS3", false },    { 24, "GUNS1", true },      { 25, "RYDER3", false },    { 26, "RYDER2", true },
+    { 27, "TWAR7", false },     { 28, "SMOKE2", true },     { 29, "SMOKE3", false },    { 30, "DRUGS1", false },
+    { 31, "MUSIC1", false },    { 32, "MUSIC2", false },    { 33, "MUSIC3", false },    { 34, "MUSIC5", false },
+    { 36, "CESAR1", true },     { 37, "DRUGS4", false },    { 38, "LA1FIN2", false },   { 39, "BCRASH1", false },
+    { 40, "CATALIN", false },   { 41, "CAT1", false },      { 42, "CAT2", false },      { 43, "CAT3", false },
+    { 44, "CAT4", false },      { 45, "CATCUT", false },    { 46, "TRUTH1", false },    { 47, "TRUTH2", false },
+    { 48, "BCESAR4", false },   { 49, "GARAG1", false },    { 50, "DECON", false },     { 51, "SCRASH3", false },
+    { 52, "SCRASH2", false },   { 53, "WUZI1", false },     { 54, "FARLIE4", false },   { 55, "DRIV6", false },
+    { 56, "WUZI2", false },     { 57, "WUZI5", false },     { 58, "SYN1", false },      { 59, "SYN2", false },
+    { 60, "SYN3", false },      { 61, "SYND4", false },     { 62, "SYN6", false },      { 63, "SYN7", false },
+    { 64, "SYN5", false },      { 65, "DRIV2", false },     { 66, "DRIV3", false },     { 67, "STEAL1", false },
+    { 68, "STEAL2", false },    { 69, "STEAL4", false },    { 70, "STEAL5", false },    { 71, "DSKOOL", false },
+    { 72, "ZERO1", false },     { 73, "ZERO2", false },     { 74, "ZERO4", false },     { 75, "TORENO1", false },
+    { 76, "TORENO2", false },   { 77, "DES3", false },      { 78, "DESERT4", false },   { 79, "DESERT6", false },
+    { 80, "DESERT9", false },   { 81, "MAF4", false },      { 82, "DES10", false },     { 83, "DESERT5", false },
+    { 84, "CASINO1", false },   { 85, "CASINO2", false },   { 86, "CASINO3", false },   { 87, "CASINO7", false },
+    { 88, "CASINO4", false },   { 89, "CASINO5", false },   { 90, "CASINO6", false },   { 91, "CASINO9", false },
+    { 92, "CASIN10", false },   { 93, "VCRASH1", false },   { 94, "VCR2", false },      { 95, "DOC2", false },
+    { 96, "HEIST1", false },    { 97, "HEIST3", false },    { 98, "HEIST2", false },    { 99, "HEIST4", false },
+    { 100, "HEIST5", false },   { 101, "HEIST9", false },   { 102, "MANSIO1", false },  { 103, "MANSIO2", false },
+    { 104, "MANSIO3", false },  { 105, "MANSON5", false },  { 106, "GROVE1", false },   { 107, "GROVE2", false },
+    { 108, "RIOT1", false },    { 109, "RIOT2", false },    { 110, "FINALEA", false },  { 111, "FINALEB", false },
+    { 112, "FINALEC", false },
+};
+static const int kMissionNameCount = (int)(sizeof(kMissionNames) / sizeof(kMissionNames[0]));
+enum { kLastStoryMission = 112 };
+
 #undef DBG_H
 #undef DBG_I
 
@@ -591,6 +786,7 @@ static const CarlNXDebugItem *GetCategoryItems(int cat, int *outCount)
     case CAT_TELEPORT:  DBG_RET(kItemsTeleport);
     case CAT_AUDIO:     DBG_RET(kItemsAudio);
     case CAT_SPAWNER:   DBG_RET(kItemsSpawner);
+    case CAT_MISSIONS:  DBG_RET(kItemsMissions);
     default:            DBG_RET(kItemsSettings);
     }
 #undef DBG_RET
@@ -632,6 +828,30 @@ static DWORD s_skinAutoRestoreNextMs = 0;
 enum { kMaxSpawnedPeds = 8, kMinFreePedSlots = 8, kMaxPedModelId = 320 };
 static int32 s_spawnedPedRefs[kMaxSpawnedPeds];
 static int   s_spawnedPedNext = 0;
+
+// STORY CHARACTERS: two ped models of the menu's own, on IDs peds.ide leaves empty. Not the special characters' slots
+// (290 to 299): a mission loads its people over whatever is in those, the model the player wears too. Two, so the next
+// one can load while the player still wears the last
+enum { kStorySlots = 2 };
+static const int32   kStorySlotIds[kStorySlots] = { 273, 289 };
+static CPedModelInfo *s_storyModelInfo[kStorySlots];  // never freed: a destructor at exit would run after the pools
+static int           s_storySlotCharacter[kStorySlots] = { -1, -1 };  // kStoryCharacters index of what a slot has
+static bool          s_storyAvailable[kStoryCharacterCount];
+static bool          s_storyAvailableKnown = false;
+
+// MISSIONS
+enum CarlNXMissionScan
+{
+    MISSION_SCAN_NONE = 0,
+    MISSION_SCAN_OK,
+    MISSION_SCAN_BAD
+};
+static const DWORD kMissionConfirmMs = 5000;
+static int   s_missionScan      = MISSION_SCAN_NONE;
+static char  s_missionScripts[NUM_MULTI_SCRIPTS][SCRIPT_TEXT_LABEL_LENGTH + 1];  // each mission's SCRIPT_NAME
+static int   s_missionArmed     = -1;  // the mission a second A starts, until s_missionArmedMs + kMissionConfirmMs
+static DWORD s_missionArmedMs   = 0;
+static int   s_missionPending   = -1;  // the mission CarlNXDebugMenuTickCheats starts, once the menu is closed
 
 // WORLD
 static int   s_weatherSel = -1;  // -1 = CYCLE [RELEASE]
@@ -795,6 +1015,7 @@ static void SyncActiveCheatMask()
     if (s_godMode)            mask |= DBG_CHEAT_MASK_GOD_MODE;
     if (s_skinHeldModel > 0)  mask |= DBG_CHEAT_MASK_SKIN;
     if (s_kbState == KB_RESULT) mask |= DBG_CHEAT_MASK_KB_RESULT;
+    if (s_missionPending >= 0) mask |= DBG_CHEAT_MASK_MISSION;
     g_carlNXActiveCheatMask = mask;
 }
 
@@ -1290,11 +1511,24 @@ static void TrySkipCurrentMission()
 // clothes onto a non-CJ model, which covers the engine paths that rebuild the player behind our back.
 // ---------------------------------------------------------------------------------------------------------------------
 
+// whether a model ID is one of the menu's own two (EnsureStorySlots), and which. -1: it isn't
+static int FindStorySlot(int32 id)
+{
+    for (int i = 0; i < kStorySlots; i++)
+    {
+        if (kStorySlotIds[i] == id && s_storyModelInfo[i] != NULL && CModelInfo::GetModelInfo(id) == s_storyModelInfo[i])
+            return i;
+    }
+    return -1;
+}
+
 static bool IsSkinnablePedModel(int32 id)
 {
     if (id <= MODEL_CSPLAY || id >= kMaxPedModelId)
         return false;
     if (id >= 290 && id <= 299)  // special-actor slots: empty unless a script loads them
+        return false;
+    if (FindStorySlot(id) >= 0)  // STORY CHARACTERS has these
         return false;
     CBaseModelInfo *pModelInfo = CModelInfo::GetModelInfo(id);
     if (!pModelInfo || pModelInfo->GetModelType() != MI_TYPE_PED)
@@ -1409,7 +1643,7 @@ static void ApplyPlayerSkin(int32 id, const char *name)
         DebugMenuError(err);
         return;
     }
-    if (!IsSkinnablePedModel(id))
+    if (!IsSkinnablePedModel(id) && FindStorySlot(id) < 0)
     {
         DebugMenuError("Not a valid ped model!");
         return;
@@ -1500,6 +1734,138 @@ static bool RestorePlayerCJ(const char *reason)
         ActionLog("SKIN -> CJ (0)");
     PortSwitchLog("[DebugMenu] Player skin -> CJ%s%s", reason ? " reason=" : "", reason ? reason : "");
     return true;
+}
+
+// The two models, made from the first special character's (what a mission's Sweet or Ryder is made with). False when
+// something else, a mod's peds.ide, has one of the IDs
+static bool EnsureStorySlots()
+{
+    for (int i = 0; i < kStorySlots; i++)
+    {
+        const int32 id = kStorySlotIds[i];
+        CBaseModelInfo *pCurrent = CModelInfo::GetModelInfo(id);
+        if (pCurrent != NULL && pCurrent == s_storyModelInfo[i])
+            continue;
+        CBaseModelInfo *pSpecial = CModelInfo::GetModelInfo(MODEL_SPECIAL01);
+        if (pCurrent != NULL || !pSpecial || pSpecial->GetModelType() != MI_TYPE_PED)
+            return false;
+
+        CPedModelInfo *pFrom = (CPedModelInfo *)pSpecial;
+        if (s_storyModelInfo[i] == NULL)
+            s_storyModelInfo[i] = new CPedModelInfo;
+        CPedModelInfo *pInfo = s_storyModelInfo[i];
+        pInfo->Init();
+        pInfo->SetColModel(&CTempColModels::ms_colModelPed1, false);
+        pInfo->SetDefaultPedType(pFrom->GetDefaultPedType());
+        pInfo->SetDefaultPedStats(pFrom->GetDefaultPedStats());
+        pInfo->SetMotionAnimGroup(pFrom->GetMotionAnimGroup());
+        pInfo->SetCanDriveCars(0);
+        pInfo->SetFlags(0);
+        pInfo->SetRadioStations(pFrom->GetFirstRadioStation(), pFrom->GetSecondRadioStation());
+        pInfo->SetRace(pFrom->GetRace());
+        pInfo->SetAudioPedType(pFrom->GetAudioPedType());
+        pInfo->SetFirstVoice(pFrom->GetFirstVoice());
+        pInfo->SetLastVoice(pFrom->GetLastVoice());
+        pInfo->SetNextVoice(pFrom->GetFirstVoice());
+        CModelInfo::SetModelInfo(id, pInfo);
+        s_storySlotCharacter[i] = -1;
+    }
+    return true;
+}
+
+// a mod's peds.ide may give a story character an ID of its own: that one is used then. -1: it has none
+static int32 FindStoryPedId(const char *model)
+{
+    int32 id = -1;
+    if (CModelInfo::GetModelInfo(model, &id) == NULL || !IsSkinnablePedModel(id))
+        return -1;
+    return id;
+}
+
+// looked up once: the images' contents don't change while the game runs
+static bool IsStoryCharacterAvailable(int index)
+{
+    if (!s_storyAvailableKnown)
+    {
+        s_storyAvailableKnown = true;
+        int found = 0;
+        for (int i = 0; i < kStoryCharacterCount; i++)
+        {
+            s_storyAvailable[i] = CStreaming::CarlNXHasExtraModel(kStoryCharacters[i].model) ||
+                                  FindStoryPedId(kStoryCharacters[i].model) >= 0;
+            if (s_storyAvailable[i])
+                found++;
+            else
+                PortSwitchLog("[DebugMenu] Story character model '%s' isn't in the game's images",
+                              kStoryCharacters[i].model);
+        }
+        PortSwitchLog("[DebugMenu] Story characters found: %d of %d", found, kStoryCharacterCount);
+    }
+    return s_storyAvailable[index];
+}
+
+static bool AreStorySlotsTaken()
+{
+    for (int i = 0; i < kStorySlots; i++)
+    {
+        CBaseModelInfo *pModelInfo = CModelInfo::GetModelInfo(kStorySlotIds[i]);
+        if (pModelInfo != NULL && pModelInfo != s_storyModelInfo[i])
+            return true;
+    }
+    return false;
+}
+
+static bool IsWearingStoryCharacter(int playerModel, int index)
+{
+    const int slot = FindStorySlot(playerModel);
+    return slot >= 0 && s_storySlotCharacter[slot] == index;
+}
+
+static void ApplyStoryCharacter(int index)
+{
+    const CarlNXStoryCharacter &character = kStoryCharacters[index];
+    CPlayerPed *pPed = FindPlayerPed();
+    const char *err = GetSkinGuardError(pPed, true);
+    if (err)
+    {
+        DebugMenuError(err);
+        return;
+    }
+    if (IsWearingStoryCharacter((int)pPed->GetModelIndex(), index))
+    {
+        DebugMenuError("Already wearing this skin");
+        return;
+    }
+    if (!IsStoryCharacterAvailable(index))
+    {
+        DebugMenuError("Model not found in gta3.img!");
+        return;
+    }
+    const int32 ownId = FindStoryPedId(character.model);
+    if (ownId >= 0)
+    {
+        ApplyPlayerSkin(ownId, character.label);
+        return;
+    }
+    if (!EnsureStorySlots())
+    {
+        DebugMenuError("Off: a mod uses ped ID 273 or 289");
+        PortSwitchLog("[DebugMenu] Story characters are off: ped ID %d or %d is taken (modded peds.ide?)",
+                      (int)kStorySlotIds[0], (int)kStorySlotIds[1]);
+        return;
+    }
+
+    // the slot the player isn't wearing: nothing else uses either, so its old model has no one left
+    const int slot = FindStorySlot((int32)pPed->GetModelIndex()) == 0 ? 1 : 0;
+    const int32 id = kStorySlotIds[slot];
+    if (s_storyModelInfo[slot]->GetNumRefs() > 0)
+    {
+        DebugMenuError("Skin slot busy, try again");
+        return;
+    }
+    s_storySlotCharacter[slot] = index;
+    CStreaming::RequestSpecialModel(id, character.model, STRFLAG_MISSION_REQUIRED);
+    ApplyPlayerSkin(id, character.label);
 }
 
 static ePedType GetSafeAddPedType(int32 id)
@@ -1686,6 +2052,249 @@ static void TickSkinState(CPlayerPed *pPed)
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
+// MISSIONS: starts a story mission as its trigger in main.scm does (docs/linux-port.md, "A mission from a save"): the
+// trigger's own tests, $ONMISSION set to 1, then LOAD_AND_LAUNCH_MISSION_INTERNAL through the command's own handler.
+// There is one mission script space, so a mission is never started over another: its code would be read over
+// ---------------------------------------------------------------------------------------------------------------------
+
+static bool IsMissionItem(int item)
+{
+    return item >= IT_MI_BASE && item <= IT_MI_BASE + kLastStoryMission;
+}
+
+// Their triggers want CJ in a car (High Stakes' in a low rider), and the script reads that car at once: on foot it is
+// NULL, which crashes PC's code too (CESAR1, docs/journal's hookA)
+static bool DoesMissionNeedCar(int mission)
+{
+    return mission == 36 || mission == 48;
+}
+
+static const char *GetMissionTitle(int mission)
+{
+    const int count = (int)(sizeof(kItemsMissions) / sizeof(kItemsMissions[0]));
+    for (int i = 0; i < count; i++)
+    {
+        if (kItemsMissions[i].id == IT_MI_BASE + mission)
+            return kItemsMissions[i].label;
+    }
+    return "?";
+}
+
+// Every mission's SCRIPT_NAME, from the first 1 KB of its script, read once (on the first A on a mission), and whether
+// kMissionNames' numbers hold in this main.scm. All of them go to carlnx.log
+static void ScanMissionScripts()
+{
+    if (s_missionScan != MISSION_SCAN_NONE)
+        return;
+
+    memset(s_missionScripts, 0, sizeof(s_missionScripts));
+    int count = CTheScripts::NumberOfMissionScripts;
+    if (count > NUM_MULTI_SCRIPTS)
+        count = NUM_MULTI_SCRIPTS;
+
+    CFileMgr::ChangeDir("\\");
+    CFileMgr::SetDir("");
+    s_native file = CFileMgr::OpenFile("data\\script\\main.scm", "rb");
+    if (file <= 0)
+    {
+        PortSwitchLog("[DebugMenu] Missions: main.scm didn't open");
+        return;  // tried again on the next A
+    }
+    for (int i = 0; i < count; i++)
+    {
+        static UInt8 head[1024];
+        CFileMgr::Seek(file, CTheScripts::MultiScriptArray[i].StartOfScriptIndex, 0);
+        const int got = CFileMgr::Read(file, (char *)head, sizeof(head));
+        for (int k = 0; k + 3 + SCRIPT_TEXT_LABEL_LENGTH <= got; k++)
+        {
+            if (head[k] != (COMMAND_SCRIPT_NAME & 0xff) || head[k + 1] != (COMMAND_SCRIPT_NAME >> 8) ||
+                head[k + 2] != ARGLIST_TEXT_LABEL)
+                continue;
+            for (int c = 0; c < SCRIPT_TEXT_LABEL_LENGTH; c++)
+            {
+                const char ch = (char)head[k + 3 + c];
+                if (ch == '\0')
+                    break;
+                s_missionScripts[i][c] = (ch > ' ' && ch < 127) ? ch : '?';
+            }
+            break;
+        }
+    }
+    CFileMgr::CloseFile(file);
+
+    s_missionScan = count > kLastStoryMission ? MISSION_SCAN_OK : MISSION_SCAN_BAD;
+    for (int i = 0; i < kMissionNameCount; i++)
+    {
+        const CarlNXMissionName &known = kMissionNames[i];
+        if (known.index < count && _stricmp(s_missionScripts[known.index], known.name) == 0)
+            continue;
+        PortSwitchLog("[DebugMenu] Missions: %d is '%s', not %s", known.index,
+                      known.index < count ? s_missionScripts[known.index] : "", known.name);
+        if (known.anchor)
+            s_missionScan = MISSION_SCAN_BAD;
+    }
+
+    PortSwitchLog("[DebugMenu] Missions: %d in main.scm, numbers %s", count,
+                  s_missionScan == MISSION_SCAN_OK ? "OK" : "DON'T MATCH PC v1.0 (selector off)");
+    for (int i = 0; i < count; i += 8)
+    {
+        char line[160];
+        int len = 0;
+        line[0] = '\0';
+        for (int k = i; k < i + 8 && k < count; k++)
+            len += snprintf(line + len, sizeof(line) - len, " %d=%s", k, s_missionScripts[k]);
+        PortSwitchLog("[DebugMenu] Missions:%s", line);
+    }
+}
+
+// why no mission can start now, or NULL
+static const char *GetMissionGuardError(CPlayerPed *pPed)
+{
+    if (!pPed)
+        return "No player!";
+    if (CCutsceneMgr::IsCutsceneRunning() || CCutsceneMgr::IsCutsceneProcessing())
+        return "Unavailable during cutscene!";
+    if (CTheScripts::IsPlayerOnAMission())
+        return "Finish or skip this mission first";
+    if (CTheScripts::FailCurrentMission != 0)
+        return "Last mission is still ending...";
+    if (CTheScripts::bAlreadyRunningAMissionScript)
+        return "Another activity's script is running";
+    if (CWorld::Players[0].PlayerState != CPlayerInfo::PLAYERSTATE_PLAYING || !pPed->IsAlive())
+        return "Player is wasted / busted!";
+    if (pPed->m_nPedFlags.bInVehicle || pPed->GetPedState() == PED_DRIVING || FindPlayerVehicle())
+        return "Exit vehicle first";
+    if (pPed->GetPedIntelligence()->GetTaskJetPack())
+        return "Drop Jetpack first";
+    if (CGame::currArea != AREA_MAIN_MAP || pPed->GetAreaCode() != AREA_MAIN_MAP)
+        return "Go outside first";
+    if (CGame::bMissionPackGame || CTheScripts::NumberOfExclusiveMissionScripts > 0)
+        return "Unavailable with a mission pack";
+    if (!CTheScripts::OnAMissionFlag || CTheScripts::pIdleScripts == NULL)
+        return "Game scripts aren't ready";
+    if (!pPed->CanPlayerStartMission())
+        return "Stand still, then try again";
+    return NULL;
+}
+
+// why this mission's script isn't the one in the list, or NULL
+static const char *GetMissionScriptError(int mission)
+{
+    if (s_missionScan == MISSION_SCAN_NONE)
+        return "main.scm couldn't be read!";
+    if (s_missionScan == MISSION_SCAN_BAD)
+        return "Off: main.scm isn't PC v1.0's";
+    if (s_missionScripts[mission][0] == '\0')
+        return "Mission script has no name!";
+    for (int i = 0; i < kMissionNameCount; i++)
+    {
+        if (kMissionNames[i].index == mission && _stricmp(s_missionScripts[mission], kMissionNames[i].name) != 0)
+            return "Mission script doesn't match!";
+    }
+    return NULL;
+}
+
+static bool IsMissionArmed(int mission)
+{
+    return s_missionArmed == mission && (DWORD)(GetTickCount() - s_missionArmedMs) < kMissionConfirmMs;
+}
+
+// A on a mission: the first one asks, the second one closes the menu and leaves the start to CarlNXDebugMenuTickCheats
+static void SelectMission(int mission)
+{
+    if (DoesMissionNeedCar(mission))
+    {
+        s_missionArmed = -1;
+        DebugMenuError("Needs a car: start it at its map marker");
+        return;
+    }
+    const bool confirmed = IsMissionArmed(mission);
+    s_missionArmed = -1;
+    const char *err = GetMissionGuardError(FindPlayerPed());
+    if (!err)
+    {
+        ScanMissionScripts();
+        err = GetMissionScriptError(mission);
+    }
+    if (err)
+    {
+        DebugMenuError(err);
+        return;
+    }
+    if (!confirmed)
+    {
+        s_missionArmed   = mission;
+        s_missionArmedMs = GetTickCount();
+        DebugMenuOk("Save in a spare slot first! A again: START");
+        s_statusUntilMs = s_missionArmedMs + kMissionConfirmMs;
+        return;
+    }
+
+    // the missions dress CJ and play his cutscenes: his own model first
+    if ((int)FindPlayerPed()->GetModelIndex() != MODEL_NULL && !RestorePlayerCJ("mission start"))
+    {
+        DebugMenuError("RESTORE CJ first");
+        return;
+    }
+    s_missionPending = mission;
+    SyncActiveCheatMask();
+    char msg[64];
+    snprintf(msg, sizeof(msg), "Starting: %s", GetMissionTitle(mission));
+    DebugMenuOk(msg);
+    ActionLog("MISSION -> %s", GetMissionTitle(mission));
+    g_carlNXDebugMenuOpen = 0;  // Pad.cpp keeps the held A from the game until it's let go
+}
+
+// from Pad.cpp's tick: before CTheScripts::Process in the frame, so no script is in the middle of a command
+static void StartPendingMission(CPlayerPed *pPed)
+{
+    if (s_missionPending < 0)
+        return;
+    const int mission = s_missionPending;
+    s_missionPending = -1;
+    SyncActiveCheatMask();
+
+    const char *err = GetMissionGuardError(pPed);
+    if (!err)
+        err = GetMissionScriptError(mission);
+    if (!err && (int)pPed->GetModelIndex() != MODEL_NULL)
+        err = "RESTORE CJ first";
+    if (err)
+    {
+        SetDebugStatus(err, true);
+        PortSwitchLog("[DebugMenu] Mission %d (%s) not started: %s", mission, GetMissionTitle(mission), err);
+        return;
+    }
+
+    // $ONMISSION first, as the triggers: from here none of them starts its own
+    Int32 *pOnMission = (Int32 *)&CTheScripts::ScriptSpace[CTheScripts::OnAMissionFlag];
+    *pOnMission = 1;
+
+    static CRunningScript s_trigger;  // never in the lists: it only runs this one command
+    static UInt8 s_code[8];
+    const UInt16 command = COMMAND_LOAD_AND_LAUNCH_MISSION_INTERNAL;
+    const Int32  index   = mission;
+    memcpy(&s_code[0], &command, sizeof(command));
+    s_code[2] = ARGLIST_VALUE;
+    memcpy(&s_code[3], &index, sizeof(index));
+    s_trigger.Init();
+    strcpy(s_trigger.ScriptName, "carlnx");
+    s_trigger.BaseAddressOfThisScript = s_code;
+    s_trigger.PCPointer = s_code;
+    s_trigger.ProcessOneCommand();
+
+    if (!CTheScripts::bAlreadyRunningAMissionScript)
+    {
+        *pOnMission = 0;
+        SetDebugStatus("Mission didn't start!", true);
+        PortSwitchLog("[DebugMenu] Mission %d (%s) didn't start", mission, GetMissionTitle(mission));
+        return;
+    }
+    PortSwitchLog("[DebugMenu] Mission %d (%s) started, script=%s", mission, GetMissionTitle(mission),
+                  s_missionScripts[mission]);
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
 // Item actions
 // ---------------------------------------------------------------------------------------------------------------------
 
@@ -1850,6 +2459,16 @@ static int ExecuteItem(int item)
             SpawnPedInFront(skin.modelId, skin.name);
         else
             ApplyPlayerSkin(skin.modelId, skin.name);
+        return 0;
+    }
+    if (item >= IT_STORY_BASE && item < IT_STORY_BASE + kStoryCharacterCount)
+    {
+        ApplyStoryCharacter(item - IT_STORY_BASE);
+        return 0;
+    }
+    if (IsMissionItem(item))
+    {
+        SelectMission(item - IT_MI_BASE);
         return 0;
     }
     if (item >= IT_SPAWN_BASE && item < IT_SPAWN_BASE + kVehicleSpawnCount)
@@ -2389,6 +3008,57 @@ static void GetItemDisplay(int item, const char *tableLabel, bool sel, const Car
             right = NULL;
         }
     }
+    else if (item >= IT_STORY_BASE && item < IT_STORY_BASE + kStoryCharacterCount)
+    {
+        const int index = item - IT_STORY_BASE;
+        label = kStoryCharacters[index].label;
+        if (IsWearingStoryCharacter(ctx.playerModel, index))
+        {
+            right = "WORN";
+            col   = kColOn;
+        }
+        else if (!IsStoryCharacterAvailable(index))
+        {
+            right = "NOT FOUND";
+            col   = kColDim;
+            dim   = true;
+        }
+        else if (AreStorySlotsTaken() && FindStoryPedId(kStoryCharacters[index].model) < 0)
+        {
+            right = "OFF (MOD)";
+            col   = kColDim;
+            dim   = true;
+        }
+        else
+        {
+            right = sel ? "WEAR" : NULL;
+        }
+    }
+    else if (IsMissionItem(item))
+    {
+        const int mission = item - IT_MI_BASE;
+        if (DoesMissionNeedCar(mission))
+        {
+            right = "NEEDS CAR";
+            col   = kColDim;
+            dim   = true;
+        }
+        else if (ctx.onMission)
+        {
+            right = sel ? "ON MISSION" : NULL;
+            col   = kColDim;
+            dim   = true;
+        }
+        else if (IsMissionArmed(mission))
+        {
+            right = "A: START";
+            col   = kColWarn;
+        }
+        else
+        {
+            right = sel ? "START" : NULL;
+        }
+    }
     else if (item >= IT_SPAWN_BASE && item < IT_SPAWN_BASE + kVehicleSpawnCount)
     {
         label = kVehicleSpawns[item - IT_SPAWN_BASE].name;
@@ -2856,6 +3526,7 @@ void CarlNXDebugMenuDraw()
 extern "C" void CarlNXDebugMenuOnToggle(int open)
 {
     s_touchDragging = false;
+    s_missionArmed  = -1;
     EnsureDebugPrefsLoaded();
     EnsureSelectionInit();
     if (open)
@@ -3107,6 +3778,8 @@ extern "C" void CarlNXDebugMenuTickCheats(void)
         ApplyGodModeFlags(pPed);
     }
     TickSkinState(pPed);
+    if (!g_carlNXDebugMenuOpen)
+        StartPendingMission(pPed);
 }
 
 // osw_linux.cpp's loop, between frames: whether the menu asked for the PC cheat keyboard

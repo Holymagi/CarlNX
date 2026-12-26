@@ -184,6 +184,9 @@ public:
     static void SetModelTxdIsDeletable(int32 index);
     static void SetMissionDoesntRequireModel(int32 index);
     static void RequestSpecialModel(int32 index, const char *pName, int32 flags);
+#ifdef __SWITCH__
+    static bool CarlNXHasExtraModel(const char *pName);  // whether RequestSpecialModel can find the model
+#endif
     static void RequestPlayerSection(int32 index, const char *pName, int32 flags);
     static void RequestFile(int32 index, int32 posn, int32 size, int32 image, int32 flags);
     static void MakeSpaceFor(int32 bytes);
