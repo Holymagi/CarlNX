@@ -1,4 +1,5 @@
 import hashlib
+import json
 import os
 import re
 import shutil
@@ -33,7 +34,7 @@ except ImportError:
 # 1. KONFIGURASI & KONSTANTA
 # ==============================================================================
 class AppConfig:
-    APP_VERSION = "v0.7.0"
+    APP_VERSION = "v0.8.1"
     DISCORD_INVITE_URL = "https://discord.gg/zmZqHVWUhZ"
     # Sole donation link: Indonesia & International (cards, QRIS, e-wallets)
     TAKO_URL = "https://tako.id/hananookleafproject/gift"
@@ -77,6 +78,7 @@ class AppConfig:
             "window_title": f"CarlNX Installer {APP_VERSION} — Project Ganton",
             "header_title": f"CarlNX Installer {APP_VERSION}",
             "nro_name": "gta_sa.nro",
+            "symbols_name": "gta_sa.elf.symbols.txt",
             "folder_name": "CarlNX",
             "project_label": "Project Ganton",
             "support_hint": "Bug reports on Discord must attach carlnx.log + carlnx_install.log.",
@@ -146,8 +148,30 @@ I18N: Dict[str, Dict[str, str]] = {
         "lbl_target": "Target:",
         "ph_sd_dir": "Select SD Card root (e.g. E:\\) or Switch output folder...",
         "chk_copy_nro": "Copy {nro} if available in installer folder",
-        "chk_ps2_available": "Install PS2 Visual Effects (optional — official installer package)",
-        "chk_ps2_unavailable": "Install PS2 Visual Effects (ps2_effects/ folder not available)",
+        "chk_ps2_available": "Install PS2 Visual Effects (optional — from your own ps2_effects/ folder)",
+        "chk_ps2_unavailable": "Install PS2 Visual Effects (optional — needs your own ps2_effects/ folder)",
+        "chk_mods_available": "Install CarlNX-Mods: ASI Loader, ModLoader & CLEO (EXPERIMENTAL)",
+        "chk_mods_unavailable": "Install CarlNX-Mods (EXPERIMENTAL — package not found next to the installer)",
+        "dlg_mods_title": "Experimental Mod Support",
+        "dlg_mods_confirm": (
+            "CarlNX-Mods is EXPERIMENTAL and can crash the game or break a save.\n\n"
+            "Back up switch/CarlNX/user/ (your saves) first, and only use plugins and scripts from people you trust.\n\n"
+            "Continue with mods?"
+        ),
+        "mods_done_hint": "Mods: start 'CarlNX (mods)'. The normal CarlNX icon still starts the game without mods.",
+        "mods_bad_manifest": "The CarlNX-Mods package is damaged or not supported ({detail}). Download it again.",
+        "mods_bad_file": "A file of the CarlNX-Mods package is missing or damaged: {name}. Download it again.",
+        "mods_wrong_game": (
+            "This CarlNX-Mods package ({version}) is for another CarlNX build: {name} is missing or doesn't match.\n"
+            "Use gta_sa.nro and gta_sa.elf.symbols.txt from the CarlNX release the package was made for."
+        ),
+        "log_mods_active": "CarlNX-Mods {version} enabled: {count} files will be installed.",
+        "log_mods_kept": "CarlNX-Mods: kept your own {name}.",
+        "log_mods_old": (
+            "WARNING: CarlNX-Mods plugins from an earlier install are on the SD Card. "
+            "Update them before you start 'CarlNX (mods)' with this gta_sa.nro."
+        ),
+        "log_symbols_missing": "Info: {name} not found next to {nro}, skipping it (only mods need it).",
         "chk_copy_mp3": "Copy MP3 folder to user/User Tracks",
         "ph_mp3_dir": "MP3 folder (optional)",
         "btn_select_mp3": "Select MP3",
@@ -179,6 +203,7 @@ I18N: Dict[str, Dict[str, str]] = {
             "Location: {target_dir}\n"
             "Status: {status}\n"
             "PS2 Effects: {ps2}\n"
+            "CarlNX-Mods: {mods}\n"
             "Log: {log_path}\n\n"
             "{support_msg}\nDon't forget to launch via Title Takeover (hold R)."
         ),
@@ -261,8 +286,30 @@ I18N: Dict[str, Dict[str, str]] = {
         "lbl_target": "Target:",
         "ph_sd_dir": "Pilih root SD Card (contoh: E:\\) atau folder output Switch...",
         "chk_copy_nro": "Salin {nro} jika tersedia di folder installer",
-        "chk_ps2_available": "Install Efek Visual PS2 (opsional — paket resmi installer)",
-        "chk_ps2_unavailable": "Install Efek Visual PS2 (folder ps2_effects/ belum tersedia)",
+        "chk_ps2_available": "Install Efek Visual PS2 (opsional — dari folder ps2_effects/ milikmu)",
+        "chk_ps2_unavailable": "Install Efek Visual PS2 (opsional — perlu folder ps2_effects/ milikmu)",
+        "chk_mods_available": "Install CarlNX-Mods: ASI Loader, ModLoader & CLEO (EKSPERIMENTAL)",
+        "chk_mods_unavailable": "Install CarlNX-Mods (EKSPERIMENTAL — paket tidak ada di sebelah installer)",
+        "dlg_mods_title": "Dukungan Mod Eksperimental",
+        "dlg_mods_confirm": (
+            "CarlNX-Mods masih EKSPERIMENTAL dan bisa membuat game crash atau merusak save.\n\n"
+            "Backup dulu switch/CarlNX/user/ (save kamu), dan pakai plugin serta skrip hanya dari orang yang kamu percaya.\n\n"
+            "Lanjut dengan mod?"
+        ),
+        "mods_done_hint": "Mod: buka 'CarlNX (mods)'. Ikon CarlNX biasa tetap menjalankan game tanpa mod.",
+        "mods_bad_manifest": "Paket CarlNX-Mods rusak atau tidak didukung ({detail}). Unduh ulang paketnya.",
+        "mods_bad_file": "File di paket CarlNX-Mods hilang atau rusak: {name}. Unduh ulang paketnya.",
+        "mods_wrong_game": (
+            "Paket CarlNX-Mods ini ({version}) untuk build CarlNX lain: {name} tidak ada atau tidak cocok.\n"
+            "Pakai gta_sa.nro dan gta_sa.elf.symbols.txt dari rilis CarlNX yang sesuai dengan paket ini."
+        ),
+        "log_mods_active": "CarlNX-Mods {version} aktif: {count} file akan dipasang.",
+        "log_mods_kept": "CarlNX-Mods: {name} milikmu dipertahankan.",
+        "log_mods_old": (
+            "PERINGATAN: Ada plugin CarlNX-Mods dari instalasi sebelumnya di SD Card. "
+            "Perbarui dulu sebelum membuka 'CarlNX (mods)' dengan gta_sa.nro ini."
+        ),
+        "log_symbols_missing": "Info: {name} tidak ada di sebelah {nro}, dilewati (hanya dibutuhkan mod).",
         "chk_copy_mp3": "Salin folder MP3 ke user/User Tracks",
         "ph_mp3_dir": "Folder MP3 (opsional)",
         "btn_select_mp3": "Pilih MP3",
@@ -294,6 +341,7 @@ I18N: Dict[str, Dict[str, str]] = {
             "Lokasi: {target_dir}\n"
             "Status: {status}\n"
             "Efek PS2: {ps2}\n"
+            "CarlNX-Mods: {mods}\n"
             "Log: {log_path}\n\n"
             "{support_msg}\nJangan lupa buka via Title Takeover (tahan R)."
         ),
@@ -498,6 +546,128 @@ class AssetManager:
                     if files:
                         return candidate
         return None
+
+    def find_mods_package(self) -> Optional[str]:
+        # Paket CarlNX-Mods dirilis terpisah: folder "CarlNX-Mods*" di sebelah installer (atau satu tingkat di atasnya).
+        # Extract zip di Windows sering membuat folder ganda, jadi satu tingkat di dalamnya juga dicek
+        for directory in self.base_dirs:
+            for parent in (directory, os.path.normpath(os.path.join(directory, ".."))):
+                outer = self._mods_named_dirs(parent)
+                for candidate in outer + [inner for d in outer for inner in self._mods_named_dirs(d)]:
+                    if os.path.isfile(os.path.join(candidate, ModPackage.MANIFEST_NAME)):
+                        return candidate
+        return None
+
+    @staticmethod
+    def _mods_named_dirs(parent: str) -> List[str]:
+        try:
+            names = sorted(os.listdir(parent), reverse=True)
+        except OSError:
+            return []
+        return [
+            os.path.join(parent, name)
+            for name in names
+            if name.lower().startswith("carlnx-mods") and os.path.isdir(os.path.join(parent, name))
+        ]
+
+
+# ==============================================================================
+# 2b. PAKET CARLNX-MODS (OPSIONAL, EKSPERIMENTAL)
+# ==============================================================================
+def sha256_file(path: str) -> str:
+    digest = hashlib.sha256()
+    with open(path, "rb") as f:
+        for buf in iter(lambda: f.read(AppConfig.COPY_CHUNK_BYTES), b""):
+            digest.update(buf)
+    return digest.hexdigest()
+
+
+class ModPackageError(Exception):
+    """Kesalahan paket mod; i18n_key & kwargs dipakai untuk pesan ke user."""
+
+    def __init__(self, i18n_key: str, **kwargs):
+        super().__init__(tr("EN", i18n_key, **kwargs))
+        self.i18n_key = i18n_key
+        self.kwargs = kwargs
+
+
+class ModPackage:
+    """Paket CarlNX-Mods: carlnx_mods.json + isi SD Card (switch/...).
+
+    Plugin memakai fungsi dan struktur game langsung, jadi satu paket hanya untuk satu build gta_sa.nro. Karena itu
+    carlnx_mods.json memuat SHA-256 gta_sa.nro & gta_sa.elf.symbols.txt pasangannya, selain SHA-256 tiap file paket.
+    """
+
+    MANIFEST_NAME = "carlnx_mods.json"
+    LOADER_PATH = "switch/CarlNX-ASI/CarlNX-ASI.nro"
+    PLUGIN_FOLDERS = {"switch/CarlNX/modloader.asi": "modloader", "switch/CarlNX/cleo.asi": "cleo"}
+    # Isi folder ini milik user: file yang sudah ada tidak pernah ditimpa
+    USER_PREFIXES = ("switch/CarlNX/modloader/", "switch/CarlNX/cleo/")
+
+    def __init__(self, root: str):
+        self.root = root
+        try:
+            with open(os.path.join(root, self.MANIFEST_NAME), "r", encoding="utf-8-sig") as f:
+                data = json.load(f)
+            if data["schema_version"] != 1:
+                raise ValueError(f"schema_version {data['schema_version']}")
+            self.version = str(data["version"])
+            self.game_hashes = {
+                name: self._checked_hash(data["game"][name]) for name in ("gta_sa.nro", "gta_sa.elf.symbols.txt")
+            }
+            self.files = {self._checked_path(e["path"]): self._checked_hash(e["sha256"]) for e in data["files"]}
+            if self.LOADER_PATH not in self.files or not any(p in self.files for p in self.PLUGIN_FOLDERS):
+                raise ValueError("CarlNX-ASI.nro / .asi")
+        except (OSError, ValueError, KeyError, TypeError, AttributeError) as exc:
+            raise ModPackageError("mods_bad_manifest", detail=f"{type(exc).__name__}: {exc}") from exc
+
+    @staticmethod
+    def _checked_hash(value: str) -> str:
+        if not re.fullmatch(r"[0-9a-fA-F]{64}", value):
+            raise ValueError("sha256")
+        return value.lower()
+
+    @classmethod
+    def _checked_path(cls, path: str) -> str:
+        # Hanya file yang memang milik paket mod: tidak pernah gta_sa.nro, data game, atau user/ (save & setting)
+        allowed = path == cls.LOADER_PATH or path in cls.PLUGIN_FOLDERS or path.startswith(cls.USER_PREFIXES)
+        parts = path.split("/")
+        if not allowed or any(p in ("", ".", "..") or p != p.rstrip(". ") for p in parts) or re.search(r'[\\:*?"<>|]', path):
+            raise ValueError(f"path {path!r}")
+        return path
+
+    def verify_game(self, nro_path: Optional[str], symbols_path: Optional[str]) -> None:
+        for name, path in (("gta_sa.nro", nro_path), ("gta_sa.elf.symbols.txt", symbols_path)):
+            if not path or not os.path.isfile(path) or sha256_file(path) != self.game_hashes[name]:
+                raise ModPackageError("mods_wrong_game", version=self.version, name=name)
+
+    def plan_copy(self, target_dir: str) -> Tuple[List[Tuple[str, str]], List[str]]:
+        """Hasil: (file yang disalin, file milik user yang dipertahankan). target_dir = .../switch/CarlNX."""
+        switch_dir = os.path.dirname(os.path.normpath(target_dir))
+        copies: List[Tuple[str, str]] = []
+        kept: List[str] = []
+        for path, expected in self.files.items():
+            src = os.path.join(self.root, *path.split("/"))
+            if not os.path.isfile(src) or sha256_file(src) != expected:
+                raise ModPackageError("mods_bad_file", name=path)
+            if path.startswith("switch/CarlNX-ASI/"):
+                dst = os.path.join(switch_dir, *path.split("/")[1:])
+            else:
+                dst = os.path.join(target_dir, *path.split("/")[2:])
+            if path.startswith(self.USER_PREFIXES) and os.path.exists(dst):
+                kept.append(path[len("switch/CarlNX/"):])
+            else:
+                copies.append((src, dst))
+        return copies, kept
+
+    def make_user_folders(self, target_dir: str) -> None:
+        for plugin, folder in self.PLUGIN_FOLDERS.items():
+            if plugin in self.files:
+                os.makedirs(os.path.join(target_dir, folder), exist_ok=True)
+
+    @classmethod
+    def has_installed_plugins(cls, target_dir: str) -> bool:
+        return any(os.path.isfile(os.path.join(target_dir, p.rsplit("/", 1)[1])) for p in cls.PLUGIN_FOLDERS)
 
 
 # ==============================================================================
@@ -917,6 +1087,8 @@ class InstallLogWriter:
         mp3_copied: bool,
         ps2_effects_installed: bool,
         copied_files_count: int,
+        symbols_copied: bool = False,
+        mods_version: Optional[str] = None,
     ) -> str:
         os.makedirs(target_dir, exist_ok=True)
         log_path = os.path.join(target_dir, "carlnx_install.log")
@@ -949,6 +1121,8 @@ class InstallLogWriter:
             f"nro_copied={nro_copied}",
             f"mp3_copied={mp3_copied}",
             f"ps2_effects_installed={ps2_effects_installed}",
+            f"symbols_copied={symbols_copied}",
+            f"carlnx_mods={mods_version or 'none'}",
             f"machine_id_hash={machine_hash}",
             "[DUMP_FILE_MANIFEST]",
             *manifest_lines,
@@ -975,6 +1149,7 @@ class CarlNXInstallerApp(ctk.CTk):
         self.assets = AssetManager()
         self.available_profiles = AppConfig.get_available_profiles()
         self.ps2_effects_dir = self.assets.find_ps2_effects_dir()
+        self.mods_dir = self.assets.find_mods_package()
 
         self.validation = ValidationResult()
         self.is_installing = False
@@ -990,6 +1165,7 @@ class CarlNXInstallerApp(ctk.CTk):
         self.sdcard_dir_var = ctk.StringVar(value="")
         self.install_nro_var = ctk.BooleanVar(value=True)
         self.install_ps2_var = ctk.BooleanVar(value=False)
+        self.install_mods_var = ctk.BooleanVar(value=False)
         self.copy_mp3_var = ctk.BooleanVar(value=False)
         self.mp3_dir_var = ctk.StringVar(value="")
 
@@ -1315,6 +1491,15 @@ class CarlNXInstallerApp(ctk.CTk):
         )
         self.ps2_checkbox.grid(row=1, column=0, columnspan=3, pady=(0, 8), sticky="w")
 
+        self.mods_checkbox = ctk.CTkCheckBox(
+            opts,
+            text="",
+            variable=self.install_mods_var,
+            fg_color="#B45309",
+            hover_color="#92400E",
+        )
+        self.mods_checkbox.grid(row=2, column=0, columnspan=3, pady=(0, 8), sticky="w")
+
         self.mp3_checkbox = ctk.CTkCheckBox(
             opts,
             text=self._t("chk_copy_mp3"),
@@ -1322,10 +1507,10 @@ class CarlNXInstallerApp(ctk.CTk):
             fg_color="#16A34A",
             hover_color="#15803D",
         )
-        self.mp3_checkbox.grid(row=2, column=0, padx=(0, 8), sticky="w")
+        self.mp3_checkbox.grid(row=3, column=0, padx=(0, 8), sticky="w")
 
         self.mp3_entry = ctk.CTkEntry(opts, textvariable=self.mp3_dir_var, placeholder_text=self._t("ph_mp3_dir"))
-        self.mp3_entry.grid(row=2, column=1, padx=4, sticky="ew")
+        self.mp3_entry.grid(row=3, column=1, padx=4, sticky="ew")
         self.browse_mp3_btn = ctk.CTkButton(
             opts,
             text=self._t("btn_select_mp3"),
@@ -1334,7 +1519,7 @@ class CarlNXInstallerApp(ctk.CTk):
             hover_color="#334155",
             command=self._browse_mp3_dir,
         )
-        self.browse_mp3_btn.grid(row=2, column=2, padx=(6, 0), sticky="e")
+        self.browse_mp3_btn.grid(row=3, column=2, padx=(6, 0), sticky="e")
 
         # --- SECTION 3: LOG, PROGRESS BAR & INSTALL ---
         log_card = ctk.CTkFrame(
@@ -1508,6 +1693,14 @@ class CarlNXInstallerApp(ctk.CTk):
         self.badge_label.configure(text=prof["project_label"])
         self.nro_checkbox.configure(text=self._t("chk_copy_nro", nro=nro_name))
 
+        mods_ok = bool(self.mods_dir and prof.get("symbols_name"))
+        if not mods_ok:
+            self.install_mods_var.set(False)
+        self.mods_checkbox.configure(
+            text=self._t("chk_mods_available" if mods_ok else "chk_mods_unavailable"),
+            state="normal" if mods_ok else "disabled",
+        )
+
         sd_root = self.sdcard_dir_var.get().strip().strip('"')
         if sd_root and os.path.isdir(sd_root):
             resolved = self._resolve_target_dir(sd_root, prof)
@@ -1608,6 +1801,12 @@ class CarlNXInstallerApp(ctk.CTk):
                 messagebox.showwarning(self._t("dlg_bad_mp3_title"), self._t("dlg_bad_mp3_msg"))
                 return
 
+        install_mods = self.install_mods_var.get()
+        if install_mods and not messagebox.askyesno(
+            self._t("dlg_mods_title"), self._t("dlg_mods_confirm"), icon="warning", default="no"
+        ):
+            return
+
         game_dir = self.game_dir_var.get().strip().strip('"')
         profile_name = self.selected_profile_var.get()
         prof = self._get_profile_config()
@@ -1623,7 +1822,7 @@ class CarlNXInstallerApp(ctk.CTk):
         self._update_progress_i18n(0.0, "prog_preparing")
         threading.Thread(
             target=self._run_install_process,
-            args=(sd_root, game_dir, profile_name, prof, install_ps2, install_nro, copy_mp3, mp3_src_dir),
+            args=(sd_root, game_dir, profile_name, prof, install_ps2, install_nro, copy_mp3, mp3_src_dir, install_mods),
             daemon=True,
         ).start()
 
@@ -1694,6 +1893,7 @@ class CarlNXInstallerApp(ctk.CTk):
         install_nro: bool,
         copy_mp3: bool,
         mp3_src: str,
+        install_mods: bool = False,
     ):
         try:
             target_dir = self._resolve_target_dir(sd_root, prof)
@@ -1746,13 +1946,48 @@ class CarlNXInstallerApp(ctk.CTk):
 
             # 4. Binary .nro (jika ada & dicentang)
             nro_copied = False
+            symbols_copied = False
+            symbols_name = prof.get("symbols_name")
+            # Pasangan yang akan ada di SD Card setelah instalasi (dari installer, atau yang sudah ada di sana)
+            final_nro = os.path.join(target_dir, prof["nro_name"])
+            final_symbols = os.path.join(target_dir, symbols_name) if symbols_name else None
             if install_nro:
                 candidate_nro = self.assets.find_nro_source(prof["nro_name"], prof.get("folder_name", "CarlNX"))
                 if candidate_nro:
-                    files_to_copy.append((candidate_nro, os.path.join(target_dir, prof["nro_name"])))
+                    files_to_copy.append((candidate_nro, final_nro))
+                    final_nro = candidate_nro
                     nro_copied = True
+                    # Symbols harus dari build yang sama, jadi hanya diambil dari folder .nro itu sendiri
+                    if symbols_name and final_symbols:
+                        candidate_symbols = os.path.join(os.path.dirname(candidate_nro), symbols_name)
+                        if os.path.isfile(candidate_symbols):
+                            files_to_copy.append((candidate_symbols, final_symbols))
+                            final_symbols = candidate_symbols
+                            symbols_copied = True
+                        else:
+                            self._append_log(self._t("log_symbols_missing", name=symbols_name, nro=prof["nro_name"]))
                 else:
                     self._append_log(self._t("log_nro_missing", nro=prof["nro_name"]))
+
+            # 4b. CarlNX-Mods (opsional): dicek seluruhnya sebelum ada satu file pun yang disalin
+            mods: Optional[ModPackage] = None
+            if install_mods and self.mods_dir and symbols_name:
+                try:
+                    mods = ModPackage(self.mods_dir)
+                    mods.verify_game(final_nro, final_symbols)
+                    mod_copies, mod_kept = mods.plan_copy(target_dir)
+                except ModPackageError as mod_exc:
+                    reason = self._t(mod_exc.i18n_key, **mod_exc.kwargs)
+                    self._append_log(self._t("log_aborted", reason=reason.replace("\n", " ")))
+                    self.after(0, lambda: self._update_progress_i18n(0.0, "prog_cancelled"))
+                    self.after(0, lambda r=reason: messagebox.showerror(self._t("dlg_mods_title"), r))
+                    return
+                files_to_copy.extend(mod_copies)
+                self._append_log(self._t("log_mods_active", version=mods.version, count=len(mod_copies)))
+                for kept_name in mod_kept:
+                    self._append_log(self._t("log_mods_kept", name=kept_name))
+            elif nro_copied and symbols_name and ModPackage.has_installed_plugins(target_dir):
+                self._append_log(self._t("log_mods_old"))
 
             # 5. MP3 User Tracks (opsional — target resmi: <target_dir>/user/User Tracks)
             mp3_copied = False
@@ -1831,6 +2066,9 @@ class CarlNXInstallerApp(ctk.CTk):
                 )
                 return
 
+            if mods is not None:
+                mods.make_user_folders(target_dir)
+
             # 5b. Auto-patch intro WM & Community QR ke salinan models/txd/loadscs.txd (khusus CarlNX)
             if patch_loadscs_txd is not None and prof.get("folder_name") == "CarlNX":
                 eax_img, nv_img = self.assets.find_splash_assets()
@@ -1860,6 +2098,8 @@ class CarlNXInstallerApp(ctk.CTk):
                 mp3_copied=mp3_copied,
                 ps2_effects_installed=ps2_effects_installed,
                 copied_files_count=total_files,
+                symbols_copied=symbols_copied,
+                mods_version=mods.version if mods is not None else None,
             )
 
             elapsed_total = time.monotonic() - start_time
@@ -1874,6 +2114,8 @@ class CarlNXInstallerApp(ctk.CTk):
                     if self.validation.support_eligible
                     else self._t("support_void_note")
                 )
+                if mods is not None:
+                    support_msg += "\n" + self._t("mods_done_hint")
                 ps2_label = self._t("val_yes") if ps2_effects_installed else self._t("val_no")
                 messagebox.showinfo(
                     self._t("dlg_done_title"),
@@ -1885,6 +2127,7 @@ class CarlNXInstallerApp(ctk.CTk):
                         target_dir=target_dir,
                         status=self.validation.status,
                         ps2=ps2_label,
+                        mods=mods.version if mods is not None else self._t("val_no"),
                         log_path=log_path,
                         support_msg=support_msg,
                     ),
@@ -1908,8 +2151,153 @@ class CarlNXInstallerApp(ctk.CTk):
             self.after(0, lambda: self.install_btn.configure(state="normal" if self.validation.valid else "disabled"))
 
 
+def _self_test_install(tmpdir: str) -> List[str]:
+    """Menjalankan proses instalasi sungguhan di folder sementara: vanilla, dengan mod, dan paket mod yang ditolak."""
+    global messagebox
+    failed: List[str] = []
+
+    def check(ok: bool, label: str) -> None:
+        if not ok:
+            failed.append(label)
+
+    def put(root: str, path: str, data: bytes) -> str:
+        full = os.path.join(root, *path.split("/"))
+        os.makedirs(os.path.dirname(full), exist_ok=True)
+        with open(full, "wb") as f:
+            f.write(data)
+        return full
+
+    def tree(root: str) -> Dict[str, str]:
+        return {
+            os.path.relpath(os.path.join(cur, n), root).replace("\\", "/"): sha256_file(os.path.join(cur, n))
+            for cur, _dirs, names in os.walk(root)
+            for n in names
+        }
+
+    class SilentBox:
+        errors = 0
+
+        def showerror(self, *_args, **_kwargs):
+            self.errors += 1
+
+        def showinfo(self, *_args, **_kwargs):
+            pass
+
+    game = os.path.join(tmpdir, "e2e_game")
+    for folder in AppConfig.FOLDERS_TO_COPY:
+        put(game, f"{folder}/file.bin", folder.encode())
+    put(game, "stream.ini", b"memory 13500\n")
+
+    bundle = os.path.join(tmpdir, "e2e_bundle")
+    nro = put(bundle, "gta_sa.nro", b"NRO0 v0.8.1")
+    symbols = put(bundle, "gta_sa.elf.symbols.txt", b"# symbols v0.8.1\n")
+
+    sd = os.path.join(tmpdir, "e2e_sd")
+    put(sd, "switch/CarlNX/user/GTASAsf1.b", b"SAVE")
+    put(sd, "switch/CarlNX/user/settings.ini", b"MINE")
+    put(sd, "switch/CarlNX/gta_sa.nro", b"NRO0 old")
+    user_files = {k: v for k, v in tree(sd).items() if "/user/" in k}
+
+    package = os.path.join(tmpdir, "e2e_parent", "CarlNX-Mods_v0.8.1", "CarlNX-Mods_v0.8.1")
+    content = {
+        "switch/CarlNX-ASI/CarlNX-ASI.nro": b"NRO0 loader",
+        "switch/CarlNX/modloader.asi": b"modloader",
+        "switch/CarlNX/cleo.asi": b"cleo",
+        "switch/CarlNX/modloader/modloader.ini": b"default ini",
+    }
+    entries = [{"path": p, "sha256": sha256_file(put(package, p, data))} for p, data in content.items()]
+    manifest = {
+        "schema_version": 1,
+        "version": "0.8.1",
+        "game": {"gta_sa.nro": sha256_file(nro), "gta_sa.elf.symbols.txt": sha256_file(symbols)},
+        "files": entries,
+    }
+
+    def write_manifest(**changes) -> None:
+        put(package, ModPackage.MANIFEST_NAME, json.dumps(dict(manifest, **changes)).encode("utf-8"))
+
+    write_manifest()
+
+    real_box, box = messagebox, SilentBox()
+    messagebox = box
+    app = CarlNXInstallerApp()
+    try:
+        app.withdraw()
+        check(not app.install_mods_var.get(), "mods option is not OFF by default")
+        app.mods_dir = None
+        app._apply_profile_ui()
+        check(app.mods_checkbox.cget("state") == "disabled", "mods option enabled without a package")
+
+        app.assets.base_dirs = [os.path.join(tmpdir, "e2e_parent", "CarlNX_Installer")]
+        app.mods_dir = app.assets.find_mods_package()
+        check(app.mods_dir is not None and os.path.samefile(app.mods_dir, package), "mods package not found")
+        app._apply_profile_ui()
+        check(app.mods_checkbox.cget("state") == "normal", "mods option disabled with a package")
+
+        app.assets.find_nro_source = lambda *_args: nro  # type: ignore[method-assign]
+        app.validation = ValidationResult(valid=True, status="CLEAN", support_eligible=True)
+        profile = "Standard (CarlNX)"
+
+        def install(with_mods: bool) -> Dict[str, str]:
+            app._run_install_process(
+                sd, game, profile, AppConfig.BUILD_PROFILES[profile], False, True, False, "", with_mods
+            )
+            app.update()
+            return tree(sd)
+
+        # Paket yang ditolak tidak boleh mengubah apa pun di SD Card
+        before = tree(sd)
+        put(package, "switch/CarlNX/cleo.asi", b"damaged")
+        check(install(True) == before and box.errors == 1, "damaged plugin was not refused")
+        put(package, "switch/CarlNX/cleo.asi", content["switch/CarlNX/cleo.asi"])
+        write_manifest(game={"gta_sa.nro": "0" * 64, "gta_sa.elf.symbols.txt": sha256_file(symbols)})
+        check(install(True) == before and box.errors == 2, "package for another gta_sa.nro was not refused")
+        write_manifest(game={"gta_sa.nro": sha256_file(nro), "gta_sa.elf.symbols.txt": "0" * 64})
+        check(install(True) == before and box.errors == 3, "package for other symbols was not refused")
+        for bad in (
+            "switch/CarlNX/user/GTASAsf1.b", "switch/CarlNX/gta_sa.nro", "switch/CarlNX/cleo/../user/GTASAsf1.b",
+            "switch/CarlNX/cleo/..\\..\\x", "switch/CarlNX/cleo/.. /x", "C:/x", "/x", "switch/CarlNX/cleo/",
+        ):
+            write_manifest(files=entries + [{"path": bad, "sha256": "0" * 64}])
+            try:
+                ModPackage(package)
+                failed.append(f"package path accepted: {bad!r}")
+            except ModPackageError:
+                pass
+        write_manifest()
+
+        # Tanpa mod, di atas instalasi lama
+        after = install(False)
+        check(box.errors == 3, "vanilla install failed")
+        check(after.get("switch/CarlNX/gta_sa.nro") == sha256_file(nro), "gta_sa.nro not updated")
+        check(after.get("switch/CarlNX/gta_sa.elf.symbols.txt") == sha256_file(symbols), "symbols not installed")
+        check(all(f"switch/CarlNX/{f}/file.bin" in after for f in AppConfig.FOLDERS_TO_COPY), "game files missing")
+        check(not any(p in after for p in content), "mod files installed without the option")
+
+        # Dengan mod: modloader.ini milik user tetap, sisanya terpasang
+        own_ini = put(sd, "switch/CarlNX/modloader/modloader.ini", b"my own ini")
+        after = install(True)
+        check(box.errors == 3, "install with mods failed")
+        for entry in entries:
+            if entry["path"].endswith("modloader.ini"):
+                check(after.get(entry["path"]) == sha256_file(own_ini) != entry["sha256"], "user's modloader.ini replaced")
+            else:
+                check(after.get(entry["path"]) == entry["sha256"], f"not installed: {entry['path']}")
+        check(os.path.isdir(os.path.join(sd, "switch", "CarlNX", "cleo")), "cleo folder not made")
+        check({k: v for k, v in after.items() if "/user/" in k} == user_files, "user/ was changed")
+        with open(os.path.join(sd, "switch", "CarlNX", "carlnx_install.log"), encoding="utf-8") as f:
+            log_text = f.read()
+        check("\ncarlnx_mods=0.8.1\n" in log_text and "\nsymbols_copied=True\n" in log_text, "log lacks mods/symbols")
+        install(False)
+        check(tr("EN", "log_mods_old") in app.log_box.get("1.0", "end"), "no warning about older plugins")
+    finally:
+        messagebox = real_box
+        app.destroy()
+
+    return failed
+
+
 def _run_self_test(out_path: str) -> int:
-    import json
     import struct
     import tempfile
 
@@ -1930,6 +2318,7 @@ def _run_self_test(out_path: str) -> int:
         "txd_patch_ok": False,
         "txd_patched_names": [],
         "nro_lookup_ok": False,
+        "install_and_mods_ok": False,
         "errors": [],
     }
     errors: List[str] = report["errors"]  # type: ignore[assignment]
@@ -1945,6 +2334,20 @@ def _run_self_test(out_path: str) -> int:
         report["_ssl_excluded"] = False
     except ImportError:
         report["_ssl_excluded"] = True
+
+    # Installer publik tidak boleh membawa file game: opsi PS2 memakai folder milik user sendiri
+    game_files = []
+    if getattr(sys, "_MEIPASS", None):
+        for cur_root, _dirs, files in os.walk(sys._MEIPASS):
+            game_files += [
+                os.path.relpath(os.path.join(cur_root, name), sys._MEIPASS)
+                for name in files
+                if name.lower() == "timecyc.dat"
+                or name.lower().endswith((".txd", ".fxp", ".ipl", ".ide", ".dff", ".col", ".ifp", ".img", ".gxt", ".scm"))
+            ]
+    report["bundled_game_files"] = game_files
+    if game_files:
+        errors.append(f"game files are bundled: {game_files}")
 
     app: Optional[CarlNXInstallerApp] = None
     try:
@@ -2065,7 +2468,7 @@ def _run_self_test(out_path: str) -> int:
             os.makedirs(os.path.dirname(nro_rel), exist_ok=True)
             with open(nro_rel, "wb") as f:
                 f.write(b"NRO0")
-            sub_dir = os.path.join(tmpdir, "bundle_root", "CarlNX_Installer_v0.7.0")
+            sub_dir = os.path.join(tmpdir, "bundle_root", f"CarlNX_Installer_{AppConfig.APP_VERSION}")
             os.makedirs(sub_dir, exist_ok=True)
             am = AssetManager()
             am.base_dirs = [sub_dir]
@@ -2077,6 +2480,13 @@ def _run_self_test(out_path: str) -> int:
                 errors.append(f"find_nro_source relative lookup mismatch: got={found_nro!r}, expected={nro_rel!r}")
         except Exception as exc:
             errors.append(f"find_nro_source test failed: {exc}")
+
+        try:
+            install_errors = _self_test_install(tmpdir)
+            report["install_and_mods_ok"] = not install_errors
+            errors.extend(f"install test: {e}" for e in install_errors)
+        except Exception as exc:
+            errors.append(f"install test failed: {type(exc).__name__}: {exc}")
 
     report["ok"] = len(errors) == 0
     out_dir = os.path.dirname(os.path.abspath(out_path))

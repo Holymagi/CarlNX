@@ -73,3 +73,5 @@ tools/installer/dist/
 tools/installer/build/
 tools/installer/*.spec
 
+# game files for the PS2 option: each user brings their own
+tools/installer/ps2_effects/
