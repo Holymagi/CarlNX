@@ -15,7 +15,7 @@
 
 <p>
   <a href="https://github.com/Holymagi/CarlNX/releases">
-    <img src="https://img.shields.io/badge/发布版本-v0.8.0%20BETA-brightgreen?style=for-the-badge&logo=github" alt="v0.8.0 BETA">
+    <img src="https://img.shields.io/badge/发布版本-v0.8.1%20BETA-brightgreen?style=for-the-badge&logo=github" alt="v0.8.1 BETA">
   </a>
   <a href="https://github.com/Holymagi/GantonLauncher/releases">
     <img src="https://img.shields.io/badge/OTA%20更新器-GantonLauncher-0070D1?style=for-the-badge&logo=nintendoswitch&logoColor=white" alt="GantonLauncher">
@@ -60,9 +60,17 @@
 
 ---
 
-## ✨ 亮点特性（`v0.8.0 BETA`）
+## ✨ 亮点特性（`v0.8.1 BETA`）
 
-### `v0.8.0 BETA` 新增内容
+### `v0.8.1 BETA` 新增内容
+- **正确的 16:9 宽屏：** HUD、雷达、菜单文字与暂停地图保持 4:3 比例，不再被拉伸。`WIDESCREEN` 现在默认开启；关闭后恢复旧的拉伸效果。
+- **更完整的调试菜单（`L3 + R3`）：** 101 个剧情任务、31 个剧情角色皮肤、游戏内室内场景、35 个传送点、**Freecam** 自由视角，以及跟随主机时间的时钟。`Skip Mission` 更名为 `Cancel Mission`，因为该选项一直是以失败结束任务。
+- **更流畅的流式加载：** 在完整内存模式下，流式加载最多可使用 128 MB（此前为 50 MB），已删除贴图的内存会被重复利用。扩大后的出入口池仍保持 PC v1.0 存档格式。
+- **更快退出与更安全的启动：** 从 Title Takeover 或 forwarder 退出时，不到一秒即可直接返回 HOME 菜单。若缺少游戏文件，屏幕会列出缺失文件，而不再停在黑屏。
+- **PC 安装器可选 Mod 支持（实验性）：** 通过独立的 [`CarlNX-Mods`](https://github.com/Holymagi/CarlNX-Mods) 包安装 ASI Loader、ModLoader 与 CLEO，默认关闭。
+- **诊断：** 保留最近五份日志，并能更可靠地识别模拟器环境。新安装默认关闭 SaltyNX 悬浮窗数据上报。
+
+### 来自 `v0.8.0 BETA`
 - **自定义按键映射：** `MODERN` 与 `PS2 CLASSIC` 布局均支持步行与载具独立映射，可在游戏内直接设置，Switch 按键图标随布局同步更新，并保存至 `settings.ini`。
 - **可选陀螺仪瞄准：** 支持自由瞄准与瞄准镜武器（默认关闭），可调节灵敏度（`50–300%`）与 Y 轴反转；不影响步行、驾驶与锁定瞄准。
 - **贴图上传缓冲池：** 复用不超过 64 KB 的 Mesa 上传缓冲区，减少流式加载与区域切换时的卡顿。
@@ -85,27 +93,27 @@
 
 ---
 
-## 📊 当前状态（`v0.8.0 BETA`）
+## 📊 当前状态（`v0.8.1 BETA`）
 
 | 模块 | 状态 | 说明 |
 | :--- | :---: | :--- |
-| **启动与显示** | ✅ | 通过 Title Takeover 稳定启动；自动适配 **掌机 720p / 底座 1080p**；原生 RenderWare 启动画面 |
+| **启动与显示** | ✅ | 通过 Title Takeover 稳定启动；自动适配 **掌机 720p / 底座 1080p**；HUD、菜单与地图在 16:9 下保持正确比例；原生 RenderWare 启动画面 |
 | **开场视频（`Logo.mpg` / `GTAtitles.mpg`）** | ✅ | 使用固定版本 MIT `pl_mpeg` 原生播放（Switch V2 默认频率 0 丢帧；缺失时 BYOA 安全回退） |
 | **游戏实机 / 自由漫游与小游戏** | ✅ | 稳定的 `cdstream`（`pread` + 互斥锁）；修复渲染队列溢出；**58–60 FPS**（轻度超频）/ **平均 46–52 FPS**（默认频率）；跳跳车锁定 **30.0 FPS**；相机图库 **142–153 ms** |
 | **音频（音效、对话与电台）** | ✅ | **OpenAL Soft 1.21.1** + **Vorbis** 直接读取 PC v1.0 `audio/`；原生 **`48000 Hz`** 输出；非阻塞切台（`openal main=0 ms`）并修复室内静音卡顿 |
 | **Walkman 模式（步行电台）** | ✅ | 步行时复用原生电台流（调试菜单 `AUDIO` 页），进入室内自动让位环境音，载具衔接并保存至 `settings.ini` |
 | **自定义电台（User Tracks）** | ✅ | 支持 `user/User Tracks/` 中的 `.mp3`（`dr_mp3` + 寻址表）、`.ogg`、`.wav`；防快速切歌崩溃及 `GetBeatInfo` 修复 |
 | **掌机触屏操作** | ✅ | 原生 C11 `libnx` 触控支持暂停/主菜单、地图（平移/缩放/标点）与调试菜单；隐藏 PC 光标；游玩中及底座模式禁用 |
-| **调试、秘籍、换肤与刷车菜单** | ✅ | 按 **`L3 + R3`** 呼出双栏面板，支持 `swkbd` 输入 PC 秘籍、17 个载具秘籍 + 喷气背包、**快捷刷车器**（`46` 个验证 ID）、**NPC 生成与安全换肤**（`RESTORE CJ`） |
+| **调试、秘籍、换肤与刷车菜单** | ✅ | 按 **`L3 + R3`** 呼出双栏面板，支持 `swkbd` 输入 PC 秘籍、17 个载具秘籍 + 喷气背包、**快捷刷车器**（`46` 个验证 ID）、**NPC 生成与安全换肤**（`RESTORE CJ`）、**任务选择器**（101 个）、剧情角色（31 个）、**室内场景**、35 个传送点与 **Freecam** |
 | **存档 / 读档与覆盖** | ✅ | 原子化 `sdmc:/` 读写 — 支持全部 **8 个 PC v1.0 存档槽**（`GTASAsf1..8.b`）及 `settings.ini`（100% 兼容 PC v1.0） |
 | **操控、战斗与震动** | ✅ | 2D 圆形摇杆死区、**`MODERN` / `PS2 CLASSIC`** 布局切换、校准线性 `ZL`/`ZR` 扳机、HD 震动、Switch 图标及狙击镜武器支持、分模式按键映射与可选陀螺仪瞄准 |
-| **SaltyNX / Status Monitor** | ✅ | 直接从 `gta_sa.nro` 在 Status Monitor / Ultrahand 中实时显示 FPS 与分辨率（`720p`/`1080p`，需 SaltyNX ≥ 0.7.0） |
-| **诊断日志与崩溃报告** | ✅ | 核心 2 非阻塞 64 KB 日志（`user/carlnx.log` / `carlnx.prev.log`）、硬件/模拟器指纹、休眠过滤及 `__libnx_exception_handler` `addr2line` 偏移量 |
-| **PC 图形化安装器（`v0.7.0`）** | ✅ | **中英双语说明 / EN & ID 界面** Windows `--onedir` `.zip`（`15.61 MiB`），含 PE 元数据、PC v1.0 与 16 个音频流（`>= 2.4 GB`）校验、**Tako**、**Jetpack Downgrader**、防诈骗 `loadscs.txd` 补丁 |
+| **SaltyNX / Status Monitor** | ✅ | 直接从 `gta_sa.nro` 在 Status Monitor / Ultrahand 中实时显示 FPS 与分辨率（`720p`/`1080p`，需 SaltyNX ≥ 0.7.0 并在 `settings.ini` 中设置 `SaltyNXOverlay=1`；自 `v0.8.1` 起默认关闭） |
+| **诊断日志与崩溃报告** | ✅ | 核心 2 非阻塞 64 KB 日志（`user/carlnx.log` / `carlnx.prev.log`，保留五份）、硬件/模拟器指纹、休眠过滤及 `__libnx_exception_handler` `addr2line` 偏移量 |
+| **PC 图形化安装器（`v0.8.1`）** | ✅ | **中英双语说明 / EN & ID 界面** Windows `--onedir` `.zip`（`19.08 MiB`），含 PE 元数据、PC v1.0 与 16 个音频流（`>= 2.4 GB`）校验、**Tako**、**Jetpack Downgrader**、防诈骗 `loadscs.txd` 补丁、可选安装 `CarlNX-Mods` |
 | **无线 OTA 更新（`GantonLauncher`）** | ✅ | 配套 Switch 启动器（[`Holymagi/GantonLauncher`](https://github.com/Holymagi/GantonLauncher)），支持通过 Wi-Fi 免 PC 下载并校验 SHA-256 的 `.nro` 更新 |
 | **PS2 视觉特效** | ✅ | 可选纯资源包（`timecyc.dat`、`SEABED.IPL`、`effects.fxp`、`effectsPC.txd`）— 零帧率损耗 |
 | **手动 Mod 与 GXT 汉化/语言包** | ✅ | 支持直接替换文件类 Mod（`gta3.img`、贴图、数据文件、`.gxt` 语言包） |
-| **CLEO 与 ModLoader（`CarlNX-Mods`）** | 🧪 | 在独立配套仓库 **`CarlNX-Mods`** 中与 **FuraHan** 联合开发（ASI Loader `CarlNX-ASI.nro`、沙盒化 ARM64 `CLEO5` 与 `ModLoader`）；保持原版 `gta_sa.nro` 纯净，自 `v0.8.0+` 起随官方发布附带匹配的 `.symbols.txt` 符号表 |
+| **CLEO 与 ModLoader（`CarlNX-Mods`）** | 🧪 | **实验性**，可选，默认关闭。独立的 [`CarlNX-Mods`](https://github.com/Holymagi/CarlNX-Mods) 包（与 **FuraHan** 联合开发的 ASI Loader `CarlNX-ASI.nro`、沙盒化 ARM64 `CLEO5` 与 `ModLoader`），可由 PC 安装器安装；原版 `gta_sa.nro` 保持纯净 |
 
 ---
 
@@ -116,17 +124,18 @@
 - 原版 **GTA: San Andreas PC v1.0** 游戏文件（需包含全部 16 个 `audio/streams` 文件，`>= 2.4 GB`）
   - *拥有正版 PC 1.01、2.0 DVD、Steam 或 Rockstar Games Launcher 版本？* 可使用开源补丁式 [**Jetpack Downgrader**](https://github.com/Zalexanninev15/Jetpack-Downgrader/releases) 降级至 v1.0（安装器内亦提供链接）。
 - **推荐存储：** 格式化为 **FAT32** 的 **A2 级 microSD 卡**，以获得最佳随机读取速度与 HorizonOS 稳定性
-- *（可选）* **SaltyNX ≥ 0.7.0** + Status Monitor Overlay / Ultrahand，用于查看实时 FPS 与分辨率
+- *（可选）* **SaltyNX ≥ 0.7.0** + Status Monitor Overlay / Ultrahand，用于查看实时 FPS 与分辨率（需在 `settings.ini` 中设置 `SaltyNXOverlay=1`）
 - 官方仅发布 **`.nro`** 文件（不依赖特定系统固件且无密钥锁定）。如需桌面快捷方式，请参考本地自备密钥指南：[`docs/nro-to-nsp-forwarder.md`](docs/nro-to-nsp-forwarder.md)。
 
 ### 方式一：PC 图形化安装器（推荐首次安装 — Windows）
-1. 前往 [**GitHub Releases**](https://github.com/Holymagi/CarlNX/releases) 下载并解压 **`CarlNX_v0.8.0_BETA.zip`**，内含 **`gta_sa.nro`** 与 **`CarlNX_Installer_v0.7.0_win64.zip`**。
-   - 请同时解压 **`CarlNX_Installer_v0.7.0_win64.zip`**，并确保 `_internal/` 文件夹与 `CarlNX_Installer.exe` 位于同一目录下（不要单独移动 `.exe`）。
+1. 前往 [**GitHub Releases**](https://github.com/Holymagi/CarlNX/releases) 下载并解压 **`CarlNX_v0.8.1_BETA.zip`**，内含 **`gta_sa.nro`**、**`gta_sa.elf.symbols.txt`**（仅 Mod 需要）与 **`CarlNX_Installer_v0.8.1_win64.zip`**。
+   - 请同时解压 **`CarlNX_Installer_v0.8.1_win64.zip`**，并确保 `_internal/` 文件夹与 `CarlNX_Installer.exe` 位于同一目录下（不要单独移动 `.exe`）。
    - *从旧版本升级？* 只需用新的 `gta_sa.nro` 覆盖 `sdmc:/switch/CarlNX/gta_sa.nro`（或使用**方式二：GantonLauncher**），无需重新安装全部资源。
 2. 运行 **`CarlNX_Installer.exe`**（支持界面实时切换 **EN / ID**，自动检测同级目录或 `switch/CarlNX/` 中的 `gta_sa.nro`）。
 3. 选择原版 **GTA: San Andreas PC v1.0** 文件夹以及 Switch SD 卡目标路径（`sdmc:/switch/CarlNX/`）。
    - *提示：* 安装器会自动为复制到 SD 卡的 `models/txd/loadscs.txd` 打上 CarlNX 启动水印、防诈骗声明与 1:1 社区二维码补丁（绝不修改您的原始 PC 文件）。
 4. *（可选）* 勾选 **PS2 Visual Effects** 和/或选择您的 **MP3 User Tracks** 文件夹。
+   - *（实验性）* 如需 Mod，请从 [**CarlNX-Mods Releases**](https://github.com/Holymagi/CarlNX-Mods/releases) 下载 **`CarlNX-Mods_v0.8.1.zip`** 并解压到安装器文件夹旁边，先备份 `switch/CarlNX/user/`，再勾选 **Install CarlNX-Mods**。之后启动 **CarlNX (mods)**；普通 CarlNX 图标仍以无 Mod 方式启动游戏。
 5. 确认 `sdmc:/switch/CarlNX/gta_sa.nro` 已就位，随后通过 **Title Takeover（按住 R 启动任意游戏）** 运行 **CarlNX**！
 
 ### 方式二：直接在 Switch 上免 PC 更新（`GantonLauncher`）
@@ -141,19 +150,20 @@
 ```text
 sdmc:/switch/CarlNX/
 ├── gta_sa.nro               # CarlNX 自制程序主文件
+├── gta_sa.elf.symbols.txt   # [仅 Mod 需要] 必须与 gta_sa.nro 来自同一版本
 ├── anim/                    # [必需] 来自 PC v1.0
 ├── audio/                   # [必需] 来自 PC v1.0 的 CONFIG、SFX、streams
 ├── data/                    # [必需] 来自 PC v1.0
 ├── models/                  # [必需] 来自 PC v1.0
 ├── movies/                  # [可选] 来自 PC v1.0 的 Logo.mpg 与 GTAtitles.mpg（原生 pl_mpeg 播放）
 ├── text/                    # [必需] 来自 PC v1.0（GXT 语言包放于此处）
+├── carlnx_install.log       # 由 CarlNX 安装器生成
 └── user/
     ├── Gallery/             # 游戏内相机照片
     ├── User Tracks/         # 自定义 .mp3 / .ogg / .wav 音乐
     ├── alsoft.ini           # 自动生成的 OpenAL Soft 配置
     ├── settings.ini         # 自动生成的设置（按键、死区、SaltyNX、Walkman、调试菜单）
-    ├── carlnx.log           # 非阻塞运行诊断日志（轮换为 carlnx.prev.log）
-    ├── carlnx_install.log   # 由 CarlNX 安装器生成
+    ├── carlnx.log           # 非阻塞运行诊断日志（较旧的日志：carlnx.prev.log、carlnx.prev2-4.log）
     └── GTASAsf1..8.b        # 存档槽位（100% 兼容 PC v1.0）
 ```
 
@@ -177,7 +187,7 @@ CarlNX 在保留上游桌面端兼容性的同时，将 Nintendo Switch（`#ifde
 - **引擎与游戏核心（`src/Game/`）：** 严格遵循 `-std=gnu++98` 编译（与 `sa_modern` 一致），包含 `CarlNXDebugMenu`、`CarlNXWalkman` 与 `CarlNXTouch`。
 - **HorizonOS C11 隔离层（`port/linux/platform/switch_boot.c`、`switch_saltynx.c`、`switch_diag.c`）：** 将 `libnx` 头文件、硬件指纹查询、`__libnx_exception_handler` 崩溃转储、`swkbd` 秘籍键盘（`PortSwitchShowCheatKeyboard()`）、`SDL_OpenAudioDevice` `48000 Hz` 包装、`HidVibrationDeviceHandle` HD 震动、`hidGetTouchScreenStates()` 触控轮询及 SaltyNX IPC/共享内存遥测全部封装在 `extern "C"` 接口后，避免 C++98/C11 ABI 冲突。
 - **图形、流式读取、视频与音频（`port/linux/`）：** SDL2 + Mesa `libdrm_nouveau` OpenGL ES 3.2（加固统一缓冲区预留与动态扩容的 RWMBR）、`pread` + 互斥锁异步 `cdstream`、OpenAL Soft 1.21.1（`ALSOFT_CONF`）+ Vorbis + `dr_mp3` 自定义音乐，以及用于开场视频的固定版 MIT `pl_mpeg`（`port/linux/movie/`）。
-- **开源 BYOA 工具（`tools/installer/`）：** 可公开审计的 Python（`CustomTkinter` + `Pillow`）`--onedir` 安装器（`build_public.ps1`、`version_info.txt`、`v0.7.0`、Tako 与 Jetpack Downgrader 链接）及 RenderWare `.txd` 启动图补丁工具（`carlnx_txd_patcher.py`）。
+- **开源 BYOA 工具（`tools/installer/`）：** 可公开审计的 Python（`CustomTkinter` + `Pillow`）`--onedir` 安装器（`build_public.ps1`、`version_info.txt`、`v0.8.1`、Tako 与 Jetpack Downgrader 链接）及 RenderWare `.txd` 启动图补丁工具（`carlnx_txd_patcher.py`）。
 
 ### 使用 devkitPro（`devkitA64`）交叉编译 `.nro`
 安装 **devkitPro**（`switch-dev`、`switch-sdl2`、`switch-mesa`、`switch-openal`、`switch-libvorbis`、`switch-libpng`、`switch-libjpeg-turbo`、`switch-zlib`），然后在 devkitPro MSYS2 / Linux 终端中运行：
@@ -194,7 +204,7 @@ cmake -G "Unix Makefiles" -S port/linux -B build/switch \
   -DGTASA_PORT_AUDIO=openal \
   -DGTASA_PORT_USERTRACKS=drmp3 \
   -DCARLNX_BETA_BUILD=ON \
-  -DGTASA_NRO_VERSION=0.8.0
+  -DGTASA_NRO_VERSION=0.8.1
 
 cmake --build build/switch --target gta_sa_nro -j$(nproc)
 ```
@@ -207,7 +217,7 @@ cmake --build build/switch --target gta_sa_nro -j$(nproc)
 - **直接替换文件的手动 Mod 能用吗？**
   **可以。** 在复制到 Switch 之前，直接对 PC v1.0 游戏文件应用 `models/gta3.img` 皮肤/载具替换、贴图修改、数据调整以及自定义 `.gxt` 语言包均可生效。*（重度 Mod 属于 DWYOR，通常帧率在 38–45 FPS 左右。）*
 - **支持 CLEO 和 ModLoader（`.asi`）吗？**
-  **正在独立的配套仓库（`CarlNX-Mods`）中积极测试。** 标准 Windows x86 `.asi` 插件无法直接在 Switch 上运行，因此我们正与 **FuraHan** 合作开发原生 ARM64 移植版的 **Ultimate ASI Loader**（`CarlNX-ASI.nro`）、**CLEO5**（已限定沙盒在 CarlNX 目录内并在 Switch 实机通过全部安全测试）与 **ModLoader** 作为可选独立启动器。此设计使原版 `gta_sa.nro` 保持完全纯净；自 `v0.8.0+` 起官方发布将附带匹配的 `gta_sa.elf.symbols.txt` 供 `CarlNX-Mods` 使用，并在 `v0.8.1` 中逐步开放安装器可选集成。
+  **支持，作为可选的实验性附加组件。** 标准 Windows x86 `.asi` 插件无法在 Switch 上运行，因此独立仓库 [`CarlNX-Mods`](https://github.com/Holymagi/CarlNX-Mods) 提供了与 **FuraHan** 合作开发的原生 ARM64 移植版 **Ultimate ASI Loader**（`CarlNX-ASI.nro`）、**CLEO5**（沙盒限定在 CarlNX 目录内）与 **ModLoader**。自 `v0.8.1` 起可由 PC 安装器安装（见**方式一**）。请先备份存档。每个包只适用于其对应版本的 `gta_sa.nro` 与 `gta_sa.elf.symbols.txt`。
 
 ---
 
@@ -217,18 +227,21 @@ cmake --build build/switch --target gta_sa_nro -j$(nproc)
 > **`CarlNX_Installer` 误报说明：** 自 `v0.5.0` 起，Windows 安装器改用 **PyInstaller `--onedir --noupx`** 打包为纯净 `.zip`，填充了完整的 PE `FileVersionInfo` 元数据并精简了无关原生模块。由于属于无付费代码签名证书的开源构建，VirusTotal 上个别激进的启发式引擎仍可能误报 `CarlNX_Installer.exe`（此前 `v0.5.0` 版本在 **SentinelOne Static ML** 及 `BitDefender`、`CrowdStrike`、`Avast`、`AVG`、`Windows Defender`、`ClamAV` 等主流安全软件中均报 **未检出/安全**）。
 > 您随时可以直接查阅或运行开源 Python 源码：[`tools/installer/carlnx_installer.py`](tools/installer/carlnx_installer.py) 与 [`tools/installer/carlnx_txd_patcher.py`](tools/installer/carlnx_txd_patcher.py)。
 
-| 文件（`v0.8.0 BETA`） | 大小 | SHA-256 |
+| 文件（`v0.8.1 BETA`） | 大小 | SHA-256 |
 | :--- | :---: | :--- |
-| `CarlNX_v0.8.0_BETA.zip` *（整合包）* | `21.54 MiB` | `86e81f22536988d69d147e32559037801e3ceb32281919c6e283f59655820808` |
-| `CarlNX_Installer_v0.7.0_win64.zip` *（整合包内）* | `15.61 MiB` | `8163ccff973d511e3e59d1edc04a77dd8bca1524cdda7f904e3da457ac511c68` |
-| `CarlNX_Installer.exe` *（安装器 ZIP 内）* | `3.33 MB` | `2b0adefa85116c158b04c81cedb73e2d2363edac9e29676e06403526988734cf` |
-| `gta_sa.nro` *（整合包内）* | `12.71 MiB` | `ae150c63b2a76fe23865b81c3cce6e9d658e01c65f33cb264db4129d98a8ba6f` |
+| `CarlNX_v0.8.1_BETA.zip` *（整合包）* | `25.74 MiB` | `ce15a707d2d90f6e595dcab6a5691375d77a1b1944b5d16466af12e34105016c` |
+| `CarlNX_Installer_v0.8.1_win64.zip` *（整合包内）* | `19.08 MiB` | `74e1375c80a8c3466abbc86ed23bdf10d8dc0f5db2fd3cdd94f41d96214fbb51` |
+| `CarlNX_Installer.exe` *（安装器 ZIP 内）* | `3.36 MiB` | `29b50efffe9fbd76f978cabdad0f0579edbf771bd2abde4fa5072e37cbde891b` |
+| `gta_sa.nro` *（整合包内）* | `12.77 MiB` | `c85fb50cc464f137fd0fa674588485a939265b43416a0e0308302beb3c814285` |
+| `gta_sa.elf.symbols.txt` *（整合包内，供 Mod 使用）* | `2.78 MiB` | `6096ec7edf5d720c5b7cb8c37f2847977e6cb2f933ef2f4724f2a3777b8af8b6` |
 
 ---
 
 ## 🐞 已知问题
-- 快速传送或高速驾车穿过圣菲耶罗（San Fierro）时偶发短暂顿挫，系 Mesa/nouveau 贴图与缓冲区上传所致（`rq thread:` 剖析已确认驾驶/传送期间着色器编译为 `0 ms/0`）— `v0.8.0` 的上传缓冲池已有所改善，缓冲池与 `CEntryExit` 流式调度的进一步优化计划于 `v0.8.1` 推进。
+- 快速传送或高速驾车穿过圣菲耶罗（San Fierro）时偶发短暂顿挫，系 Mesa/nouveau 贴图与缓冲区上传所致（`rq thread:` 剖析已确认驾驶/传送期间着色器编译为 `0 ms/0`）— `v0.8.0` 的上传缓冲池以及 `v0.8.1` 的贴图复用与更大的流式预算已有所改善。
 - 后台线程首帧音频轻微延迟，以及极少数过场动画/休眠恢复后的 `draws=` 峰值，将在 `v0.8.x` 稳定周期中持续跟进。
+- 在飞行过场动画中通过调试菜单炸毁客机，可能导致 HUD 与 Start 键被锁定，直到其他活动（例如射击场）将其重置。
+- `CarlNX-Mods` 仍属实验性功能：可能导致游戏崩溃或损坏存档，帧率也可能低于无 Mod 时。
 
 ---
 
@@ -239,13 +252,13 @@ cmake --build build/switch --target gta_sa_nro -j$(nproc)
   - [x] **自定义按键映射**：步行与载具模式独立映射，持久化至 `settings.ini` 并动态同步 Switch 按键图标
   - [x] **可选陀螺仪体感瞄准**：C11 `libnx` 六轴传感器瞄准（`HidSixAxisSensorState`，默认关闭），支持自由瞄准与狙击镜武器
   - [x] **核心打磨与 GLES 上传缓冲池**：经 Switch V1/V2 多小时实机验证稳定 58–60 FPS、节奏头缓存以及供 `CarlNX-Mods` 使用的 `gta_sa.elf.symbols.txt`
-  - [ ] **最终发布同步**：公开 GPL-3.0 源码/标签同步，并在 GitHub Releases 附带独立 `gta_sa.nro`（供 `GantonLauncher` OTA 使用）与 `.symbols.txt`
+  - [x] **最终发布同步**：公开 GPL-3.0 源码/标签同步，并在 GitHub Releases 附带独立 `gta_sa.nro`（供 `GantonLauncher` OTA 使用）与 `.symbols.txt`
 - **`v0.8.1 BETA`（宽屏修复、稳定性优化、社区功能与 Mod 安装器集成）**
-  - [ ] **内存与流式加载稳定性审计**：排查 `CEntryExit` 池满限制（严格保持 100% PC v1.0 存档兼容）、验证加载 `modloader/` 贴图 Mod 时的室外 `free_heap` 余量，并优化 GLES 上传缓冲池桶大小
-  - [ ] **原生 16:9 宽屏修复（Widescreen Fix）**：修复 Switch 16:9 屏幕上的 HUD、雷达、武器图标与文字比例缩放
-  - [ ] **任务选择器与过场/剧情角色皮肤**：在调试菜单中支持直接跳转主线任务，并为安全换肤器扩展专属剧情/过场人物模型
-  - [ ] **安装器可选集成 `CarlNX-Mods` 与 OTA 分发**：在 PC 图形化安装器中开放可选 ASI Loader + 沙盒 CLEO5 + ModLoader 安装（校验 `.symbols.txt`），并同步发布独立 `.nro` 供 `GantonLauncher` OTA 更新
-  - [ ] **诊断日志与社区修复**：5 份日志轮换、减少无效缺失文件警告、修复存档日志输出及 `v0.8.0` 后续问题修复
+  - [x] **内存与流式加载稳定性审计**：扩大 `CEntryExit` 池（PC v1.0 存档格式不变）、最高 128 MB 的流式预算、贴图复用以及更大的 GLES 上传缓冲池
+  - [x] **原生 16:9 宽屏修复（Widescreen Fix）**：修复 Switch 16:9 屏幕上的 HUD、雷达、武器图标与文字比例缩放
+  - [x] **任务选择器与过场/剧情角色皮肤**：在调试菜单中支持直接跳转主线任务，并为安全换肤器扩展专属剧情/过场人物模型
+  - [x] **安装器可选集成 `CarlNX-Mods` 与 OTA 分发**：在 PC 图形化安装器中开放可选 ASI Loader + 沙盒 CLEO5 + ModLoader 安装（校验 `.symbols.txt`），并同步发布独立 `.nro` 供 `GantonLauncher` OTA 更新
+  - [x] **诊断日志与社区修复**：5 份日志轮换、减少无效缺失文件警告、修复存档日志输出及 `v0.8.0` 后续问题修复
 - **`v0.8.2 BETA`（前端优化与安全退出加固）**
   - [ ] **音频线程安全退出加固**：专案修复并实机验证退出游戏时的音频线程干净回收
   - [ ] **前端与核心稳定性打磨**：持续推进符合 C++98 规范的菜单、设置与流式稳定性改进
@@ -285,7 +298,7 @@ cmake --build build/switch --target gta_sa_nro -j$(nproc)
 提交崩溃、卡死或音频异常 Issue 时，请附上：
 1. Switch 系统固件 / Atmosphere 版本、microSD 卡信息及频率配置（默认或超频）。
 2. 清晰的复现步骤。
-3. 来自 `sdmc:/switch/CarlNX/user/` 的 `carlnx.log`（如发生崩溃请一并提供 `carlnx.prev.log` 与 Atmosphère 崩溃报告）及 `carlnx_install.log`。
+3. 来自 `sdmc:/switch/CarlNX/user/` 的 `carlnx.log`（如发生崩溃请一并提供 `carlnx.prev.log` 与 Atmosphère 崩溃报告），以及来自 `sdmc:/switch/CarlNX/` 的 `carlnx_install.log`。
 
 ---
 
