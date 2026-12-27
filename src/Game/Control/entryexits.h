@@ -190,4 +190,10 @@ public:
     static void GotoEntryExitVC(const char *pName);
     static void GotoNextEntryExit();
     static void GotoPreviousEntryExit();
+#ifdef __SWITCH__
+    // CarlNX's Debug Menu, INTERIORS: takes the player into an interior as the door it is linked to would. Returns the
+    // entry exit whose transition does it, or NULL when one is already going on
+    static CEntryExit *CarlNXWarpInside(CEntryExit *pInside);
+    static bool CarlNXTransitionActive() { return mp_Active != NULL; }
+#endif
 };

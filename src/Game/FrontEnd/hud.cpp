@@ -1810,11 +1810,20 @@ void CHud::DrawBustedWastedMessage()
         BigMessageInUse[BIG_MESSAGE_WASTED] = 0.0f;
 }
 
+#ifdef __SWITCH__
+bool CarlNXFreecamHidesHud();  // CarlNXDebugMenu.cpp: Freecam runs with its Hide HUD on
+#endif
+
 void CHud::Draw()
 {
     if (CReplay::Mode == REPLAY_MODE_PLAYBACK || CWeapon::ms_bTakePhoto || FrontEndMenuManager.m_field33 ||
         gbCineyCamProcessedOnFrame == CTimer::m_FrameCounter)
         return;
+
+#ifdef __SWITCH__
+    if (CarlNXFreecamHidesHud())
+        return;
+#endif
 
     RwRenderStateSet(rwRENDERSTATETEXTUREFILTER, (void *)rwFILTERNEAREST);
     RwRenderStateSet(rwRENDERSTATEVERTEXALPHAENABLE, (void *)FALSE);
@@ -2103,6 +2112,7 @@ void        CarlNXTelemetryPoll(bool countFrame);
 const char *CarlNXTelemetryFpsText();
 bool        CarlNXTelemetryGetMem(double *outFreeMB, double *outUsedMB, double *outTotalMB);
 void        CarlNXDebugMenuDraw();
+void        CarlNXFreecamDrawHint();
 
 // what the streaming holds in memory, for carlnx.log: CStreaming::ms_memoryUsed (private) is this sum, kept up to date
 // as resources load and go. Only for the line every 10 s: it goes through the whole table
@@ -2167,9 +2177,11 @@ void CHud::DrawAfterFade()
     {
 #ifdef __SWITCH__
         CarlNXHudEnsurePrefs();
-        const bool drawWatermark = CarlNXHudShowWatermark();
-        const bool drawFps       = CarlNXHudShowFps();
-        if (drawFps || g_carlNXDebugMenuOpen)
+        // a Freecam picture has neither; the FPS are still counted, for the telemetry line
+        const bool cleanPicture  = CarlNXFreecamHidesHud() && !g_carlNXDebugMenuOpen;
+        const bool drawWatermark = CarlNXHudShowWatermark() && !cleanPicture;
+        const bool drawFps       = CarlNXHudShowFps() && !cleanPicture;
+        if (CarlNXHudShowFps() || g_carlNXDebugMenuOpen)
             CarlNXTelemetryPoll(true);
         const char *fpsText = CarlNXTelemetryFpsText();
 #else
@@ -2320,6 +2332,21 @@ void CHud::DrawAfterFade()
     if (CTimer::m_UserPause || CReplay::Mode == REPLAY_MODE_PLAYBACK || CWeapon::ms_bTakePhoto)
         return;
 
+#ifdef __SWITCH__
+    if (CarlNXFreecamHidesHud())
+    {
+        CFont::RenderFontBuffer();
+        if (!FrontEndMenuManager.m_field5c)
+        {
+            if (g_carlNXDebugMenuOpen)
+                CarlNXDebugMenuDraw();
+            else
+                CarlNXFreecamDrawHint();
+        }
+        return;
+    }
+#endif
+
     if ((!FindPlayerVehicle() || (FindPlayerVehicle()->GetVehicleType() != VEHICLE_TYPE_PLANE &&
                                            FindPlayerVehicle()->GetVehicleType() != VEHICLE_TYPE_HELI)) &&
         !CCutsceneMgr::IsCutsceneProcessing() && !FrontEndMenuManager.m_field5c && !TheCamera.m_WideScreenOn &&
@@ -2342,6 +2369,8 @@ void CHud::DrawAfterFade()
         CFont::RenderFontBuffer();
         CarlNXDebugMenuDraw();
     }
+    else if (!FrontEndMenuManager.m_field5c)
+        CarlNXFreecamDrawHint();
 #endif
 }
 

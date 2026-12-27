@@ -128,9 +128,57 @@ void CEntryExitManager::Shutdown()
     ms_entryExitStackPosn = 0;
 }
 
+#ifdef __SWITCH__
+// CarlNXWarpInside's entry exit, while EEFLAG_SKIP_WALK_IN is on it for the warp only: the flags are saved with the game
+static CEntryExit *s_pCarlNXWarp = NULL;
+
+static void CarlNXEndWarp()
+{
+    if (s_pCarlNXWarp)
+        s_pCarlNXWarp->flags &= ~EEFLAG_SKIP_WALK_IN;
+    s_pCarlNXWarp = NULL;
+}
+
+// Not GotoEntryExit: that one links the interior to a CEntryExit outside the pool, and the save and the way out need the
+// real one. An interior with no door of its own is its own way in, as TransitionStarted has it
+CEntryExit *CEntryExitManager::CarlNXWarpInside(CEntryExit *pInside)
+{
+    if (mp_Active != NULL)
+        return NULL;
+
+    CEntryExit *pDoor = pInside;
+    if (pInside->pLink)
+    {
+        pDoor = pInside->pLink;
+        pDoor->pLink = pInside;
+    }
+
+    ms_entryExitStackPosn = 0;
+    ms_exitEnterState = EE_DOING_NOTHING;  // still EE_JUST_ENTERED for a player who stands where he came in
+
+    CEntryExit::ms_spawnPoint = pInside;
+    CEntryExit::ms_pDoor = NULL;
+    CEntryExit::ms_bWarping = true;
+
+    CarlNXEndWarp();
+    if (!(pDoor->flags & EEFLAG_SKIP_WALK_IN))
+    {
+        pDoor->flags |= EEFLAG_SKIP_WALK_IN;
+        s_pCarlNXWarp = pDoor;
+    }
+
+    CPad::GetPad(0)->DisableControlsPedCode();
+    mp_Active = pDoor;
+    return pDoor;
+}
+#endif
+
 // Equivalent: the original has this one read of the flags as [base + index] the other way round, in the SIB byte only, and its loop padding is three nops where cl has lea ecx, [ecx]
 void CEntryExitManager::ShutdownForRestart()
 {
+#ifdef __SWITCH__
+    CarlNXEndWarp();
+#endif
     int32 i = mp_poolEntryExits->GetSize();
     while (i--)
     {
@@ -206,7 +254,12 @@ void CEntryExitManager::Update()
     if (mp_Active)
     {
         if (mp_Active->TransitionFinished(pPlayerPed))
+        {
             mp_Active = NULL;
+#ifdef __SWITCH__
+            CarlNXEndWarp();
+#endif
+        }
     }
     else
     {
