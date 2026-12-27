@@ -109,9 +109,9 @@
 | **Kontrol, Pertarungan & Rumble** | ✅ | Deadzone radial 2D, pilihan **`MODERN` / `PS2 CLASSIC`**, analog `ZL`/`ZR` terkalibrasi, HD Rumble, ikon Switch & senjata berteropong, remapping tombol per mode & gyro aiming opsional |
 | **SaltyNX / Status Monitor** | ✅ | FPS & resolusi langsung (`720p`/`1080p`) di Status Monitor / Ultrahand dari `gta_sa.nro` (butuh SaltyNX ≥ 0.7.0 dan `SaltyNXOverlay=1` di `settings.ini`; nonaktif secara bawaan sejak `v0.8.1`) |
 | **Logger Diagnostik & Crash Report** | ✅ | Logger non-blocking 64 KB di core 2 (`user/carlnx.log` / `carlnx.prev.log`, lima log disimpan), sidik jari HW/emulator, filter sleep & offset `addr2line` `__libnx_exception_handler` |
-| **Installer GUI PC (`v0.8.1`)** | ✅ | Windows dwibahasa **EN / ID** `--onedir` `.zip` (`19.08 MiB`), metadata PE, cek PC v1.0 & 16 stream (`>= 2.4 GB`), **Tako**, **Jetpack Downgrader**, patcher anti-scam `loadscs.txd`, instalasi `CarlNX-Mods` opsional |
+| **Installer GUI PC (`v0.8.1`)** | ✅ | Windows dwibahasa **EN / ID** `--onedir` `.zip` (`15.53 MiB`), metadata PE, cek PC v1.0 & 16 stream (`>= 2.4 GB`), **Tako**, **Jetpack Downgrader**, patcher anti-scam `loadscs.txd`, instalasi `CarlNX-Mods` opsional |
 | **Auto-Updater OTA (`GantonLauncher`)** | ✅ | Hub Switch pendamping ([`Holymagi/GantonLauncher`](https://github.com/Holymagi/GantonLauncher)) untuk pembaruan `.nro` terverifikasi SHA-256 langsung via Wi-Fi tanpa PC |
-| **Efek Visual PS2** | ✅ | Paket aset murni opsional (`timecyc.dat`, `SEABED.IPL`, `effects.fxp`, `effectsPC.txd`) — tanpa penurunan FPS |
+| **Efek Visual PS2** | ✅ | Opsional, dengan file milik Anda sendiri: taruh di folder `ps2_effects/` di sebelah `CarlNX_Installer.exe`, dengan subfolder yang sama seperti di game (`data/`, `models/`). Tidak disertakan lagi sejak `v0.8.1`, karena file seperti `SEABED.IPL` berasal dari game PS2 |
 | **Mod Manual & GXT** | ✅ | Mod penggantian file langsung (`gta3.img`, tekstur, data, paket bahasa `.gxt`) didukung |
 | **CLEO & ModLoader (`CarlNX-Mods`)** | 🧪 | **EKSPERIMENTAL**, opsional, nonaktif secara bawaan. Paket terpisah [`CarlNX-Mods`](https://github.com/Holymagi/CarlNX-Mods) (ASI Loader `CarlNX-ASI.nro`, `CLEO5` ARM64 ter-sandbox & `ModLoader` bersama **FuraHan**) yang bisa dipasang oleh installer PC; `gta_sa.nro` vanilla tetap bersih |
 
@@ -134,7 +134,7 @@
 2. Jalankan **`CarlNX_Installer.exe`** (mendukung pergantian bahasa **EN / ID** langsung; otomatis mendeteksi `gta_sa.nro` jika diletakkan di sebelah folder atau di `switch/CarlNX/`).
 3. Pilih folder **GTA: San Andreas PC v1.0** asli Anda dan folder tujuan di SD card Switch (`sdmc:/switch/CarlNX/`).
    - *Catatan:* Installer otomatis mem-patch salinan `models/txd/loadscs.txd` di SD card Anda dengan watermark intro CarlNX, peringatan anti-scam, dan QR Komunitas 1:1 (file PC asli Anda tidak pernah diubah).
-4. *(Opsional)* Aktifkan **Efek Visual PS2** dan/atau pilih folder **MP3 User Tracks** Anda.
+4. *(Opsional)* Pilih folder **MP3 User Tracks** Anda, dan/atau centang **Efek Visual PS2** jika Anda punya folder `ps2_effects/` sendiri di sebelah `CarlNX_Installer.exe`.
    - *(EKSPERIMENTAL)* Untuk mod, ekstrak **`CarlNX-Mods_v0.8.1.zip`** dari [**Rilis CarlNX-Mods**](https://github.com/Holymagi/CarlNX-Mods/releases) di sebelah folder installer, backup `switch/CarlNX/user/`, lalu centang **Install CarlNX-Mods**. Setelah itu buka **CarlNX (mods)**; ikon CarlNX biasa tetap menjalankan game tanpa mod.
 5. Pastikan `sdmc:/switch/CarlNX/gta_sa.nro` sudah terpasang, lalu jalankan **CarlNX** melalui **Title Takeover**!
 
@@ -229,9 +229,9 @@ File hasil build: `build/switch/gta_sa.nro`. Lihat [`CONTRIBUTING.md`](CONTRIBUT
 
 | File (`v0.8.1 BETA`) | Ukuran | SHA-256 |
 | :--- | :---: | :--- |
-| `CarlNX_v0.8.1_BETA.zip` *(bundel)* | `25.74 MiB` | `ce15a707d2d90f6e595dcab6a5691375d77a1b1944b5d16466af12e34105016c` |
-| `CarlNX_Installer_v0.8.1_win64.zip` *(di dalam bundel)* | `19.08 MiB` | `74e1375c80a8c3466abbc86ed23bdf10d8dc0f5db2fd3cdd94f41d96214fbb51` |
-| `CarlNX_Installer.exe` *(di dalam ZIP installer)* | `3.36 MiB` | `29b50efffe9fbd76f978cabdad0f0579edbf771bd2abde4fa5072e37cbde891b` |
+| `CarlNX_v0.8.1_BETA.zip` *(bundel)* | `21.98 MiB` | `901938ec0baec2a91c28362cdc70a6e3ab8acda2b73d467438e75a2be607ba49` |
+| `CarlNX_Installer_v0.8.1_win64.zip` *(di dalam bundel)* | `15.53 MiB` | `5be1199752675760eeada2b1e32b2e4331ef3d6b6a2453ac1ec5abe10f3fe225` |
+| `CarlNX_Installer.exe` *(di dalam ZIP installer)* | `3.36 MiB` | `7b9dbfd724b6d64375a3a406cbc6aef21490a32be60c6b9d58c4ca25e57eb227` |
 | `gta_sa.nro` *(di dalam bundel)* | `12.77 MiB` | `c85fb50cc464f137fd0fa674588485a939265b43416a0e0308302beb3c814285` |
 | `gta_sa.elf.symbols.txt` *(di dalam bundel, untuk mod)* | `2.78 MiB` | `6096ec7edf5d720c5b7cb8c37f2847977e6cb2f933ef2f4724f2a3777b8af8b6` |
 
@@ -321,7 +321,6 @@ Kami terbuka untuk **Beta Tester hardware asli** dan **Pengembang C++ / Homebrew
 - **[Kenney](https://kenney.nl/assets/input-prompts)** — Ikon tombol Nintendo Switch (`CC0`)
 - **dr_mp3 (mackron)** — Dekoder MP3 single-header untuk User Tracks
 - **[Jetpack Downgrader](https://github.com/Zalexanninev15/Jetpack-Downgrader/releases)** — Downgrader PC v1.0 berbasis *patch* open-source yang direkomendasikan di dalam installer (tautan eksternal, tidak dibundel)
-- **Aset Opsional Efek Visual PS2** (`timecyc.dat`, `SEABED.IPL`, `effects.fxp`, `effectsPC.txd`) — mengembalikan tampilan versi PS2. `SEABED.IPL` berasal dari *PS2 Timecyc & Seabed* oleh **Kevin**. Tahu siapa yang membagikan file lainnya? Silakan buka issue agar kami bisa mencantumkan kreditnya
 - **Kishishako Magi / Holymagi (MoeDev / Project Ganton)** — Pengembang utama, port Nintendo Switch & pemeliharaan
 - **[FuraHan](https://github.com/FuraHan) (NS3DX+)** — Co-developer & pengujian beta (GInput, referensi log diagnostik via `Fura3DXPlus`, port ARM64 **`CarlNX-Mods`** ASI Loader / CLEO5 / ModLoader)
 - **Beta Tester & Komunitas** — **Poro**, **Makiii**, **wwwwwe4331**, **Young Fellas**, **Rain (`rainftp`)**, **multifucctional**, **TwinFauza**, **StevensND** (referensi overlay homebrew SaltyNX), **Maulana Alif Ramadhan** (mod GXT Bahasa Indonesia yang diuji di CarlNX), serta komunitas Ganton Project / NS3DX+ / CarlNX

@@ -109,9 +109,9 @@
 | **Управление, стрельба и вибрация** | ✅ | 2D радиальная мёртвая зона, **`MODERN` / `PS2 CLASSIC`**, откалиброванные аналоговые `ZL`/`ZR`, HD Rumble, иконки Switch и оружие с прицелом, переназначение кнопок и опциональный гироскоп |
 | **SaltyNX / Status Monitor** | ✅ | Живой FPS и разрешение (`720p`/`1080p`) в Status Monitor / Ultrahand прямо из `gta_sa.nro` (требуется SaltyNX ≥ 0.7.0 и `SaltyNXOverlay=1` в `settings.ini`; с `v0.8.1` по умолчанию выключено) |
 | **Диагностика и отчёты о сбоях** | ✅ | Неблокирующий логгер 64 КБ на 2-м ядре (`user/carlnx.log` / `carlnx.prev.log`, хранятся пять логов), отпечаток железа, фильтр сна и `addr2line` в `__libnx_exception_handler` |
-| **ПК-установщик (`v0.8.1`)** | ✅ | Двуязычный **EN / ID** Windows `--onedir` `.zip` (`19.08 МиБ`), метаданные PE, проверка PC v1.0 и 16 потоков (`>= 2.4 ГБ`), **Tako**, **Jetpack Downgrader**, анти-скам патчер `loadscs.txd`, опциональная установка `CarlNX-Mods` |
+| **ПК-установщик (`v0.8.1`)** | ✅ | Двуязычный **EN / ID** Windows `--onedir` `.zip` (`15.53 МиБ`), метаданные PE, проверка PC v1.0 и 16 потоков (`>= 2.4 ГБ`), **Tako**, **Jetpack Downgrader**, анти-скам патчер `loadscs.txd`, опциональная установка `CarlNX-Mods` |
 | **OTA-автообновление (`GantonLauncher`)** | ✅ | Нативный Switch-лаунчер ([`Holymagi/GantonLauncher`](https://github.com/Holymagi/GantonLauncher)) для обновлений `.nro` по Wi-Fi с проверкой SHA-256 без ПК |
-| **Визуальные эффекты PS2** | ✅ | Опциональный пакет чистых ассетов (`timecyc.dat`, `SEABED.IPL`, `effects.fxp`, `effectsPC.txd`) — без потери FPS |
+| **Визуальные эффекты PS2** | ✅ | Опционально, с вашими собственными файлами: поместите их в папку `ps2_effects/` рядом с `CarlNX_Installer.exe`, в те же подпапки, что и в игре (`data/`, `models/`). С версии `v0.8.1` не входят в комплект, так как файлы вроде `SEABED.IPL` взяты из игры для PS2 |
 | **Ручные моды и GXT** | ✅ | Поддерживаются прямые замены файлов (`gta3.img`, текстуры, данные, русификаторы `.gxt`) |
 | **CLEO и ModLoader (`CarlNX-Mods`)** | 🧪 | **ЭКСПЕРИМЕНТАЛЬНО**, опционально, по умолчанию выключено. Отдельный пакет [`CarlNX-Mods`](https://github.com/Holymagi/CarlNX-Mods) (ASI Loader `CarlNX-ASI.nro`, изолированный ARM64 `CLEO5` и `ModLoader` совместно с **FuraHan**), который может установить ПК-установщик; ванильный `gta_sa.nro` остаётся чистым |
 
@@ -134,7 +134,7 @@
 2. Запустите **`CarlNX_Installer.exe`** (переключение языка **EN / ID**; автопоиск `gta_sa.nro` рядом с папкой или в `switch/CarlNX/`).
 3. Укажите папку с оригинальной **GTA: San Andreas PC v1.0** и целевую папку на SD-карте Switch (`sdmc:/switch/CarlNX/`).
    - *Примечание:* установщик автоматически патчит скопированный на SD-карту `models/txd/loadscs.txd`, добавляя заставку CarlNX, предупреждение против мошенников и QR сообщества 1:1 (исходные файлы на ПК не изменяются).
-4. *(Опционально)* Включите **PS2 Visual Effects** и/или укажите папку с **MP3 User Tracks**.
+4. *(Опционально)* Укажите папку с **MP3 User Tracks** и/или включите **PS2 Visual Effects**, если рядом с `CarlNX_Installer.exe` есть ваша собственная папка `ps2_effects/`.
    - *(ЭКСПЕРИМЕНТАЛЬНО)* Для модов распакуйте **`CarlNX-Mods_v0.8.1.zip`** из [**релизов CarlNX-Mods**](https://github.com/Holymagi/CarlNX-Mods/releases) рядом с папкой установщика, сделайте копию `switch/CarlNX/user/` и отметьте **Install CarlNX-Mods**. Затем запускайте **CarlNX (mods)**; обычная иконка CarlNX по-прежнему запускает игру без модов.
 5. Убедитесь, что `sdmc:/switch/CarlNX/gta_sa.nro` на месте, и запустите **CarlNX** через **Title Takeover**!
 
@@ -229,9 +229,9 @@ cmake --build build/switch --target gta_sa_nro -j$(nproc)
 
 | Файл (`v0.8.1 BETA`) | Размер | SHA-256 |
 | :--- | :---: | :--- |
-| `CarlNX_v0.8.1_BETA.zip` *(общий архив)* | `25.74 MiB` | `ce15a707d2d90f6e595dcab6a5691375d77a1b1944b5d16466af12e34105016c` |
-| `CarlNX_Installer_v0.8.1_win64.zip` *(внутри архива)* | `19.08 MiB` | `74e1375c80a8c3466abbc86ed23bdf10d8dc0f5db2fd3cdd94f41d96214fbb51` |
-| `CarlNX_Installer.exe` *(внутри ZIP установщика)* | `3.36 MiB` | `29b50efffe9fbd76f978cabdad0f0579edbf771bd2abde4fa5072e37cbde891b` |
+| `CarlNX_v0.8.1_BETA.zip` *(общий архив)* | `21.98 MiB` | `901938ec0baec2a91c28362cdc70a6e3ab8acda2b73d467438e75a2be607ba49` |
+| `CarlNX_Installer_v0.8.1_win64.zip` *(внутри архива)* | `15.53 MiB` | `5be1199752675760eeada2b1e32b2e4331ef3d6b6a2453ac1ec5abe10f3fe225` |
+| `CarlNX_Installer.exe` *(внутри ZIP установщика)* | `3.36 MiB` | `7b9dbfd724b6d64375a3a406cbc6aef21490a32be60c6b9d58c4ca25e57eb227` |
 | `gta_sa.nro` *(внутри архива)* | `12.77 MiB` | `c85fb50cc464f137fd0fa674588485a939265b43416a0e0308302beb3c814285` |
 | `gta_sa.elf.symbols.txt` *(внутри архива, для модов)* | `2.78 MiB` | `6096ec7edf5d720c5b7cb8c37f2847977e6cb2f933ef2f4724f2a3777b8af8b6` |
 
@@ -321,7 +321,6 @@ cmake --build build/switch --target gta_sa_nro -j$(nproc)
 - **[Kenney](https://kenney.nl/assets/input-prompts)** — иконки кнопок Nintendo Switch (`CC0`)
 - **dr_mp3 (mackron)** — однофайловый MP3-декодер для User Tracks
 - **[Jetpack Downgrader](https://github.com/Zalexanninev15/Jetpack-Downgrader/releases)** — открытый патч-даунгрейдер PC v1.0, рекомендуемый в установщике (внешняя ссылка, не включён в сборку)
-- **Опциональные ассеты PS2 Visual Effects** (`timecyc.dat`, `SEABED.IPL`, `effects.fxp`, `effectsPC.txd`) — возвращают вид версии для PS2. `SEABED.IPL` взят из *PS2 Timecyc & Seabed* (автор — **Kevin**). Знаете, кто опубликовал остальные файлы? Создайте issue, и мы укажем авторов
 - **Kishishako Magi / Holymagi (MoeDev / Project Ganton)** — ведущий разработчик, порт на Nintendo Switch и сопровождение
 - **[FuraHan](https://github.com/FuraHan) (NS3DX+)** — соразработчик и бета-тестирование (GInput, эталонная диагностика из `Fura3DXPlus`, ARM64-порт **`CarlNX-Mods`**: ASI Loader / CLEO5 / ModLoader)
 - **Бета-тестеры и сообщество** — **Poro**, **Makiii**, **wwwwwe4331**, **Young Fellas**, **Rain (`rainftp`)**, **multifucctional**, **TwinFauza**, **StevensND** (референс оверлея SaltyNX), **Maulana Alif Ramadhan** (индонезийский GXT-мод, протестированный на CarlNX) и сообщество Ganton Project / NS3DX+ / CarlNX

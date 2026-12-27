@@ -109,9 +109,9 @@
 | **操控、战斗与震动** | ✅ | 2D 圆形摇杆死区、**`MODERN` / `PS2 CLASSIC`** 布局切换、校准线性 `ZL`/`ZR` 扳机、HD 震动、Switch 图标及狙击镜武器支持、分模式按键映射与可选陀螺仪瞄准 |
 | **SaltyNX / Status Monitor** | ✅ | 直接从 `gta_sa.nro` 在 Status Monitor / Ultrahand 中实时显示 FPS 与分辨率（`720p`/`1080p`，需 SaltyNX ≥ 0.7.0 并在 `settings.ini` 中设置 `SaltyNXOverlay=1`；自 `v0.8.1` 起默认关闭） |
 | **诊断日志与崩溃报告** | ✅ | 核心 2 非阻塞 64 KB 日志（`user/carlnx.log` / `carlnx.prev.log`，保留五份）、硬件/模拟器指纹、休眠过滤及 `__libnx_exception_handler` `addr2line` 偏移量 |
-| **PC 图形化安装器（`v0.8.1`）** | ✅ | **中英双语说明 / EN & ID 界面** Windows `--onedir` `.zip`（`19.08 MiB`），含 PE 元数据、PC v1.0 与 16 个音频流（`>= 2.4 GB`）校验、**Tako**、**Jetpack Downgrader**、防诈骗 `loadscs.txd` 补丁、可选安装 `CarlNX-Mods` |
+| **PC 图形化安装器（`v0.8.1`）** | ✅ | **中英双语说明 / EN & ID 界面** Windows `--onedir` `.zip`（`15.53 MiB`），含 PE 元数据、PC v1.0 与 16 个音频流（`>= 2.4 GB`）校验、**Tako**、**Jetpack Downgrader**、防诈骗 `loadscs.txd` 补丁、可选安装 `CarlNX-Mods` |
 | **无线 OTA 更新（`GantonLauncher`）** | ✅ | 配套 Switch 启动器（[`Holymagi/GantonLauncher`](https://github.com/Holymagi/GantonLauncher)），支持通过 Wi-Fi 免 PC 下载并校验 SHA-256 的 `.nro` 更新 |
-| **PS2 视觉特效** | ✅ | 可选纯资源包（`timecyc.dat`、`SEABED.IPL`、`effects.fxp`、`effectsPC.txd`）— 零帧率损耗 |
+| **PS2 视觉特效** | ✅ | 可选，需自备文件：放入 `CarlNX_Installer.exe` 旁边的 `ps2_effects/` 文件夹，子文件夹结构与游戏相同（`data/`、`models/`）。自 `v0.8.1` 起不再附带，因为 `SEABED.IPL` 等文件来自 PS2 版游戏 |
 | **手动 Mod 与 GXT 汉化/语言包** | ✅ | 支持直接替换文件类 Mod（`gta3.img`、贴图、数据文件、`.gxt` 语言包） |
 | **CLEO 与 ModLoader（`CarlNX-Mods`）** | 🧪 | **实验性**，可选，默认关闭。独立的 [`CarlNX-Mods`](https://github.com/Holymagi/CarlNX-Mods) 包（与 **FuraHan** 联合开发的 ASI Loader `CarlNX-ASI.nro`、沙盒化 ARM64 `CLEO5` 与 `ModLoader`），可由 PC 安装器安装；原版 `gta_sa.nro` 保持纯净 |
 
@@ -134,7 +134,7 @@
 2. 运行 **`CarlNX_Installer.exe`**（支持界面实时切换 **EN / ID**，自动检测同级目录或 `switch/CarlNX/` 中的 `gta_sa.nro`）。
 3. 选择原版 **GTA: San Andreas PC v1.0** 文件夹以及 Switch SD 卡目标路径（`sdmc:/switch/CarlNX/`）。
    - *提示：* 安装器会自动为复制到 SD 卡的 `models/txd/loadscs.txd` 打上 CarlNX 启动水印、防诈骗声明与 1:1 社区二维码补丁（绝不修改您的原始 PC 文件）。
-4. *（可选）* 勾选 **PS2 Visual Effects** 和/或选择您的 **MP3 User Tracks** 文件夹。
+4. *（可选）* 选择您的 **MP3 User Tracks** 文件夹；如果 `CarlNX_Installer.exe` 旁边有您自备的 `ps2_effects/` 文件夹，也可勾选 **PS2 Visual Effects**。
    - *（实验性）* 如需 Mod，请从 [**CarlNX-Mods Releases**](https://github.com/Holymagi/CarlNX-Mods/releases) 下载 **`CarlNX-Mods_v0.8.1.zip`** 并解压到安装器文件夹旁边，先备份 `switch/CarlNX/user/`，再勾选 **Install CarlNX-Mods**。之后启动 **CarlNX (mods)**；普通 CarlNX 图标仍以无 Mod 方式启动游戏。
 5. 确认 `sdmc:/switch/CarlNX/gta_sa.nro` 已就位，随后通过 **Title Takeover（按住 R 启动任意游戏）** 运行 **CarlNX**！
 
@@ -229,9 +229,9 @@ cmake --build build/switch --target gta_sa_nro -j$(nproc)
 
 | 文件（`v0.8.1 BETA`） | 大小 | SHA-256 |
 | :--- | :---: | :--- |
-| `CarlNX_v0.8.1_BETA.zip` *（整合包）* | `25.74 MiB` | `ce15a707d2d90f6e595dcab6a5691375d77a1b1944b5d16466af12e34105016c` |
-| `CarlNX_Installer_v0.8.1_win64.zip` *（整合包内）* | `19.08 MiB` | `74e1375c80a8c3466abbc86ed23bdf10d8dc0f5db2fd3cdd94f41d96214fbb51` |
-| `CarlNX_Installer.exe` *（安装器 ZIP 内）* | `3.36 MiB` | `29b50efffe9fbd76f978cabdad0f0579edbf771bd2abde4fa5072e37cbde891b` |
+| `CarlNX_v0.8.1_BETA.zip` *（整合包）* | `21.98 MiB` | `901938ec0baec2a91c28362cdc70a6e3ab8acda2b73d467438e75a2be607ba49` |
+| `CarlNX_Installer_v0.8.1_win64.zip` *（整合包内）* | `15.53 MiB` | `5be1199752675760eeada2b1e32b2e4331ef3d6b6a2453ac1ec5abe10f3fe225` |
+| `CarlNX_Installer.exe` *（安装器 ZIP 内）* | `3.36 MiB` | `7b9dbfd724b6d64375a3a406cbc6aef21490a32be60c6b9d58c4ca25e57eb227` |
 | `gta_sa.nro` *（整合包内）* | `12.77 MiB` | `c85fb50cc464f137fd0fa674588485a939265b43416a0e0308302beb3c814285` |
 | `gta_sa.elf.symbols.txt` *（整合包内，供 Mod 使用）* | `2.78 MiB` | `6096ec7edf5d720c5b7cb8c37f2847977e6cb2f933ef2f4724f2a3777b8af8b6` |
 
@@ -321,7 +321,6 @@ cmake --build build/switch --target gta_sa_nro -j$(nproc)
 - **[Kenney](https://kenney.nl/assets/input-prompts)** — Nintendo Switch 按键提示图标（`CC0`）
 - **dr_mp3 (mackron)** — 用于自定义音乐的单头文件 MP3 解码器
 - **[Jetpack Downgrader](https://github.com/Zalexanninev15/Jetpack-Downgrader/releases)** — 安装器内推荐的开源补丁式 PC v1.0 降级工具（仅外部链接，未打包）
-- **可选 PS2 视觉特效资源**（`timecyc.dat`、`SEABED.IPL`、`effects.fxp`、`effectsPC.txd`）— 还原 PS2 版的画面风格。`SEABED.IPL` 来自 **Kevin** 的 *PS2 Timecyc & Seabed*。如果您知道其他文件的分享者，欢迎提交 issue，我们会补充署名
 - **Kishishako Magi / Holymagi (MoeDev / Project Ganton)** — 主开发者、Nintendo Switch 移植与维护
 - **[FuraHan](https://github.com/FuraHan) (NS3DX+)** — 联合开发者与 Beta 测试（GInput、通过 `Fura3DXPlus` 提供诊断日志参考、**`CarlNX-Mods`** ARM64 ASI Loader / CLEO5 / ModLoader 移植）
 - **Beta 测试者与社区成员** — **Poro**、**Makiii**、**wwwwwe4331**、**Young Fellas**、**Rain (`rainftp`)**、**multifucctional**、**TwinFauza**、**StevensND**（SaltyNX 自制浮层参考）、**Maulana Alif Ramadhan**（在 CarlNX 上实测的印尼语 GXT 汉化/本地化 Mod），以及 Ganton Project / NS3DX+ / CarlNX 社区

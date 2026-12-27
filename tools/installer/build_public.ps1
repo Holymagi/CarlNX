@@ -9,7 +9,6 @@ $ScriptDir       = Split-Path -Parent $MyInvocation.MyCommand.Path
 $RepoRoot        = (Resolve-Path (Join-Path $ScriptDir "..\..")).Path
 $EntryScript     = Join-Path $ScriptDir "carlnx_installer.py"
 $AssetsDir       = Join-Path $ScriptDir "assets"
-$Ps2Dir          = Join-Path $ScriptDir "ps2_effects"
 $DistDir         = Join-Path $ScriptDir "dist"
 $WorkDir         = Join-Path $ScriptDir "build"
 $StagedAssetsDir = Join-Path $WorkDir "staged_assets"
@@ -151,18 +150,6 @@ if ($OneFile) {
     $PyArgs += "--onefile"
 } else {
     $PyArgs += @("--onedir", "--contents-directory", "_internal")
-}
-
-if (Test-Path -LiteralPath $Ps2Dir -PathType Container) {
-    $HasPs2Files = Get-ChildItem -LiteralPath $Ps2Dir -Recurse -File -ErrorAction SilentlyContinue | Select-Object -First 1
-    if ($null -ne $HasPs2Files) {
-        Write-Host "[CarlNX] Bundling optional ps2_effects/ directory..." -ForegroundColor Cyan
-        $PyArgs += @("--add-data", "$Ps2Dir;ps2_effects")
-    } else {
-        Write-Host "[CarlNX] ps2_effects/ is empty; skipping bundle." -ForegroundColor Yellow
-    }
-} else {
-    Write-Host "[CarlNX] ps2_effects/ not found; skipping bundle." -ForegroundColor Yellow
 }
 
 $PyArgs += $EntryScript

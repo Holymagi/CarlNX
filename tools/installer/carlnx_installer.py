@@ -148,8 +148,8 @@ I18N: Dict[str, Dict[str, str]] = {
         "lbl_target": "Target:",
         "ph_sd_dir": "Select SD Card root (e.g. E:\\) or Switch output folder...",
         "chk_copy_nro": "Copy {nro} if available in installer folder",
-        "chk_ps2_available": "Install PS2 Visual Effects (optional — official installer package)",
-        "chk_ps2_unavailable": "Install PS2 Visual Effects (ps2_effects/ folder not available)",
+        "chk_ps2_available": "Install PS2 Visual Effects (optional — from your own ps2_effects/ folder)",
+        "chk_ps2_unavailable": "Install PS2 Visual Effects (optional — needs your own ps2_effects/ folder)",
         "chk_mods_available": "Install CarlNX-Mods: ASI Loader, ModLoader & CLEO (EXPERIMENTAL)",
         "chk_mods_unavailable": "Install CarlNX-Mods (EXPERIMENTAL — package not found next to the installer)",
         "dlg_mods_title": "Experimental Mod Support",
@@ -286,8 +286,8 @@ I18N: Dict[str, Dict[str, str]] = {
         "lbl_target": "Target:",
         "ph_sd_dir": "Pilih root SD Card (contoh: E:\\) atau folder output Switch...",
         "chk_copy_nro": "Salin {nro} jika tersedia di folder installer",
-        "chk_ps2_available": "Install Efek Visual PS2 (opsional — paket resmi installer)",
-        "chk_ps2_unavailable": "Install Efek Visual PS2 (folder ps2_effects/ belum tersedia)",
+        "chk_ps2_available": "Install Efek Visual PS2 (opsional — dari folder ps2_effects/ milikmu)",
+        "chk_ps2_unavailable": "Install Efek Visual PS2 (opsional — perlu folder ps2_effects/ milikmu)",
         "chk_mods_available": "Install CarlNX-Mods: ASI Loader, ModLoader & CLEO (EKSPERIMENTAL)",
         "chk_mods_unavailable": "Install CarlNX-Mods (EKSPERIMENTAL — paket tidak ada di sebelah installer)",
         "dlg_mods_title": "Dukungan Mod Eksperimental",
@@ -2334,6 +2334,20 @@ def _run_self_test(out_path: str) -> int:
         report["_ssl_excluded"] = False
     except ImportError:
         report["_ssl_excluded"] = True
+
+    # Installer publik tidak boleh membawa file game: opsi PS2 memakai folder milik user sendiri
+    game_files = []
+    if getattr(sys, "_MEIPASS", None):
+        for cur_root, _dirs, files in os.walk(sys._MEIPASS):
+            game_files += [
+                os.path.relpath(os.path.join(cur_root, name), sys._MEIPASS)
+                for name in files
+                if name.lower() == "timecyc.dat"
+                or name.lower().endswith((".txd", ".fxp", ".ipl", ".ide", ".dff", ".col", ".ifp", ".img", ".gxt", ".scm"))
+            ]
+    report["bundled_game_files"] = game_files
+    if game_files:
+        errors.append(f"game files are bundled: {game_files}")
 
     app: Optional[CarlNXInstallerApp] = None
     try:

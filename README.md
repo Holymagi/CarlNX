@@ -109,9 +109,9 @@
 | **Controls, Combat & Rumble** | ✅ | 2D radial deadzone, **`MODERN` / `PS2 CLASSIC`** toggle, calibrated analog `ZL`/`ZR`, HD Rumble, Switch icons & scoped weapons, per-mode button remapping & optional gyro aiming |
 | **SaltyNX / Status Monitor** | ✅ | Live FPS & resolution (`720p`/`1080p`) in Status Monitor / Ultrahand directly from `gta_sa.nro` (requires SaltyNX ≥ 0.7.0 and `SaltyNXOverlay=1` in `settings.ini`; off by default since `v0.8.1`) |
 | **Diagnostic Logger & Crash Reports** | ✅ | Non-blocking core-2 64 KB logger (`user/carlnx.log` / `carlnx.prev.log`, five logs kept), HW/emulator fingerprint, sleep filter & `__libnx_exception_handler` `addr2line` offsets |
-| **PC GUI Installer (`v0.8.1`)** | ✅ | Bilingual **EN / ID** Windows `--onedir` `.zip` (`19.08 MiB`), PE metadata, PC v1.0 & 16-stream (`>= 2.4 GB`) checks, **Tako**, **Jetpack Downgrader**, anti-scam `loadscs.txd` patcher, optional `CarlNX-Mods` install |
+| **PC GUI Installer (`v0.8.1`)** | ✅ | Bilingual **EN / ID** Windows `--onedir` `.zip` (`15.53 MiB`), PE metadata, PC v1.0 & 16-stream (`>= 2.4 GB`) checks, **Tako**, **Jetpack Downgrader**, anti-scam `loadscs.txd` patcher, optional `CarlNX-Mods` install |
 | **OTA Auto-Updater (`GantonLauncher`)** | ✅ | Companion native Switch hub ([`Holymagi/GantonLauncher`](https://github.com/Holymagi/GantonLauncher)) for PC-less, SHA-256 verified `.nro` updates over Wi-Fi |
-| **PS2 Visual Effects** | ✅ | Optional pure-asset pack (`timecyc.dat`, `SEABED.IPL`, `effects.fxp`, `effectsPC.txd`) — zero FPS hit |
+| **PS2 Visual Effects** | ✅ | Optional, with your own files: put them in a `ps2_effects/` folder next to `CarlNX_Installer.exe`, in the same subfolders as in the game (`data/`, `models/`). Not included since `v0.8.1`, because files such as `SEABED.IPL` come from the PS2 game |
 | **Manual Mods & GXT** | ✅ | Direct file-replacement mods (`gta3.img`, textures, data, `.gxt`) supported |
 | **CLEO & ModLoader (`CarlNX-Mods`)** | 🧪 | **EXPERIMENTAL**, optional, off by default. Separate [`CarlNX-Mods`](https://github.com/Holymagi/CarlNX-Mods) package (ASI Loader `CarlNX-ASI.nro`, sandboxed ARM64 `CLEO5` & `ModLoader` with **FuraHan**) that the PC installer can set up; vanilla `gta_sa.nro` stays clean |
 
@@ -134,7 +134,7 @@
 2. Run **`CarlNX_Installer.exe`** (supports live **EN / ID** language toggle; auto-detects `gta_sa.nro` if placed beside the folder or in `switch/CarlNX/`).
 3. Select your original **GTA: San Andreas PC v1.0** folder and your Switch SD target folder (`sdmc:/switch/CarlNX/`).
    - *Note:* The installer automatically patches the copied `models/txd/loadscs.txd` on your SD card with the CarlNX intro watermark, anti-scam notice, and 1:1 Community QR (your original PC files are never modified).
-4. *(Optional)* Toggle **PS2 Visual Effects** and/or select your **MP3 User Tracks** folder.
+4. *(Optional)* Select your **MP3 User Tracks** folder, and/or tick **PS2 Visual Effects** if you have your own `ps2_effects/` folder next to `CarlNX_Installer.exe`.
    - *(EXPERIMENTAL)* For mods, extract **`CarlNX-Mods_v0.8.1.zip`** from [**CarlNX-Mods Releases**](https://github.com/Holymagi/CarlNX-Mods/releases) next to the installer folder, back up `switch/CarlNX/user/`, and tick **Install CarlNX-Mods**. Then start **CarlNX (mods)**; the normal CarlNX icon still starts the game without mods.
 5. Ensure `sdmc:/switch/CarlNX/gta_sa.nro` is in place, then launch **CarlNX** via **Title Takeover**!
 
@@ -229,9 +229,9 @@ Output binary: `build/switch/gta_sa.nro`. See [`CONTRIBUTING.md`](CONTRIBUTING.m
 
 | File (`v0.8.1 BETA`) | Size | SHA-256 |
 | :--- | :---: | :--- |
-| `CarlNX_v0.8.1_BETA.zip` *(bundle)* | `25.74 MiB` | `ce15a707d2d90f6e595dcab6a5691375d77a1b1944b5d16466af12e34105016c` |
-| `CarlNX_Installer_v0.8.1_win64.zip` *(inside bundle)* | `19.08 MiB` | `74e1375c80a8c3466abbc86ed23bdf10d8dc0f5db2fd3cdd94f41d96214fbb51` |
-| `CarlNX_Installer.exe` *(inside installer ZIP)* | `3.36 MiB` | `29b50efffe9fbd76f978cabdad0f0579edbf771bd2abde4fa5072e37cbde891b` |
+| `CarlNX_v0.8.1_BETA.zip` *(bundle)* | `21.98 MiB` | `901938ec0baec2a91c28362cdc70a6e3ab8acda2b73d467438e75a2be607ba49` |
+| `CarlNX_Installer_v0.8.1_win64.zip` *(inside bundle)* | `15.53 MiB` | `5be1199752675760eeada2b1e32b2e4331ef3d6b6a2453ac1ec5abe10f3fe225` |
+| `CarlNX_Installer.exe` *(inside installer ZIP)* | `3.36 MiB` | `7b9dbfd724b6d64375a3a406cbc6aef21490a32be60c6b9d58c4ca25e57eb227` |
 | `gta_sa.nro` *(inside bundle)* | `12.77 MiB` | `c85fb50cc464f137fd0fa674588485a939265b43416a0e0308302beb3c814285` |
 | `gta_sa.elf.symbols.txt` *(inside bundle, for mods)* | `2.78 MiB` | `6096ec7edf5d720c5b7cb8c37f2847977e6cb2f933ef2f4724f2a3777b8af8b6` |
 
@@ -321,7 +321,6 @@ We welcome **real-hardware Beta Testers** and **C++ / Switch Homebrew Developers
 - **[Kenney](https://kenney.nl/assets/input-prompts)** — Nintendo Switch input prompt icons (`CC0`)
 - **dr_mp3 (mackron)** — Single-header MP3 decoder for User Tracks
 - **[Jetpack Downgrader](https://github.com/Zalexanninev15/Jetpack-Downgrader/releases)** — Open-source patch-based PC v1.0 downgrader recommended inside the installer (external link, not bundled)
-- **Optional PS2 Visual Effects Assets** (`timecyc.dat`, `SEABED.IPL`, `effects.fxp`, `effectsPC.txd`) — restore the look of the PS2 version. `SEABED.IPL` comes from *PS2 Timecyc & Seabed* by **Kevin**. Know who shared one of the other files? Please open an issue so we can credit them
 - **Kishishako Magi / Holymagi (MoeDev / Project Ganton)** — Lead developer, Nintendo Switch port & maintenance
 - **[FuraHan](https://github.com/FuraHan) (NS3DX+)** — Co-developer & beta testing (GInput, diagnostic logging reference via `Fura3DXPlus`, **`CarlNX-Mods`** ARM64 ASI Loader / CLEO5 / ModLoader port)
 - **Beta Testers & Community** — **Poro**, **Makiii**, **wwwwwe4331**, **Young Fellas**, **Rain (`rainftp`)**, **multifucctional**, **TwinFauza**, **StevensND** (SaltyNX homebrew overlay reference), **Maulana Alif Ramadhan** (Indonesian GXT mod tested on CarlNX), and the Ganton Project / NS3DX+ / CarlNX community
