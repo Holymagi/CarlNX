@@ -51,7 +51,7 @@
 > [!WARNING]
 > **Disclaimer, BYOA & Anti-Piracy Policy**
 > - **100% FREE, Non-Commercial & Open-Source (`GPL-3.0-or-later`):** Never pay for CarlNX or redistribute it behind paywalls/shortlinks.
-> - **Strictly BYOA (Bring Your Own Assets):** Zero copyrighted Rockstar Games / Take-Two Interactive game assets, executables, `.nsp` packages, or `prod.keys` are hosted in this repository or in GitHub Releases. You must supply your own legally obtained **GTA: San Andreas PC v1.0** files.
+> - **Strictly BYOA (Bring Your Own Assets):** Zero copyrighted game data files from Rockstar Games / Take-Two Interactive, game executables, `.nsp` packages, or `prod.keys` are included in this repository or in the `v0.8.1` release files. You must supply your own legally obtained **GTA: San Andreas PC v1.0** files.
 > - **Support Scope:** Troubleshooting support is only provided for verified clean PC v1.0 installations. Pirated or heavily modded copies are **DWYOR** (Do With Your Own Risk).
 > - *"NX"* refers strictly to **Nintendo Switch** (Nintendo's codename for the console) and is not affiliated with any other group.
 
@@ -111,7 +111,6 @@
 | **Diagnostic Logger & Crash Reports** | ✅ | Non-blocking core-2 64 KB logger (`user/carlnx.log` / `carlnx.prev.log`, five logs kept), HW/emulator fingerprint, sleep filter & `__libnx_exception_handler` `addr2line` offsets |
 | **PC GUI Installer (`v0.8.1`)** | ✅ | Bilingual **EN / ID** Windows `--onedir` `.zip` (`15.53 MiB`), PE metadata, PC v1.0 & 16-stream (`>= 2.4 GB`) checks, **Tako**, **Jetpack Downgrader**, anti-scam `loadscs.txd` patcher, optional `CarlNX-Mods` install |
 | **OTA Auto-Updater (`GantonLauncher`)** | ✅ | Companion native Switch hub ([`Holymagi/GantonLauncher`](https://github.com/Holymagi/GantonLauncher)) for PC-less, SHA-256 verified `.nro` updates over Wi-Fi |
-| **PS2 Visual Effects** | ✅ | Optional, with your own files: put them in a `ps2_effects/` folder next to `CarlNX_Installer.exe`, in the same subfolders as in the game (`data/`, `models/`). Not included since `v0.8.1`, because files such as `SEABED.IPL` come from the PS2 game |
 | **Manual Mods & GXT** | ✅ | Direct file-replacement mods (`gta3.img`, textures, data, `.gxt`) supported |
 | **CLEO & ModLoader (`CarlNX-Mods`)** | 🧪 | **EXPERIMENTAL**, optional, off by default. Separate [`CarlNX-Mods`](https://github.com/Holymagi/CarlNX-Mods) package (ASI Loader `CarlNX-ASI.nro`, sandboxed ARM64 `CLEO5` & `ModLoader` with **FuraHan**) that the PC installer can set up; vanilla `gta_sa.nro` stays clean |
 
@@ -134,7 +133,7 @@
 2. Run **`CarlNX_Installer.exe`** (supports live **EN / ID** language toggle; auto-detects `gta_sa.nro` if placed beside the folder or in `switch/CarlNX/`).
 3. Select your original **GTA: San Andreas PC v1.0** folder and your Switch SD target folder (`sdmc:/switch/CarlNX/`).
    - *Note:* The installer automatically patches the copied `models/txd/loadscs.txd` on your SD card with the CarlNX intro watermark, anti-scam notice, and 1:1 Community QR (your original PC files are never modified).
-4. *(Optional)* Select your **MP3 User Tracks** folder, and/or tick **PS2 Visual Effects** if you have your own `ps2_effects/` folder next to `CarlNX_Installer.exe`.
+4. *(Optional)* Select your **MP3 User Tracks** folder.
    - *(EXPERIMENTAL)* For mods, extract **`CarlNX-Mods_v0.8.1.zip`** from [**CarlNX-Mods Releases**](https://github.com/Holymagi/CarlNX-Mods/releases) next to the installer folder, back up `switch/CarlNX/user/`, and tick **Install CarlNX-Mods**. Then start **CarlNX (mods)**; the normal CarlNX icon still starts the game without mods.
 5. Ensure `sdmc:/switch/CarlNX/gta_sa.nro` is in place, then launch **CarlNX** via **Title Takeover**!
 
@@ -284,7 +283,7 @@ Output binary: `build/switch/gta_sa.nro`. See [`CONTRIBUTING.md`](CONTRIBUTING.m
 
 - [x] **`v0.2.0 BETA`**: New Game crash fix, real Switch boot, atomic 8-slot `sdmc:/` saves, OpenAL Soft + Vorbis audio, `dr_mp3` User Tracks, Joypad lock + Kenney Switch icons, `carlnx.log`
 - [x] **`v0.3.0 – v0.3.1 BETA`**: Native `libnx` HD Rumble, stable `cdstream` (`pread` + mutex) baseline, `CAETrackLoader` double-free fix, clean exit to `hbmenu` / HOME Menu
-- [x] **`v0.4.0 BETA`**: Bilingual (**EN / ID**) Windows GUI Installer, optional pure-asset **PS2 Visual Effects**, 2-column **Debug & Cheat Menu** (`L3 + R3`), 3-triangle NPC lock-on health indicator, verified GXT localization support, 8+ hour stress-test stability
+- [x] **`v0.4.0 BETA`**: Bilingual (**EN / ID**) Windows GUI Installer, 2-column **Debug & Cheat Menu** (`L3 + R3`), 3-triangle NPC lock-on health indicator, verified GXT localization support, 8+ hour stress-test stability
 - [x] **`v0.4.1 BETA`**: Debug Menu input bleed fix, split vehicle `R`/`A` controls with auto-migration, Barbershop/Mod Shop/Wager prompt fixes, scoped weapon firing (`ZL` + `ZR`) & quick-fire audio fix, unified `0.4.1` version & `carlnx.prev.log` rotation, native RenderWare intro splash & sharp 1:1 Community QR via BYOA TXD patcher, and `--noupx` installer with false-report fixes
 - [x] **`v0.5.0 BETA`**: Fixed ~2.8s silent interior stall & radio name logs, `alsoft.ini` OpenAL config, `dr_mp3` seek table, 2D radial deadzone & `MODERN`/`PS2 CLASSIC` layout toggle, calibrated analog `ZL`/`ZR`, native C11 **SaltyNX / Status Monitor** overlay support, and `--onedir` `.zip` installer with PE metadata & pruned payload
 - [x] **`v0.6.0 BETA`**: 2-column Debug/Cheat Menu overhaul + Ped Spawner & Safe Skin Changer (`RESTORE CJ`), Walkman Mode (on-foot radio) + User Tracks skip & `GetBeatInfo` hardening, native Handheld Touchscreen navigation + hidden PC cursor, `ES2Shader::Select()` render-queue heap overrun fix, local BYO-keys NRO-to-NSP Forwarder guide & legacy binary cleanup
@@ -339,6 +338,6 @@ We welcome **real-hardware Beta Testers** and **C++ / Switch Homebrew Developers
 All original source code and tooling in this repository are free software licensed under the **GNU General Public License v3.0 or later (`GPL-3.0-or-later`)** — see the [LICENSE](LICENSE) file for the full text.
 
 This license does **not** cover, and grants no rights to:
-- **Grand Theft Auto: San Andreas**: All original game executables, data, audio, and assets belong to Rockstar Games and Take-Two Interactive. Zero copyrighted game files or ROMs are included in this repository — **strictly BYOA**.
+- **Grand Theft Auto: San Andreas**: All original game executables, data, audio, and assets belong to Rockstar Games and Take-Two Interactive. Zero copyrighted game data files or ROMs are included in this repository — **strictly BYOA**.
 - **Third-party libraries, tools & assets**: Libraries in `thirdparty/` and `port/linux/movie/` (`zlib`, `libpng`, `libjpeg`, `dr_mp3`, `pl_mpeg`, etc.), `devkitPro`/`libnx`, `OpenAL Soft`, **Kenney** Switch input icons (`CC0`), and externally linked tools (such as **Jetpack Downgrader**) remain under their respective licenses.
 

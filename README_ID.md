@@ -51,7 +51,7 @@
 > [!WARNING]
 > **Penafian (Disclaimer), Kebijakan BYOA & Anti-Pembajakan**
 > - **100% GRATIS, Non-Komersial & Open-Source (`GPL-3.0-or-later`):** Jangan pernah membayar untuk mendapatkan CarlNX atau menyebarkannya di balik *paywall* / *shortlink*.
-> - **Sepenuhnya BYOA (Bring Your Own Assets):** Tidak ada satu pun aset game berhak cipta milik Rockstar Games / Take-Two Interactive, file eksekutabel, paket `.nsp`, atau `prod.keys` yang disimpan di repositori ini maupun di GitHub Releases. Anda wajib menyediakan sendiri file **GTA: San Andreas PC v1.0** yang diperoleh secara legal.
+> - **Sepenuhnya BYOA (Bring Your Own Assets):** Tidak ada satu pun file data game berhak cipta milik Rockstar Games / Take-Two Interactive, file eksekutabel game, paket `.nsp`, atau `prod.keys` yang disertakan di repositori ini maupun di file rilis `v0.8.1`. Anda wajib menyediakan sendiri file **GTA: San Andreas PC v1.0** yang diperoleh secara legal.
 > - **Cakupan Dukungan:** Bantuan *troubleshooting* hanya diberikan untuk instalasi PC v1.0 bersih yang terverifikasi. Salinan bajakan atau modifikasi berat sepenuhnya **DWYOR** (*Do With Your Own Risk*).
 > - *"NX"* merujuk khusus pada **Nintendo Switch** (nama kode konsol Nintendo) dan tidak berafiliasi dengan grup lain mana pun.
 
@@ -111,7 +111,6 @@
 | **Logger Diagnostik & Crash Report** | ✅ | Logger non-blocking 64 KB di core 2 (`user/carlnx.log` / `carlnx.prev.log`, lima log disimpan), sidik jari HW/emulator, filter sleep & offset `addr2line` `__libnx_exception_handler` |
 | **Installer GUI PC (`v0.8.1`)** | ✅ | Windows dwibahasa **EN / ID** `--onedir` `.zip` (`15.53 MiB`), metadata PE, cek PC v1.0 & 16 stream (`>= 2.4 GB`), **Tako**, **Jetpack Downgrader**, patcher anti-scam `loadscs.txd`, instalasi `CarlNX-Mods` opsional |
 | **Auto-Updater OTA (`GantonLauncher`)** | ✅ | Hub Switch pendamping ([`Holymagi/GantonLauncher`](https://github.com/Holymagi/GantonLauncher)) untuk pembaruan `.nro` terverifikasi SHA-256 langsung via Wi-Fi tanpa PC |
-| **Efek Visual PS2** | ✅ | Opsional, dengan file milik Anda sendiri: taruh di folder `ps2_effects/` di sebelah `CarlNX_Installer.exe`, dengan subfolder yang sama seperti di game (`data/`, `models/`). Tidak disertakan lagi sejak `v0.8.1`, karena file seperti `SEABED.IPL` berasal dari game PS2 |
 | **Mod Manual & GXT** | ✅ | Mod penggantian file langsung (`gta3.img`, tekstur, data, paket bahasa `.gxt`) didukung |
 | **CLEO & ModLoader (`CarlNX-Mods`)** | 🧪 | **EKSPERIMENTAL**, opsional, nonaktif secara bawaan. Paket terpisah [`CarlNX-Mods`](https://github.com/Holymagi/CarlNX-Mods) (ASI Loader `CarlNX-ASI.nro`, `CLEO5` ARM64 ter-sandbox & `ModLoader` bersama **FuraHan**) yang bisa dipasang oleh installer PC; `gta_sa.nro` vanilla tetap bersih |
 
@@ -134,7 +133,7 @@
 2. Jalankan **`CarlNX_Installer.exe`** (mendukung pergantian bahasa **EN / ID** langsung; otomatis mendeteksi `gta_sa.nro` jika diletakkan di sebelah folder atau di `switch/CarlNX/`).
 3. Pilih folder **GTA: San Andreas PC v1.0** asli Anda dan folder tujuan di SD card Switch (`sdmc:/switch/CarlNX/`).
    - *Catatan:* Installer otomatis mem-patch salinan `models/txd/loadscs.txd` di SD card Anda dengan watermark intro CarlNX, peringatan anti-scam, dan QR Komunitas 1:1 (file PC asli Anda tidak pernah diubah).
-4. *(Opsional)* Pilih folder **MP3 User Tracks** Anda, dan/atau centang **Efek Visual PS2** jika Anda punya folder `ps2_effects/` sendiri di sebelah `CarlNX_Installer.exe`.
+4. *(Opsional)* Pilih folder **MP3 User Tracks** Anda.
    - *(EKSPERIMENTAL)* Untuk mod, ekstrak **`CarlNX-Mods_v0.8.1.zip`** dari [**Rilis CarlNX-Mods**](https://github.com/Holymagi/CarlNX-Mods/releases) di sebelah folder installer, backup `switch/CarlNX/user/`, lalu centang **Install CarlNX-Mods**. Setelah itu buka **CarlNX (mods)**; ikon CarlNX biasa tetap menjalankan game tanpa mod.
 5. Pastikan `sdmc:/switch/CarlNX/gta_sa.nro` sudah terpasang, lalu jalankan **CarlNX** melalui **Title Takeover**!
 
@@ -284,7 +283,7 @@ File hasil build: `build/switch/gta_sa.nro`. Lihat [`CONTRIBUTING.md`](CONTRIBUT
 
 - [x] **`v0.2.0 BETA`**: Perbaikan crash New Game, boot Switch asli, save atomik 8 slot `sdmc:/`, audio OpenAL Soft + Vorbis, User Tracks `dr_mp3`, kunci Joypad + ikon Switch Kenney, `carlnx.log`
 - [x] **`v0.3.0 – v0.3.1 BETA`**: HD Rumble `libnx` native, baseline `cdstream` (`pread` + mutex) stabil, perbaikan *double-free* `CAETrackLoader`, keluar bersih ke `hbmenu` / HOME Menu
-- [x] **`v0.4.0 BETA`**: Installer GUI Windows dwibahasa (**EN / ID**), **Efek Visual PS2** aset murni opsional, **Menu Debug & Cheat** 2 kolom (`L3 + R3`), indikator darah lock-on NPC 3 segitiga, dukungan lokalisasi GXT teruji, stabilitas uji beban 8+ jam
+- [x] **`v0.4.0 BETA`**: Installer GUI Windows dwibahasa (**EN / ID**), **Menu Debug & Cheat** 2 kolom (`L3 + R3`), indikator darah lock-on NPC 3 segitiga, dukungan lokalisasi GXT teruji, stabilitas uji beban 8+ jam
 - [x] **`v0.4.1 BETA`**: Perbaikan kebocoran input Debug Menu, pemisahan kontrol kendaraan `R`/`A` dengan migrasi otomatis, perbaikan prompt Barbershop/Mod Shop/Wager, tembakan senjata berteropong (`ZL` + `ZR`) & perbaikan audio *quick-fire*, versi terpadu `0.4.1` & rotasi `carlnx.prev.log`, splash intro RenderWare native & QR Komunitas 1:1 tajam lewat patcher TXD BYOA, serta installer `--noupx`
 - [x] **`v0.5.0 BETA`**: Perbaikan jeda ~2,8 detik interior hening & log nama radio, konfigurasi OpenAL `alsoft.ini`, seek table `dr_mp3`, deadzone radial 2D & tata letak `MODERN`/`PS2 CLASSIC`, analog `ZL`/`ZR` terkalibrasi, dukungan overlay native C11 **SaltyNX / Status Monitor**, serta installer `--onedir` `.zip` dengan metadata PE
 - [x] **`v0.6.0 BETA`**: Perombakan Menu Debug/Cheat 2 kolom + Ped Spawner & Safe Skin Changer (`RESTORE CJ`), Walkman Mode (radio jalan kaki) + penguatan skip User Tracks & `GetBeatInfo`, navigasi Layar Sentuh Handheld native + kursor PC tersembunyi, perbaikan *heap overrun* render-queue `ES2Shader::Select()`, panduan Forwarder NRO-ke-NSP lokal kunci sendiri & pembersihan binary lama
@@ -339,5 +338,5 @@ Kami terbuka untuk **Beta Tester hardware asli** dan **Pengembang C++ / Homebrew
 Seluruh kode sumber asli dan perkakas dalam repositori ini adalah perangkat lunak bebas berlisensi **GNU General Public License v3.0 or later (`GPL-3.0-or-later`)** — lihat file [LICENSE](LICENSE) untuk teks lengkapnya.
 
 Lisensi ini **tidak** mencakup dan tidak memberikan hak apa pun atas:
-- **Grand Theft Auto: San Andreas**: Seluruh file eksekutabel, data, audio, dan aset game asli merupakan milik Rockstar Games dan Take-Two Interactive. Tidak ada file game berhak cipta maupun ROM yang disertakan di repositori ini — **sepenuhnya BYOA**.
+- **Grand Theft Auto: San Andreas**: Seluruh file eksekutabel, data, audio, dan aset game asli merupakan milik Rockstar Games dan Take-Two Interactive. Tidak ada file data game berhak cipta maupun ROM yang disertakan di repositori ini — **sepenuhnya BYOA**.
 - **Pustaka, alat & aset pihak ketiga**: Pustaka di `thirdparty/` dan `port/linux/movie/` (`zlib`, `libpng`, `libjpeg`, `dr_mp3`, `pl_mpeg`, dsb.), `devkitPro`/`libnx`, `OpenAL Soft`, ikon input Switch **Kenney** (`CC0`), serta alat eksternal tertaut (seperti **Jetpack Downgrader**) tetap tunduk pada lisensinya masing-masing.

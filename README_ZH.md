@@ -51,7 +51,7 @@
 > [!WARNING]
 > **免责声明、BYOA 与反盗版政策**
 > - **100% 免费、非商业且开源（`GPL-3.0-or-later`）：** 切勿为 CarlNX 付费，也不要将其置于付费墙或广告短链后重新分发。
-> - **严格遵守 BYOA（自备游戏资源）：** 本仓库及 GitHub Releases 中不包含任何 Rockstar Games / Take-Two Interactive 的受版权保护游戏资产、可执行文件、`.nsp` 安装包或 `prod.keys`。您必须自行提供合法获取的 **GTA: San Andreas PC v1.0** 游戏文件。
+> - **严格遵守 BYOA（自备游戏资源）：** 本仓库及 `v0.8.1` 发布文件中不包含任何 Rockstar Games / Take-Two Interactive 的受版权保护游戏数据文件、游戏可执行文件、`.nsp` 安装包或 `prod.keys`。您必须自行提供合法获取的 **GTA: San Andreas PC v1.0** 游戏文件。
 > - **支持范围：** 仅针对经验证的纯净 PC v1.0 安装环境提供故障排查支持。盗版或重度魔改版本风险自负（**DWYOR**）。
 > - *"NX"* 仅指 **Nintendo Switch**（任天堂主机开发代号），与任何其他组织无关。
 
@@ -111,7 +111,6 @@
 | **诊断日志与崩溃报告** | ✅ | 核心 2 非阻塞 64 KB 日志（`user/carlnx.log` / `carlnx.prev.log`，保留五份）、硬件/模拟器指纹、休眠过滤及 `__libnx_exception_handler` `addr2line` 偏移量 |
 | **PC 图形化安装器（`v0.8.1`）** | ✅ | **中英双语说明 / EN & ID 界面** Windows `--onedir` `.zip`（`15.53 MiB`），含 PE 元数据、PC v1.0 与 16 个音频流（`>= 2.4 GB`）校验、**Tako**、**Jetpack Downgrader**、防诈骗 `loadscs.txd` 补丁、可选安装 `CarlNX-Mods` |
 | **无线 OTA 更新（`GantonLauncher`）** | ✅ | 配套 Switch 启动器（[`Holymagi/GantonLauncher`](https://github.com/Holymagi/GantonLauncher)），支持通过 Wi-Fi 免 PC 下载并校验 SHA-256 的 `.nro` 更新 |
-| **PS2 视觉特效** | ✅ | 可选，需自备文件：放入 `CarlNX_Installer.exe` 旁边的 `ps2_effects/` 文件夹，子文件夹结构与游戏相同（`data/`、`models/`）。自 `v0.8.1` 起不再附带，因为 `SEABED.IPL` 等文件来自 PS2 版游戏 |
 | **手动 Mod 与 GXT 汉化/语言包** | ✅ | 支持直接替换文件类 Mod（`gta3.img`、贴图、数据文件、`.gxt` 语言包） |
 | **CLEO 与 ModLoader（`CarlNX-Mods`）** | 🧪 | **实验性**，可选，默认关闭。独立的 [`CarlNX-Mods`](https://github.com/Holymagi/CarlNX-Mods) 包（与 **FuraHan** 联合开发的 ASI Loader `CarlNX-ASI.nro`、沙盒化 ARM64 `CLEO5` 与 `ModLoader`），可由 PC 安装器安装；原版 `gta_sa.nro` 保持纯净 |
 
@@ -134,7 +133,7 @@
 2. 运行 **`CarlNX_Installer.exe`**（支持界面实时切换 **EN / ID**，自动检测同级目录或 `switch/CarlNX/` 中的 `gta_sa.nro`）。
 3. 选择原版 **GTA: San Andreas PC v1.0** 文件夹以及 Switch SD 卡目标路径（`sdmc:/switch/CarlNX/`）。
    - *提示：* 安装器会自动为复制到 SD 卡的 `models/txd/loadscs.txd` 打上 CarlNX 启动水印、防诈骗声明与 1:1 社区二维码补丁（绝不修改您的原始 PC 文件）。
-4. *（可选）* 选择您的 **MP3 User Tracks** 文件夹；如果 `CarlNX_Installer.exe` 旁边有您自备的 `ps2_effects/` 文件夹，也可勾选 **PS2 Visual Effects**。
+4. *（可选）* 选择您的 **MP3 User Tracks** 文件夹。
    - *（实验性）* 如需 Mod，请从 [**CarlNX-Mods Releases**](https://github.com/Holymagi/CarlNX-Mods/releases) 下载 **`CarlNX-Mods_v0.8.1.zip`** 并解压到安装器文件夹旁边，先备份 `switch/CarlNX/user/`，再勾选 **Install CarlNX-Mods**。之后启动 **CarlNX (mods)**；普通 CarlNX 图标仍以无 Mod 方式启动游戏。
 5. 确认 `sdmc:/switch/CarlNX/gta_sa.nro` 已就位，随后通过 **Title Takeover（按住 R 启动任意游戏）** 运行 **CarlNX**！
 
@@ -284,7 +283,7 @@ cmake --build build/switch --target gta_sa_nro -j$(nproc)
 
 - [x] **`v0.2.0 BETA`**：修复新游戏崩溃、实机启动、原子化 8 槽 `sdmc:/` 存档、OpenAL Soft + Vorbis 音频、`dr_mp3` 自定义音乐、手柄锁定 + Kenney Switch 图标、`carlnx.log`
 - [x] **`v0.3.0 – v0.3.1 BETA`**：原生 `libnx` HD 震动、稳定版 `cdstream`（`pread` + 互斥锁）、修复 `CAETrackLoader` 重复释放、干净退出至 `hbmenu` / 主界面
-- [x] **`v0.4.0 BETA`**：双语（**EN / ID**）Windows 图形化安装器、可选纯资源 **PS2 视觉特效**、双栏 **调试与秘籍菜单**（`L3 + R3`）、三段三角形 NPC 锁定血量指示、验证 GXT 本地化支持、8 小时以上压测稳定
+- [x] **`v0.4.0 BETA`**：双语（**EN / ID**）Windows 图形化安装器、双栏 **调试与秘籍菜单**（`L3 + R3`）、三段三角形 NPC 锁定血量指示、验证 GXT 本地化支持、8 小时以上压测稳定
 - [x] **`v0.4.1 BETA`**：修复调试菜单输入穿透、分离载具 `R`/`A` 控制并自动迁移、修复理发店/改装店/赌注提示、狙击镜开火（`ZL` + `ZR`）及快速开火音效修复、统一 `0.4.1` 版本与 `carlnx.prev.log` 轮换、原生 RenderWare 启动图与 BYOA TXD 1:1 清晰社区二维码、`--noupx` 安装器
 - [x] **`v0.5.0 BETA`**：修复室内约 2.8 秒静音卡顿及电台名称日志、`alsoft.ini` OpenAL 配置、`dr_mp3` 寻址表、2D 圆形死区与 `MODERN`/`PS2 CLASSIC` 切换、校准线性 `ZL`/`ZR`、原生 C11 **SaltyNX / Status Monitor** 浮层支持、`--onedir` `.zip` 安装器与 PE 元数据
 - [x] **`v0.6.0 BETA`**：双栏调试/秘籍菜单重构 + NPC 生成与安全换肤（`RESTORE CJ`）、Walkman 模式（步行电台）+ 自定义音乐切歌与 `GetBeatInfo` 加固、原生掌机触屏导航 + 隐藏 PC 光标、修复 `ES2Shader::Select()` 渲染队列堆溢出、本地自备密钥 NRO 转 NSP 指南与旧二进制清理
@@ -339,5 +338,5 @@ cmake --build build/switch --target gta_sa_nro -j$(nproc)
 本仓库中的所有原创源代码与工具均按 **GNU 通用公共许可证 v3.0 或更高版本（`GPL-3.0-or-later`）** 开源发布 — 完整条款请参阅 [LICENSE](LICENSE) 文件。
 
 本许可证**不涵盖**亦不授予以下内容的任何权利：
-- **Grand Theft Auto: San Andreas**：所有原版游戏可执行文件、数据、音频与资源均归 Rockstar Games 及 Take-Two Interactive 所有。本仓库不含任何受版权保护的游戏文件或 ROM — **严格遵守 BYOA**。
+- **Grand Theft Auto: San Andreas**：所有原版游戏可执行文件、数据、音频与资源均归 Rockstar Games 及 Take-Two Interactive 所有。本仓库不含任何受版权保护的游戏数据文件或 ROM — **严格遵守 BYOA**。
 - **第三方库、工具与资源**：位于 `thirdparty/` 和 `port/linux/movie/` 的第三方库（`zlib`、`libpng`、`libjpeg`、`dr_mp3`、`pl_mpeg` 等）、`devkitPro`/`libnx`、`OpenAL Soft`、**Kenney** Switch 按键图标（`CC0`）以及外部链接工具（如 **Jetpack Downgrader**）均保留各自原有许可协议。
