@@ -321,7 +321,7 @@ We welcome **real-hardware Beta Testers** and **C++ / Switch Homebrew Developers
 - **[Kenney](https://kenney.nl/assets/input-prompts)** — Nintendo Switch input prompt icons (`CC0`)
 - **dr_mp3 (mackron)** — Single-header MP3 decoder for User Tracks
 - **[Jetpack Downgrader](https://github.com/Zalexanninev15/Jetpack-Downgrader/releases)** — Open-source patch-based PC v1.0 downgrader recommended inside the installer (external link, not bundled)
-- **Optional PS2 Visual Effects Assets** (`timecyc.dat`, `SEABED.IPL`, `effects.fxp`, `effectsPC.txd`) — *[TODO: add the exact 4 original mod titles, authors, and source links used in your optional asset pack]*
+- **Optional PS2 Visual Effects Assets** (`timecyc.dat`, `SEABED.IPL`, `effects.fxp`, `effectsPC.txd`) — restore the look of the PS2 version. `SEABED.IPL` comes from *PS2 Timecyc & Seabed* by **Kevin**. Know who shared one of the other files? Please open an issue so we can credit them
 - **Kishishako Magi / Holymagi (MoeDev / Project Ganton)** — Lead developer, Nintendo Switch port & maintenance
 - **[FuraHan](https://github.com/FuraHan) (NS3DX+)** — Co-developer & beta testing (GInput, diagnostic logging reference via `Fura3DXPlus`, **`CarlNX-Mods`** ARM64 ASI Loader / CLEO5 / ModLoader port)
 - **Beta Testers & Community** — **Poro**, **Makiii**, **wwwwwe4331**, **Young Fellas**, **Rain (`rainftp`)**, **multifucctional**, **TwinFauza**, **StevensND** (SaltyNX homebrew overlay reference), **Maulana Alif Ramadhan** (Indonesian GXT mod tested on CarlNX), and the Ganton Project / NS3DX+ / CarlNX community

@@ -321,7 +321,7 @@ cmake --build build/switch --target gta_sa_nro -j$(nproc)
 - **[Kenney](https://kenney.nl/assets/input-prompts)** — Nintendo Switch 按键提示图标（`CC0`）
 - **dr_mp3 (mackron)** — 用于自定义音乐的单头文件 MP3 解码器
 - **[Jetpack Downgrader](https://github.com/Zalexanninev15/Jetpack-Downgrader/releases)** — 安装器内推荐的开源补丁式 PC v1.0 降级工具（仅外部链接，未打包）
-- **可选 PS2 视觉特效资源**（`timecyc.dat`、`SEABED.IPL`、`effects.fxp`、`effectsPC.txd`）— *[TODO：补充可选资源包中对应的 4 个原始 Mod 名称、作者及来源链接]*
+- **可选 PS2 视觉特效资源**（`timecyc.dat`、`SEABED.IPL`、`effects.fxp`、`effectsPC.txd`）— 还原 PS2 版的画面风格。`SEABED.IPL` 来自 **Kevin** 的 *PS2 Timecyc & Seabed*。如果您知道其他文件的分享者，欢迎提交 issue，我们会补充署名
 - **Kishishako Magi / Holymagi (MoeDev / Project Ganton)** — 主开发者、Nintendo Switch 移植与维护
 - **[FuraHan](https://github.com/FuraHan) (NS3DX+)** — 联合开发者与 Beta 测试（GInput、通过 `Fura3DXPlus` 提供诊断日志参考、**`CarlNX-Mods`** ARM64 ASI Loader / CLEO5 / ModLoader 移植）
 - **Beta 测试者与社区成员** — **Poro**、**Makiii**、**wwwwwe4331**、**Young Fellas**、**Rain (`rainftp`)**、**multifucctional**、**TwinFauza**、**StevensND**（SaltyNX 自制浮层参考）、**Maulana Alif Ramadhan**（在 CarlNX 上实测的印尼语 GXT 汉化/本地化 Mod），以及 Ganton Project / NS3DX+ / CarlNX 社区

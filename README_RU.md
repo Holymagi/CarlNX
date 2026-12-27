@@ -321,7 +321,7 @@ cmake --build build/switch --target gta_sa_nro -j$(nproc)
 - **[Kenney](https://kenney.nl/assets/input-prompts)** — иконки кнопок Nintendo Switch (`CC0`)
 - **dr_mp3 (mackron)** — однофайловый MP3-декодер для User Tracks
 - **[Jetpack Downgrader](https://github.com/Zalexanninev15/Jetpack-Downgrader/releases)** — открытый патч-даунгрейдер PC v1.0, рекомендуемый в установщике (внешняя ссылка, не включён в сборку)
-- **Опциональные ассеты PS2 Visual Effects** (`timecyc.dat`, `SEABED.IPL`, `effects.fxp`, `effectsPC.txd`) — *[TODO: укажите точные названия 4 оригинальных модов, их авторов и ссылки на источники]*
+- **Опциональные ассеты PS2 Visual Effects** (`timecyc.dat`, `SEABED.IPL`, `effects.fxp`, `effectsPC.txd`) — возвращают вид версии для PS2. `SEABED.IPL` взят из *PS2 Timecyc & Seabed* (автор — **Kevin**). Знаете, кто опубликовал остальные файлы? Создайте issue, и мы укажем авторов
 - **Kishishako Magi / Holymagi (MoeDev / Project Ganton)** — ведущий разработчик, порт на Nintendo Switch и сопровождение
 - **[FuraHan](https://github.com/FuraHan) (NS3DX+)** — соразработчик и бета-тестирование (GInput, эталонная диагностика из `Fura3DXPlus`, ARM64-порт **`CarlNX-Mods`**: ASI Loader / CLEO5 / ModLoader)
 - **Бета-тестеры и сообщество** — **Poro**, **Makiii**, **wwwwwe4331**, **Young Fellas**, **Rain (`rainftp`)**, **multifucctional**, **TwinFauza**, **StevensND** (референс оверлея SaltyNX), **Maulana Alif Ramadhan** (индонезийский GXT-мод, протестированный на CarlNX) и сообщество Ganton Project / NS3DX+ / CarlNX

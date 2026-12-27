@@ -321,7 +321,7 @@ Kami terbuka untuk **Beta Tester hardware asli** dan **Pengembang C++ / Homebrew
 - **[Kenney](https://kenney.nl/assets/input-prompts)** — Ikon tombol Nintendo Switch (`CC0`)
 - **dr_mp3 (mackron)** — Dekoder MP3 single-header untuk User Tracks
 - **[Jetpack Downgrader](https://github.com/Zalexanninev15/Jetpack-Downgrader/releases)** — Downgrader PC v1.0 berbasis *patch* open-source yang direkomendasikan di dalam installer (tautan eksternal, tidak dibundel)
-- **Aset Opsional Efek Visual PS2** (`timecyc.dat`, `SEABED.IPL`, `effects.fxp`, `effectsPC.txd`) — *[TODO: tambahkan 4 judul mod asli, pembuat, dan tautan sumber yang digunakan dalam paket aset opsional]*
+- **Aset Opsional Efek Visual PS2** (`timecyc.dat`, `SEABED.IPL`, `effects.fxp`, `effectsPC.txd`) — mengembalikan tampilan versi PS2. `SEABED.IPL` berasal dari *PS2 Timecyc & Seabed* oleh **Kevin**. Tahu siapa yang membagikan file lainnya? Silakan buka issue agar kami bisa mencantumkan kreditnya
 - **Kishishako Magi / Holymagi (MoeDev / Project Ganton)** — Pengembang utama, port Nintendo Switch & pemeliharaan
 - **[FuraHan](https://github.com/FuraHan) (NS3DX+)** — Co-developer & pengujian beta (GInput, referensi log diagnostik via `Fura3DXPlus`, port ARM64 **`CarlNX-Mods`** ASI Loader / CLEO5 / ModLoader)
 - **Beta Tester & Komunitas** — **Poro**, **Makiii**, **wwwwwe4331**, **Young Fellas**, **Rain (`rainftp`)**, **multifucctional**, **TwinFauza**, **StevensND** (referensi overlay homebrew SaltyNX), **Maulana Alif Ramadhan** (mod GXT Bahasa Indonesia yang diuji di CarlNX), serta komunitas Ganton Project / NS3DX+ / CarlNX
