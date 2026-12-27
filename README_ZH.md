@@ -228,9 +228,9 @@ cmake --build build/switch --target gta_sa_nro -j$(nproc)
 
 | 文件（`v0.8.1 BETA`） | 大小 | SHA-256 |
 | :--- | :---: | :--- |
-| `CarlNX_v0.8.1_BETA.zip` *（整合包）* | `21.98 MiB` | `901938ec0baec2a91c28362cdc70a6e3ab8acda2b73d467438e75a2be607ba49` |
-| `CarlNX_Installer_v0.8.1_win64.zip` *（整合包内）* | `15.53 MiB` | `5be1199752675760eeada2b1e32b2e4331ef3d6b6a2453ac1ec5abe10f3fe225` |
-| `CarlNX_Installer.exe` *（安装器 ZIP 内）* | `3.36 MiB` | `7b9dbfd724b6d64375a3a406cbc6aef21490a32be60c6b9d58c4ca25e57eb227` |
+| `CarlNX_v0.8.1_BETA.zip` *（整合包）* | `21.98 MiB` | `876af8862d256cc8588f73f7ea271c4ca3419f00aadd3c77a210ab758308ada3` |
+| `CarlNX_Installer_v0.8.1_win64.zip` *（整合包内）* | `15.53 MiB` | `c8bc40bd0c40f0950d0fe6ea80789f7efa04cbb3671e7fe7f0439238fc233948` |
+| `CarlNX_Installer.exe` *（安装器 ZIP 内）* | `3.36 MiB` | `1bbccceb4ae53cf48f8e878eb18ec9b0db78a8ddc9bc82d1db9d66b2fbacf5f1` |
 | `gta_sa.nro` *（整合包内）* | `12.77 MiB` | `c85fb50cc464f137fd0fa674588485a939265b43416a0e0308302beb3c814285` |
 | `gta_sa.elf.symbols.txt` *（整合包内，供 Mod 使用）* | `2.78 MiB` | `6096ec7edf5d720c5b7cb8c37f2847977e6cb2f933ef2f4724f2a3777b8af8b6` |
 
