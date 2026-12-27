@@ -148,8 +148,6 @@ I18N: Dict[str, Dict[str, str]] = {
         "lbl_target": "Target:",
         "ph_sd_dir": "Select SD Card root (e.g. E:\\) or Switch output folder...",
         "chk_copy_nro": "Copy {nro} if available in installer folder",
-        "chk_ps2_available": "Install PS2 Visual Effects (optional — from your own ps2_effects/ folder)",
-        "chk_ps2_unavailable": "Install PS2 Visual Effects (optional — needs your own ps2_effects/ folder)",
         "chk_mods_available": "Install CarlNX-Mods: ASI Loader, ModLoader & CLEO (EXPERIMENTAL)",
         "chk_mods_unavailable": "Install CarlNX-Mods (EXPERIMENTAL — package not found next to the installer)",
         "dlg_mods_title": "Experimental Mod Support",
@@ -202,14 +200,12 @@ I18N: Dict[str, Dict[str, str]] = {
             "Installation {version} complete ({total_files} files, {elapsed:.1f}s).\n"
             "Location: {target_dir}\n"
             "Status: {status}\n"
-            "PS2 Effects: {ps2}\n"
             "CarlNX-Mods: {mods}\n"
             "Log: {log_path}\n\n"
             "{support_msg}\nDon't forget to launch via Title Takeover (hold R)."
         ),
         "dlg_fail_title": "Installation Failed",
         "dlg_fail_msg": "An error occurred:\n{err}",
-        "val_yes": "Yes",
         "val_no": "No",
         "support_hint_standard": "Bug reports on Discord must attach carlnx.log + carlnx_install.log.",
         "support_hint_darknsp": "DarkNSP/Tendoku channel uses sa_switch.nro; special reports/permissions via Telegram PM.",
@@ -221,7 +217,6 @@ I18N: Dict[str, Dict[str, str]] = {
         "log_piracy_warn": "PIRACY WARNING: {findings} (conversion is allowed, but support & bug reports are void).",
         "log_cancel_req": "Cancellation requested, stopping file copy...",
         "log_install_start": "Starting {version} ({profile}) installation to {target_dir}...",
-        "log_ps2_active": "PS2 Visual Effects enabled: {count} files will be applied.",
         "log_nro_missing": "Info: {nro} not found in installer folder, skipping .nro copy.",
         "log_aborted": "ABORTED: {reason}",
         "log_copy_summary": "Total files: {total_files} files ({total_gb:.2f} GB) — copied folders: {folders} (movies/ skipped).",
@@ -286,8 +281,6 @@ I18N: Dict[str, Dict[str, str]] = {
         "lbl_target": "Target:",
         "ph_sd_dir": "Pilih root SD Card (contoh: E:\\) atau folder output Switch...",
         "chk_copy_nro": "Salin {nro} jika tersedia di folder installer",
-        "chk_ps2_available": "Install Efek Visual PS2 (opsional — dari folder ps2_effects/ milikmu)",
-        "chk_ps2_unavailable": "Install Efek Visual PS2 (opsional — perlu folder ps2_effects/ milikmu)",
         "chk_mods_available": "Install CarlNX-Mods: ASI Loader, ModLoader & CLEO (EKSPERIMENTAL)",
         "chk_mods_unavailable": "Install CarlNX-Mods (EKSPERIMENTAL — paket tidak ada di sebelah installer)",
         "dlg_mods_title": "Dukungan Mod Eksperimental",
@@ -340,14 +333,12 @@ I18N: Dict[str, Dict[str, str]] = {
             "Instalasi {version} selesai ({total_files} file, {elapsed:.1f} detik).\n"
             "Lokasi: {target_dir}\n"
             "Status: {status}\n"
-            "Efek PS2: {ps2}\n"
             "CarlNX-Mods: {mods}\n"
             "Log: {log_path}\n\n"
             "{support_msg}\nJangan lupa buka via Title Takeover (tahan R)."
         ),
         "dlg_fail_title": "Gagal Install",
         "dlg_fail_msg": "Terjadi kesalahan:\n{err}",
-        "val_yes": "Ya",
         "val_no": "Tidak",
         "support_hint_standard": "Lapor bug di Discord wajib lampirkan carlnx.log + carlnx_install.log.",
         "support_hint_darknsp": "Jalur DarkNSP/Tendoku memakai sa_switch.nro; laporan/izin khusus lewat PM Telegram.",
@@ -359,7 +350,6 @@ I18N: Dict[str, Dict[str, str]] = {
         "log_piracy_warn": "PERINGATAN PIRACY: {findings} (convert tetap diizinkan, namun support & laporan bug dibatalkan).",
         "log_cancel_req": "Permintaan pembatalan diterima, menghentikan penyalinan...",
         "log_install_start": "Memulai instalasi {version} ({profile}) ke {target_dir}...",
-        "log_ps2_active": "Opsi Efek Visual PS2 aktif: {count} file akan diterapkan.",
         "log_nro_missing": "Info: {nro} tidak ditemukan di folder installer, melewati salin .nro.",
         "log_aborted": "DIBATALKAN: {reason}",
         "log_copy_summary": "Total file: {total_files} file ({total_gb:.2f} GB) — folder disalin: {folders} (movies/ di-skip).",
@@ -537,15 +527,6 @@ class AssetManager:
                 if os.path.isfile(cand):
                     nvidia_path = cand
         return eax_path, nvidia_path
-
-    def find_ps2_effects_dir(self) -> Optional[str]:
-        for directory in self.base_dirs:
-            candidate = os.path.join(directory, "ps2_effects")
-            if os.path.isdir(candidate):
-                for _root, _dirs, files in os.walk(candidate):
-                    if files:
-                        return candidate
-        return None
 
     def find_mods_package(self) -> Optional[str]:
         # Paket CarlNX-Mods dirilis terpisah: folder "CarlNX-Mods*" di sebelah installer (atau satu tingkat di atasnya).
@@ -1085,7 +1066,6 @@ class InstallLogWriter:
         validation: ValidationResult,
         nro_copied: bool,
         mp3_copied: bool,
-        ps2_effects_installed: bool,
         copied_files_count: int,
         symbols_copied: bool = False,
         mods_version: Optional[str] = None,
@@ -1120,7 +1100,6 @@ class InstallLogWriter:
             f"total_copied_files={copied_files_count}",
             f"nro_copied={nro_copied}",
             f"mp3_copied={mp3_copied}",
-            f"ps2_effects_installed={ps2_effects_installed}",
             f"symbols_copied={symbols_copied}",
             f"carlnx_mods={mods_version or 'none'}",
             f"machine_id_hash={machine_hash}",
@@ -1148,7 +1127,6 @@ class CarlNXInstallerApp(ctk.CTk):
 
         self.assets = AssetManager()
         self.available_profiles = AppConfig.get_available_profiles()
-        self.ps2_effects_dir = self.assets.find_ps2_effects_dir()
         self.mods_dir = self.assets.find_mods_package()
 
         self.validation = ValidationResult()
@@ -1164,7 +1142,6 @@ class CarlNXInstallerApp(ctk.CTk):
         self.game_dir_var = ctk.StringVar(value="")
         self.sdcard_dir_var = ctk.StringVar(value="")
         self.install_nro_var = ctk.BooleanVar(value=True)
-        self.install_ps2_var = ctk.BooleanVar(value=False)
         self.install_mods_var = ctk.BooleanVar(value=False)
         self.copy_mp3_var = ctk.BooleanVar(value=False)
         self.mp3_dir_var = ctk.StringVar(value="")
@@ -1480,17 +1457,6 @@ class CarlNXInstallerApp(ctk.CTk):
         )
         self.nro_checkbox.grid(row=0, column=0, columnspan=3, pady=(0, 8), sticky="w")
 
-        ps2_text = self._t("chk_ps2_available") if self.ps2_effects_dir else self._t("chk_ps2_unavailable")
-        self.ps2_checkbox = ctk.CTkCheckBox(
-            opts,
-            text=ps2_text,
-            variable=self.install_ps2_var,
-            state="normal" if self.ps2_effects_dir else "disabled",
-            fg_color="#16A34A",
-            hover_color="#15803D",
-        )
-        self.ps2_checkbox.grid(row=1, column=0, columnspan=3, pady=(0, 8), sticky="w")
-
         self.mods_checkbox = ctk.CTkCheckBox(
             opts,
             text="",
@@ -1498,7 +1464,7 @@ class CarlNXInstallerApp(ctk.CTk):
             fg_color="#B45309",
             hover_color="#92400E",
         )
-        self.mods_checkbox.grid(row=2, column=0, columnspan=3, pady=(0, 8), sticky="w")
+        self.mods_checkbox.grid(row=1, column=0, columnspan=3, pady=(0, 8), sticky="w")
 
         self.mp3_checkbox = ctk.CTkCheckBox(
             opts,
@@ -1507,10 +1473,10 @@ class CarlNXInstallerApp(ctk.CTk):
             fg_color="#16A34A",
             hover_color="#15803D",
         )
-        self.mp3_checkbox.grid(row=3, column=0, padx=(0, 8), sticky="w")
+        self.mp3_checkbox.grid(row=2, column=0, padx=(0, 8), sticky="w")
 
         self.mp3_entry = ctk.CTkEntry(opts, textvariable=self.mp3_dir_var, placeholder_text=self._t("ph_mp3_dir"))
-        self.mp3_entry.grid(row=3, column=1, padx=4, sticky="ew")
+        self.mp3_entry.grid(row=2, column=1, padx=4, sticky="ew")
         self.browse_mp3_btn = ctk.CTkButton(
             opts,
             text=self._t("btn_select_mp3"),
@@ -1519,7 +1485,7 @@ class CarlNXInstallerApp(ctk.CTk):
             hover_color="#334155",
             command=self._browse_mp3_dir,
         )
-        self.browse_mp3_btn.grid(row=3, column=2, padx=(6, 0), sticky="e")
+        self.browse_mp3_btn.grid(row=2, column=2, padx=(6, 0), sticky="e")
 
         # --- SECTION 3: LOG, PROGRESS BAR & INSTALL ---
         log_card = ctk.CTkFrame(
@@ -1618,9 +1584,6 @@ class CarlNXInstallerApp(ctk.CTk):
         self.target_label.configure(text=self._t("lbl_target"))
         self.sd_entry.configure(placeholder_text=self._t("ph_sd_dir"))
         self.browse_sd_btn.configure(text=self._t("btn_browse"))
-        self.ps2_checkbox.configure(
-            text=self._t("chk_ps2_available") if self.ps2_effects_dir else self._t("chk_ps2_unavailable")
-        )
         self.mp3_checkbox.configure(text=self._t("chk_copy_mp3"))
         self.mp3_entry.configure(placeholder_text=self._t("ph_mp3_dir"))
         self.browse_mp3_btn.configure(text=self._t("btn_select_mp3"))
@@ -1810,7 +1773,6 @@ class CarlNXInstallerApp(ctk.CTk):
         game_dir = self.game_dir_var.get().strip().strip('"')
         profile_name = self.selected_profile_var.get()
         prof = self._get_profile_config()
-        install_ps2 = self.install_ps2_var.get()
         install_nro = self.install_nro_var.get()
         copy_mp3 = self.copy_mp3_var.get()
         mp3_src_dir = self.mp3_dir_var.get().strip().strip('"')
@@ -1822,7 +1784,7 @@ class CarlNXInstallerApp(ctk.CTk):
         self._update_progress_i18n(0.0, "prog_preparing")
         threading.Thread(
             target=self._run_install_process,
-            args=(sd_root, game_dir, profile_name, prof, install_ps2, install_nro, copy_mp3, mp3_src_dir, install_mods),
+            args=(sd_root, game_dir, profile_name, prof, install_nro, copy_mp3, mp3_src_dir, install_mods),
             daemon=True,
         ).start()
 
@@ -1889,7 +1851,6 @@ class CarlNXInstallerApp(ctk.CTk):
         game_dir: str,
         profile_name: str,
         prof: dict,
-        install_ps2: bool,
         install_nro: bool,
         copy_mp3: bool,
         mp3_src: str,
@@ -1930,21 +1891,7 @@ class CarlNXInstallerApp(ctk.CTk):
                         for fname in files:
                             files_to_copy.append((os.path.join(root, fname), os.path.join(dst_root, fname)))
 
-            # 3. Overlay Efek Visual PS2 (opsional — disalin setelah base agar menimpa aset bawaan)
-            ps2_effects_installed = False
-            if install_ps2 and self.ps2_effects_dir:
-                ps2_count = 0
-                for root, _dirs, files in os.walk(self.ps2_effects_dir):
-                    rel_root = os.path.relpath(root, self.ps2_effects_dir)
-                    dst_root = target_dir if rel_root == "." else os.path.join(target_dir, rel_root)
-                    for fname in files:
-                        files_to_copy.append((os.path.join(root, fname), os.path.join(dst_root, fname)))
-                        ps2_count += 1
-                if ps2_count > 0:
-                    ps2_effects_installed = True
-                    self._append_log(self._t("log_ps2_active", count=ps2_count))
-
-            # 4. Binary .nro (jika ada & dicentang)
+            # 3. Binary .nro (jika ada & dicentang)
             nro_copied = False
             symbols_copied = False
             symbols_name = prof.get("symbols_name")
@@ -1989,7 +1936,7 @@ class CarlNXInstallerApp(ctk.CTk):
             elif nro_copied and symbols_name and ModPackage.has_installed_plugins(target_dir):
                 self._append_log(self._t("log_mods_old"))
 
-            # 5. MP3 User Tracks (opsional — target resmi: <target_dir>/user/User Tracks)
+            # 4. MP3 User Tracks (opsional — target resmi: <target_dir>/user/User Tracks)
             mp3_copied = False
             if copy_mp3:
                 ut_dst = os.path.join(target_dir, "user", "User Tracks")
@@ -2085,7 +2032,7 @@ class CarlNXInstallerApp(ctk.CTk):
                     except Exception as txd_exc:
                         self._append_log(f"Warning: Intro splash TXD patch failed: {txd_exc}")
 
-            # 6. Wajib tulis carlnx_install.log (full dump manifest) + signature
+            # 5. Wajib tulis carlnx_install.log (full dump manifest) + signature
             self.after(0, lambda: self._update_progress_i18n(0.99, "prog_manifest"))
             self._append_log(self._t("log_scan_manifest"))
             log_path = InstallLogWriter.write_log(
@@ -2096,7 +2043,6 @@ class CarlNXInstallerApp(ctk.CTk):
                 validation=self.validation,
                 nro_copied=nro_copied,
                 mp3_copied=mp3_copied,
-                ps2_effects_installed=ps2_effects_installed,
                 copied_files_count=total_files,
                 symbols_copied=symbols_copied,
                 mods_version=mods.version if mods is not None else None,
@@ -2116,7 +2062,6 @@ class CarlNXInstallerApp(ctk.CTk):
                 )
                 if mods is not None:
                     support_msg += "\n" + self._t("mods_done_hint")
-                ps2_label = self._t("val_yes") if ps2_effects_installed else self._t("val_no")
                 messagebox.showinfo(
                     self._t("dlg_done_title"),
                     self._t(
@@ -2126,7 +2071,6 @@ class CarlNXInstallerApp(ctk.CTk):
                         elapsed=elapsed_total,
                         target_dir=target_dir,
                         status=self.validation.status,
-                        ps2=ps2_label,
                         mods=mods.version if mods is not None else self._t("val_no"),
                         log_path=log_path,
                         support_msg=support_msg,
@@ -2240,7 +2184,7 @@ def _self_test_install(tmpdir: str) -> List[str]:
 
         def install(with_mods: bool) -> Dict[str, str]:
             app._run_install_process(
-                sd, game, profile, AppConfig.BUILD_PROFILES[profile], False, True, False, "", with_mods
+                sd, game, profile, AppConfig.BUILD_PROFILES[profile], True, False, "", with_mods
             )
             app.update()
             return tree(sd)
@@ -2335,7 +2279,7 @@ def _run_self_test(out_path: str) -> int:
     except ImportError:
         report["_ssl_excluded"] = True
 
-    # Installer publik tidak boleh membawa file game: opsi PS2 memakai folder milik user sendiri
+    # Installer publik tidak boleh membawa file game
     game_files = []
     if getattr(sys, "_MEIPASS", None):
         for cur_root, _dirs, files in os.walk(sys._MEIPASS):
@@ -2423,7 +2367,6 @@ def _run_self_test(out_path: str) -> int:
                 validation=dummy_val,
                 nro_copied=False,
                 mp3_copied=False,
-                ps2_effects_installed=False,
                 copied_files_count=1,
             )
             with open(log_path, "r", encoding="utf-8") as f:
