@@ -16,22 +16,27 @@
 #include "../Audio/AEUserRadioTrackManager.h"
 #include "../Audio/CarlNXWalkman.h"
 #include "../Audio/RadioStations.h"
+#include "../Buildings/IplStore.h"
 #include "../Clothes/clothes.h"
 #include "../Collision/ColStore.h"
 #include "../Collision/TempColModels.h"
 #include "../Control/commands.h"
+#include "../Control/entryexits.h"
 #include "../Control/replay.h"
 #include "../Control/script.h"
+#include "../Control/shopping.h"
 #include "../Core/Camera.h"
 #include "../Core/CarlNXTouch.h"
 #include "../Core/Clock.h"
 #include "../Core/FileMgr.h"
 #include "../Core/Game.h"
 #include "../Core/General.h"
+#include "../Core/Pad.h"
 #include "../Core/Pools.h"
 #include "../Core/Timer.h"
 #include "../Core/TimeCycle.h"
 #include "../Core/World.h"
+#include "../Core/controllerconfig.h"
 #include "../Core/player.h"
 #include "../ModelInfo/ModelInfo.h"
 #include "../ModelInfo/PedModelInfo.h"
@@ -46,12 +51,16 @@
 #include "../Renderer/sprite2d.h"
 #include "../Renderer/weather.h"
 #include "../Task/Task.h"
+#include "../Text/text.h"
 #include "../Vehicles/Vehicle.h"
+#include "../Vehicles/WaterLevel.h"
 #include "../Weapons/WeaponInfo.h"
 #include "../Core/ModelIds.h"
 #include "../Core/Stats.h"
 #include "Frontend.h"
+#include "menusystem.h"
 #include "Radar.h"
+#include <math.h>
 #include <stdarg.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -94,12 +103,15 @@ enum CarlNXDebugCategory
     CAT_AUDIO,
     CAT_SPAWNER,  // v0.7.0: appended after AUDIO, as DbgLastCategory in settings.ini is an index into these
     CAT_MISSIONS,  // v0.8.1: appended, for the same reason
+    CAT_INTERIORS,
+    CAT_FREECAM,
+    CAT_CREDITS,
     CAT_COUNT
 };
 
 static const char *const kCategoryNames[CAT_COUNT] = {
     "PLAYER", "CHARACTER", "WANTED", "WEAPONS", "VEHICLES", "WORLD", "PED / TRAFFIC", "TELEPORT", "SETTINGS",
-    "AUDIO", "SPAWNER", "MISSIONS",
+    "AUDIO", "SPAWNER", "MISSIONS", "INTERIORS", "FREECAM", "CREDITS",
 };
 
 enum CarlNXDebugCheatMask
@@ -109,7 +121,10 @@ enum CarlNXDebugCheatMask
     DBG_CHEAT_MASK_GOD_MODE     = 1 << 2,
     DBG_CHEAT_MASK_SKIN         = 1 << 3,
     DBG_CHEAT_MASK_KB_RESULT    = 1 << 4,  // a cheat keyboard result waits for CarlNXDebugMenuTickCheats
-    DBG_CHEAT_MASK_MISSION      = 1 << 5   // so does a mission to start
+    DBG_CHEAT_MASK_MISSION      = 1 << 5,  // so does a mission to start
+    DBG_CHEAT_MASK_REAL_CLOCK   = 1 << 6,
+    DBG_CHEAT_MASK_FREECAM      = 1 << 7,
+    DBG_CHEAT_MASK_MISSION_FADE = 1 << 8   // a mission of the menu's may leave the screen black when it ends
 };
 
 enum CarlNXDebugItemKind
@@ -180,6 +195,7 @@ enum CarlNXDebugItemId
     IT_TIME,
     IT_LOCK_MIDNIGHT,
     IT_LOCK_DUSK,
+    IT_REAL_CLOCK,
     IT_SPEED,
     IT_WEATHER,
 
@@ -200,7 +216,7 @@ enum CarlNXDebugItemId
     // TELEPORT
     IT_WAYPOINT,
     IT_SKIP_CUTSCENE,
-    IT_SKIP_MISSION,
+    IT_CANCEL_MISSION,
 
     // SETTINGS
     IT_ACTION_LOG,
@@ -218,13 +234,27 @@ enum CarlNXDebugItemId
     IT_NEXT_USER_TRACK,
     IT_USER_TRACKS,
 
+    // INTERIORS
+    IT_RETURN_OUTSIDE,
+
+    // FREECAM
+    IT_FC_TOGGLE,
+    IT_FC_HIDE_HUD,
+    IT_FC_FREEZE,
+    IT_FC_SPEED,
+    IT_FC_MOVE_PLAYER,
+
+    // CREDITS: a line of text
+    IT_CREDIT,
+
     // ranges
     IT_TF_BASE     = 100,  // + TwinFauza preset index
     IT_SPAWN_BASE  = 200,  // + kVehicleSpawns index
     IT_TP_BASE     = 300,  // + kTeleportPresets index
     IT_WX_BASE     = 400,  // + kWeatherPresets index
     IT_STORY_BASE  = 500,  // + kStoryCharacters index
-    IT_MI_BASE     = 600   // + the mission's index in main.scm (0 to NUM_MULTI_SCRIPTS - 1)
+    IT_MI_BASE     = 600,  // + the mission's index in main.scm (0 to NUM_MULTI_SCRIPTS - 1)
+    IT_IN_BASE     = 800   // + s_interiors index
 };
 
 struct CarlNXDebugItem
@@ -336,21 +366,54 @@ struct CarlNXPresetLocation
     float headingDeg;
 };
 
-// z is a hint for the ground probe (ExecuteSafeTeleport keeps the hit within 25 m of it)
+// z is a hint for the ground probe, which starts kPresetProbeUp above it and keeps a hit within 25 m of it. Each spot is
+// open ground, or a floor with room over it, in PC v1.0's own collision. Headings: 0 north, 90 west, 180 south, 270 east
 static const CarlNXPresetLocation kTeleportPresets[] = {
-    { "Grove Street",        2495.0f, -1687.0f,  13.5f,   0.0f },
-    { "LS Airport",          1685.8f, -2241.5f,  13.5f, 180.0f },
-    { "Santa Maria Beach",    343.5f, -1798.5f,   4.7f, 180.0f },
-    { "Madd Dogg's Crib",    1267.8f,  -781.8f,  91.0f, 180.0f },
-    { "Mount Chiliad",      -2317.5f, -1637.5f, 483.7f,  30.0f },
-    { "San Fierro Garage",  -2026.5f,   156.5f,  28.8f, 270.0f },
-    { "SF Airport",         -1422.1f,  -287.4f,  14.1f, 135.0f },
-    { "Las Venturas Strip",  2037.2f,  1343.2f,  10.8f, 180.0f },
-    { "Four Dragons Casino", 2027.4f,  1008.2f,  10.8f, 270.0f },
-    { "LV Airport",          1705.2f,  1607.8f,  10.0f,  90.0f },
-    { "Area 69 Gate",         213.8f,  1866.0f,  13.1f, 180.0f },
+    // Los Santos (0..9)
+    { "Grove Street",         2495.0f, -1687.0f,  13.5f,   0.0f },
+    { "Idlewood",             2074.0f, -1793.0f,  13.5f, 270.0f },
+    { "LS Downtown",          1484.0f, -1691.0f,  14.0f, 270.0f },
+    { "Jefferson",            2221.0f, -1142.3f,  25.7f, 180.0f },
+    { "Glen Park",            1964.0f, -1204.0f,  25.7f, 180.0f },
+    { "East Beach",           2796.0f, -1481.0f,  21.0f,  90.0f },
+    { "Vinewood",              872.5f, -1157.5f,  23.8f,   0.0f },
+    { "Mulholland",           1254.5f,  -785.3f,  92.0f, 270.0f },
+    { "LS Airport",           1685.8f, -2241.5f,  13.5f, 180.0f },
+    { "Santa Maria Beach",     343.5f, -1798.5f,   4.7f, 180.0f },
+    // countryside (10..15)
+    { "Mount Chiliad",       -2317.5f, -1637.5f, 483.7f,  30.0f },
+    { "Angel Pine",          -2148.0f, -2399.0f,  30.5f,   0.0f },
+    { "Blueberry",             210.0f,  -150.0f,   1.6f,   0.0f },
+    { "Montgomery",           1304.0f,   300.0f,  19.5f,   0.0f },
+    { "Palomino Creek",       2302.0f,    51.0f,  26.4f,  90.0f },
+    { "Dillimore",             690.3f,  -537.5f,  16.3f,  90.0f },
+    // San Fierro (16..22)
+    { "Doherty Garage",      -2014.3f,   151.0f,  27.7f,  90.0f },
+    { "SF Downtown",         -1943.0f,   596.0f,  35.0f,   0.0f },
+    { "SF Airport",          -1422.1f,  -287.4f,  14.1f, 135.0f },
+    { "Pier 69",             -1649.0f,  1402.0f,   7.1f, 315.0f },
+    { "Gant Bridge",         -2689.0f,  1700.0f,  67.5f,   0.0f },
+    { "Chinatown",           -2200.0f,   643.0f,  49.4f,  90.0f },
+    { "Bayside",             -2458.0f,  2300.0f,   4.9f,  90.0f },
+    // desert (23..28)
+    { "Area 69 (Surface)",     214.0f,  1900.0f,  17.4f,   0.0f },
+    { "Area 69 (Bunker)",      266.0f,  1886.5f, -30.1f, 180.0f },
+    { "Verdant Meadows",       400.0f,  2530.0f,  16.5f,  90.0f },
+    { "Sherman Dam",          -812.0f,  2037.0f,  60.3f, 270.0f },
+    { "Fort Carson",          -151.0f,  1091.0f,  19.6f,   0.0f },
+    { "El Quebrados",        -1477.0f,  2594.0f,  55.8f,   0.0f },
+    // Las Venturas (29..34)
+    { "The Four Dragons",     2024.5f,  1007.0f,  10.8f, 270.0f },
+    { "Caligula's Palace",    2191.0f,  1676.4f,  12.4f, 270.0f },
+    { "The Strip",            2037.2f,  1343.2f,  10.8f, 180.0f },
+    { "LV Airport",           1705.2f,  1607.8f,  10.0f,  90.0f },
+    { "Old Venturas Strip",   2335.0f,  2161.0f,  10.8f,  90.0f },
+    { "Prickle Pine",         1451.3f,  2611.3f,  10.8f, 180.0f },
 };
 static const int kTeleportPresetCount = (int)(sizeof(kTeleportPresets) / sizeof(kTeleportPresets[0]));
+// kItemsTeleport lists them one by one
+typedef char CarlNXTeleportPresetsAreAllListed
+    [sizeof(kTeleportPresets) / sizeof(kTeleportPresets[0]) == 35 ? 1 : -1];
 
 struct CarlNXWeatherPreset
 {
@@ -535,6 +598,7 @@ static const CarlNXDebugItem kItemsWorld[] = {
     DBG_I(IT_TIME,          "Time Of Day"),
     DBG_I(IT_LOCK_MIDNIGHT, "Lock: Always Midnight"),
     DBG_I(IT_LOCK_DUSK,     "Lock: Orange Sky"),
+    DBG_I(IT_REAL_CLOCK,    "Real-Time Clock"),
     DBG_H("GAME SPEED"),
     DBG_I(IT_SPEED,         "Game Speed"),
     DBG_H("WEATHER"),
@@ -565,24 +629,58 @@ static const CarlNXDebugItem kItemsPeds[] = {
     DBG_I(IT_REDUCED_TRAFFIC, "Reduced Traffic"),
 };
 
+#define DBG_TP(index) DBG_I(IT_TP_BASE + (index), NULL)
 static const CarlNXDebugItem kItemsTeleport[] = {
     DBG_H("MAP"),
     DBG_I(IT_WAYPOINT,      "Map Waypoint"),
-    DBG_H("LANDMARKS"),
-    DBG_I(IT_TP_BASE + 0,   NULL),
-    DBG_I(IT_TP_BASE + 1,   NULL),
-    DBG_I(IT_TP_BASE + 2,   NULL),
-    DBG_I(IT_TP_BASE + 3,   NULL),
-    DBG_I(IT_TP_BASE + 4,   NULL),
-    DBG_I(IT_TP_BASE + 5,   NULL),
-    DBG_I(IT_TP_BASE + 6,   NULL),
-    DBG_I(IT_TP_BASE + 7,   NULL),
-    DBG_I(IT_TP_BASE + 8,   NULL),
-    DBG_I(IT_TP_BASE + 9,   NULL),
-    DBG_I(IT_TP_BASE + 10,  NULL),
+    DBG_H("LOS SANTOS"),
+    DBG_TP(0),  DBG_TP(1),  DBG_TP(2),  DBG_TP(3),  DBG_TP(4),  DBG_TP(5),  DBG_TP(6),  DBG_TP(7),  DBG_TP(8),
+    DBG_TP(9),
+    DBG_H("COUNTRYSIDE"),
+    DBG_TP(10), DBG_TP(11), DBG_TP(12), DBG_TP(13), DBG_TP(14), DBG_TP(15),
+    DBG_H("SAN FIERRO"),
+    DBG_TP(16), DBG_TP(17), DBG_TP(18), DBG_TP(19), DBG_TP(20), DBG_TP(21), DBG_TP(22),
+    DBG_H("DESERT"),
+    DBG_TP(23), DBG_TP(24), DBG_TP(25), DBG_TP(26), DBG_TP(27), DBG_TP(28),
+    DBG_H("LAS VENTURAS"),
+    DBG_TP(29), DBG_TP(30), DBG_TP(31), DBG_TP(32), DBG_TP(33), DBG_TP(34),
     DBG_H("MISSION / CUTSCENE"),
-    DBG_I(IT_SKIP_CUTSCENE, "Skip Cutscene"),
-    DBG_I(IT_SKIP_MISSION,  "Skip Mission"),
+    DBG_I(IT_SKIP_CUTSCENE,  "Skip Cutscene"),
+    DBG_I(IT_CANCEL_MISSION, "Cancel Mission"),  // the mission's own clean-up, as failed: it isn't passed
+};
+#undef DBG_TP
+
+static const CarlNXDebugItem kItemsFreecam[] = {
+    DBG_H("PHOTO MODE"),
+    DBG_I(IT_FC_TOGGLE,      "Freecam"),
+    DBG_I(IT_FC_HIDE_HUD,    "Hide HUD / Radar"),
+    DBG_I(IT_FC_FREEZE,      "Freeze World"),
+    DBG_I(IT_FC_SPEED,       "Move Speed"),
+    DBG_I(IT_FC_MOVE_PLAYER, "Teleport CJ To Camera"),
+    DBG_H("CONTROLS WITH THE MENU CLOSED"),
+    DBG_H("L STICK MOVE   R STICK LOOK"),
+    DBG_H("ZR UP   ZL DOWN   R FAST   L SLOW"),
+    DBG_H("A TELEPORT CJ HERE   B EXIT"),
+    DBG_H("X FREEZE WORLD   Y HIDE HUD"),
+};
+
+static const CarlNXDebugItem kItemsCredits[] = {
+    DBG_H("CARLNX (PROJECT GANTON)"),
+    DBG_I(IT_CREDIT, "Native Nintendo Switch port"),
+    DBG_I(IT_CREDIT, "Free software, GPL-3.0-or-later"),
+    DBG_I(IT_CREDIT, "Bring your own game files (BYOA)"),
+    DBG_H("DEVELOPERS"),
+    DBG_I(IT_CREDIT, "Holymagi & FuraHan"),
+    DBG_H("BASE DECOMPILATION"),
+    DBG_I(IT_CREDIT, "Almamu/sa_modern"),
+    DBG_H("SPECIAL THANKS"),
+    DBG_I(IT_CREDIT, "Poro"),
+    DBG_I(IT_CREDIT, "Makiii"),
+    DBG_I(IT_CREDIT, "wwwwwe4331"),
+    DBG_H("DISCORD"),
+    DBG_I(IT_CREDIT, "discord.gg/zmZqHVWUhZ"),
+    DBG_H("DONATE (TAKO)"),
+    DBG_I(IT_CREDIT, "tako.id/hananookleafproject/gift"),
 };
 
 static const CarlNXDebugItem kItemsSettings[] = {
@@ -763,6 +861,23 @@ static const CarlNXMissionName kMissionNames[] = {
 static const int kMissionNameCount = (int)(sizeof(kMissionNames) / sizeof(kMissionNames[0]));
 enum { kLastStoryMission = 112 };
 
+// v0.8.1: INTERIORS, from the entry exits the game has loaded (BuildInteriorList, each time the menu opens)
+enum { kMaxInteriors = 160 };
+struct CarlNXInterior
+{
+    int32 index;  // in CEntryExitManager's pool
+    bool  hasWayOut;  // its door is linked to one outside
+    char  title[ENTRYEXIT_TITLE_LENGTH + 1];
+    char  label[44];
+};
+static CarlNXInterior  s_interiors[kMaxInteriors];
+static int             s_interiorCount = 0;
+static CarlNXDebugItem s_interiorItems[kMaxInteriors + 4] = {
+    DBG_H("EXIT"),
+    DBG_I(IT_RETURN_OUTSIDE, "RETURN TO EXTERIOR"),
+};
+static int             s_interiorItemCount = 2;
+
 #undef DBG_H
 #undef DBG_I
 
@@ -787,6 +902,11 @@ static const CarlNXDebugItem *GetCategoryItems(int cat, int *outCount)
     case CAT_AUDIO:     DBG_RET(kItemsAudio);
     case CAT_SPAWNER:   DBG_RET(kItemsSpawner);
     case CAT_MISSIONS:  DBG_RET(kItemsMissions);
+    case CAT_FREECAM:   DBG_RET(kItemsFreecam);
+    case CAT_CREDITS:   DBG_RET(kItemsCredits);
+    case CAT_INTERIORS:
+        *outCount = s_interiorItemCount;
+        return s_interiorItems;
     default:            DBG_RET(kItemsSettings);
     }
 #undef DBG_RET
@@ -853,8 +973,38 @@ static int   s_missionArmed     = -1;  // the mission a second A starts, until s
 static DWORD s_missionArmedMs   = 0;
 static int   s_missionPending   = -1;  // the mission CarlNXDebugMenuTickCheats starts, once the menu is closed
 
+// a mission of the menu's, from its start until the screen is known to be clear after it (TickMissionFade)
+static bool  s_missionFadeWatch = false;
+static DWORD s_missionEndedMs   = 0;  // 0: it still runs
+static DWORD s_missionDarkMs    = 0;  // since when the screen is black after it, or 0
+
 // WORLD
 static int   s_weatherSel = -1;  // -1 = CYCLE [RELEASE]
+static bool  s_realClock       = false;  // the game's clock follows the console's (TickRealClock)
+static bool  s_realClockPaused = false;  // a mission or a cutscene has it
+
+// INTERIORS: where the player stood before the menu took him inside, for RETURN TO EXTERIOR. Good while the door the
+// menu used is still the way out (s_outsideDoor)
+static CEntryExit *s_outsideDoor = NULL;
+static float       s_outsideX = 0.0f, s_outsideY = 0.0f, s_outsideZ = 0.0f, s_outsideHeading = 0.0f;  // degrees
+
+// FREECAM (photo mode)
+static const float kFreecamSpeeds[3] = { 4.0f, 14.0f, 45.0f };  // metres a second
+static bool   s_fcActive      = false;
+static bool   s_fcHasCamera   = false;  // the fixed camera it asked for is on
+static bool   s_fcFrozen      = false;  // the world stands still for it now
+static bool   s_fcFreeze      = true;   // the options, for the next start too
+static bool   s_fcHideHud     = true;
+static int    s_fcSpeed       = 1;
+static float  s_fcX = 0.0f, s_fcY = 0.0f, s_fcZ = 0.0f;
+static float  s_fcYaw = 0.0f, s_fcPitch = 0.0f;  // radians, the yaw as a ped's heading: 0 north, counter-clockwise
+static float  s_fcSavedTimeScale = 1.0f;
+static UInt32 s_fcStartFrame  = 0;
+static DWORD  s_fcLastMs      = 0;
+static DWORD  s_fcHintUntilMs = 0;
+static bool   s_fcWaitRelease = false;  // its buttons do nothing until they are all up
+static bool   s_fcDrain       = false;  // it ended on a button: the game doesn't see that one until it's up
+static bool   s_fcPrevA = false, s_fcPrevB = false, s_fcPrevX = false, s_fcPrevY = false;
 
 // Throttled telemetry cache (0.75s interval; NEVER polled when both Debug Menu and ShowFPS are off)
 static const DWORD  kTelemetryIntervalMs = 750;
@@ -935,6 +1085,8 @@ static int ReadIniInt(const char *key, int defaultVal)
     return type == 4 ? (int)*(DWORD *)value : atoi(value);
 }
 
+static void SyncActiveCheatMask();
+
 static void EnsureDebugPrefsLoaded()
 {
     if (s_hudPrefsLoaded)
@@ -945,6 +1097,8 @@ static void EnsureDebugPrefsLoaded()
     s_showActionLog  = ReadIniBool("DbgActionLog", true);
     int cat          = ReadIniInt("DbgLastCategory", CAT_PLAYER);
     s_category       = (cat >= 0 && cat < CAT_COUNT) ? cat : CAT_PLAYER;
+    s_realClock      = ReadIniBool("DbgRealClock", false);
+    SyncActiveCheatMask();
 }
 
 static void SaveDebugHudPrefs()
@@ -960,6 +1114,7 @@ static void SaveAllDebugPrefs()
     SaveDebugHudPrefs();
     WriteRegistryString("DbgActionLog",    s_showActionLog ? "1" : "0");
     WriteRegistryString("DbgLastCategory", cat);
+    WriteRegistryString("DbgRealClock",    s_realClock ? "1" : "0");
     CarlNXWalkmanSavePrefs();
 }
 
@@ -1016,6 +1171,9 @@ static void SyncActiveCheatMask()
     if (s_skinHeldModel > 0)  mask |= DBG_CHEAT_MASK_SKIN;
     if (s_kbState == KB_RESULT) mask |= DBG_CHEAT_MASK_KB_RESULT;
     if (s_missionPending >= 0) mask |= DBG_CHEAT_MASK_MISSION;
+    if (s_realClock)          mask |= DBG_CHEAT_MASK_REAL_CLOCK;
+    if (s_fcActive || s_fcDrain) mask |= DBG_CHEAT_MASK_FREECAM;
+    if (s_missionFadeWatch)   mask |= DBG_CHEAT_MASK_MISSION_FADE;
     g_carlNXActiveCheatMask = mask;
 }
 
@@ -1073,6 +1231,79 @@ static const CarlNXCheatToggle *FindCheatToggle(int item)
     return NULL;
 }
 
+// ---- v0.8.1: Real-Time Clock ----
+
+static void SetRealClock(bool enable)
+{
+    if (enable == s_realClock)
+        return;
+    if (enable)
+    {
+        // the clock locks hold the hour against it
+        if (CCheat::IsCheatActive(CCheat::MIDNIGHT_CHEAT))
+            CCheat::ActivateCheat(CCheat::MIDNIGHT_CHEAT);
+        if (CCheat::IsCheatActive(CCheat::DUSK_CHEAT))
+            CCheat::ActivateCheat(CCheat::DUSK_CHEAT);
+        SYSTEMTIME local;
+        GetLocalTime(&local);
+        PortSwitchLog("[DebugMenu] Real-Time Clock on: the console's time is %02d:%02d:%02d, weekday %d",
+                      (int)local.wHour, (int)local.wMinute, (int)local.wSecond, (int)local.wDayOfWeek);
+    }
+    else
+        PortSwitchLog("[DebugMenu] Real-Time Clock off");
+    s_realClock       = enable;
+    s_realClockPaused = false;
+    WriteRegistryString("DbgRealClock", enable ? "1" : "0");
+    SyncActiveCheatMask();
+}
+
+// from Pad.cpp's tick, ahead of CClock::Update in the frame. The missions and cutscenes set hours of their own, so the
+// game has its clock back in those
+static void TickRealClock()
+{
+    if (!s_realClock)
+        return;
+    s_realClockPaused = CTheScripts::IsPlayerOnAMission() || CTheScripts::bAlreadyRunningAMissionScript ||
+                        CCutsceneMgr::IsCutsceneRunning() || CCutsceneMgr::IsCutsceneProcessing() ||
+                        CCheat::IsCheatActive(CCheat::MIDNIGHT_CHEAT) || CCheat::IsCheatActive(CCheat::DUSK_CHEAT) ||
+                        CCheat::IsCheatActive(CCheat::FASTWEATHER_CHEAT);
+    if (s_realClockPaused)
+        return;
+
+    static SYSTEMTIME s_local;
+    static DWORD s_readMs = 0;
+    static bool  s_haveTime = false;
+    const DWORD nowMs = GetTickCount();
+    if (!s_haveTime || (DWORD)(nowMs - s_readMs) >= 500)
+    {
+        GetLocalTime(&s_local);
+        s_readMs   = nowMs;
+        s_haveTime = true;
+    }
+
+    // a new weekday is a game day more, as CClock::Update counts them. CurrentDay is 1 (Sunday) to 7
+    const uint8 today = (uint8)(s_local.wDayOfWeek + 1);
+    if (CClock::CurrentDay != today)
+    {
+        CClock::OffsetClockByADay(true);
+        CStats::IncrementStat(STAT_DAYS_PASSED_IN_GAME, 1.0f);
+        CClock::CurrentDay = today;
+    }
+    CClock::ms_nGameClockHours   = (uint8)s_local.wHour;
+    CClock::ms_nGameClockMinutes = (uint8)s_local.wMinute;
+
+    // CClock::Update has the seconds from the time since its last minute, and adds a minute of its own once that is over
+    // a game minute: kept short of one, so 23:59 never makes it a day more
+    const uint32 minuteMs = CClock::ms_nMillisecondsPerGameMinute;
+    const uint32 kMarginMs = 150;
+    uint32 sinceMinute = (uint32)s_local.wSecond * minuteMs / 60;
+    if (minuteMs <= kMarginMs)
+        sinceMinute = 0;
+    else if (sinceMinute > minuteMs - kMarginMs)
+        sinceMinute = minuteMs - kMarginMs;
+    CClock::ms_nLastClockTick = CTimer::GetTimeInMilliseconds() - sinceMinute;
+}
+
 static void ToggleNativeCheat(const CarlNXCheatToggle &t)
 {
     // the two clock locks fight each other: switch the other one off first
@@ -1085,14 +1316,20 @@ static void ToggleNativeCheat(const CarlNXCheatToggle &t)
 
     CCheat::ActivateCheat(t.cheat);
     const bool on = CCheat::IsCheatActive(t.cheat) != 0;
+    if (on && (t.cheat == CCheat::MIDNIGHT_CHEAT || t.cheat == CCheat::DUSK_CHEAT))
+        SetRealClock(false);
     char msg[64];
     snprintf(msg, sizeof(msg), "%s: %s", t.logName, on ? "ON" : "OFF");
     DebugMenuOk(msg);
     ActionLog("%s -> %s", t.logName, on ? "ON" : "OFF");
 }
 
+static void StopFreecam(const char *reason, bool restoreCamera);
+
 static void DisableAllMenuCheats()
 {
+    if (s_fcActive)
+        StopFreecam("cheats off", true);
     for (int i = 0; i < kCheatToggleCount; i++)
     {
         if (CCheat::IsCheatActive(kCheatToggles[i].cheat))
@@ -1140,19 +1377,33 @@ static bool GetActiveMapWaypoint(float *outX, float *outY)
     return false;
 }
 
-static void ExecuteSafeTeleport(const char *label, float targetX, float targetY, float hintZ, bool hasHintZ, float headingDeg)
+// why the player can't be teleported now, or NULL. Only asked on a button press, so normal gameplay never pays for it
+static const char *GetTeleportError()
+{
+    if (s_hasTeleported &&
+        ((DWORD)(GetTickCount() - s_lastTeleportMs) < kTeleportCooldownMs ||
+         (UInt32)(CTimer::m_FrameCounter - s_lastTeleportFrame) < kTeleportMinFrames))
+        return "Teleport cooling down...";
+    if (CEntryExitManager::CarlNXTransitionActive())
+        return "Going through a door: wait";
+    return NULL;
+}
+
+// The probe for the ground under a z hint starts this far above it: a roof over the spot is higher than that
+static const float kPresetProbeUp = 2.0f;
+
+// exactZ: hintZ is the ground itself (Freecam has looked for it)
+static void ExecuteSafeTeleport(const char *label, float targetX, float targetY, float hintZ, bool hasHintZ,
+                                float headingDeg, bool exactZ = false)
 {
     CPlayerPed *pPed = FindPlayerPed();
     if (!pPed)
         return;
 
-    // Cooldown gate: only reached on a Debug Menu A-press, so normal gameplay never pays for it
-    DWORD nowMs = GetTickCount();
-    if (s_hasTeleported &&
-        ((DWORD)(nowMs - s_lastTeleportMs) < kTeleportCooldownMs ||
-         (UInt32)(CTimer::m_FrameCounter - s_lastTeleportFrame) < kTeleportMinFrames))
+    const char *err = GetTeleportError();
+    if (err)
     {
-        DebugMenuError("Teleport cooling down...");
+        DebugMenuError(err);
         return;
     }
 
@@ -1174,6 +1425,14 @@ static void ExecuteSafeTeleport(const char *label, float targetX, float targetY,
             pVehicle->SetAreaCode(AREA_MAIN_MAP);
         CTimeCycle::StopExtraColour(false);
         CStreaming::RemoveBuildingsNotInArea(AREA_MAIN_MAP);
+
+        // what a door out clears too, as the game does after a death indoors (CGameLogic::RestorePlayerStuffDuringResurrection)
+        pPed->m_pLastEntryExit = NULL;
+        CEntryExitManager::ClearEntryExitStack();
+        CEntryExitManager::ms_exitEnterState = EE_DOING_NOTHING;
+        CPopulation::bInPoliceStation = false;
+        CShopping::RemoveLoadedShop();
+        s_outsideDoor = NULL;
     }
 
     // Flush pending async streaming requests from the old area, release distant world RwObjects so their model/TXD
@@ -1199,9 +1458,13 @@ static void ExecuteSafeTeleport(const char *label, float targetX, float targetY,
     bool foundGround = false;
     CEntity *hitEntity = NULL;
 
-    if (hasHintZ)
+    if (exactZ)
     {
-        float hitZ = CWorld::FindGroundZFor3DCoord(targetX, targetY, hintZ + 18.0f, &foundGround, &hitEntity);
+        groundZ = hintZ;
+    }
+    else if (hasHintZ)
+    {
+        float hitZ = CWorld::FindGroundZFor3DCoord(targetX, targetY, hintZ + kPresetProbeUp, &foundGround, &hitEntity);
         if (foundGround && CMaths::Abs(hitZ - hintZ) < 25.0f)
             groundZ = hitZ;
         else
@@ -1275,6 +1538,559 @@ static void ExecuteSafeTeleport(const char *label, float targetX, float targetY,
     ActionLog("TP -> %s", label);
     PortSwitchLog("[DebugMenu] Teleported to '%s' (%.1f, %.1f, %.1f) in_vehicle=%d",
                   label, targetX, targetY, groundZ, pVehicle ? 1 : 0);
+}
+
+// ---- v0.8.1: Freecam (photo mode) ----
+//
+// The scripts' own fixed camera (SET_FIXED_CAMERA_POSITION, POINT_CAMERA_AT_POINT), moved each frame from Pad.cpp's tick.
+// That tick runs before CPad::Update, so what the sticks and buttons did is taken here and the player never sees it.
+// Freeze World is a time scale of 0
+
+static void SetFreecamFreeze(bool on)
+{
+    if (on == s_fcFrozen)
+        return;
+    if (on)
+    {
+        s_fcSavedTimeScale = CTimer::GetTimeScale();
+        if (s_fcSavedTimeScale < 0.01f)
+            s_fcSavedTimeScale = 1.0f;
+        CTimer::SetTimeScale(0.0f);
+    }
+    else if (CTimer::GetTimeScale() < 0.01f)  // else the game has set another since
+        CTimer::SetTimeScale(s_fcSavedTimeScale);
+    s_fcFrozen = on;
+}
+
+static void StopFreecam(const char *reason, bool restoreCamera)
+{
+    if (!s_fcActive)
+        return;
+    SetFreecamFreeze(false);
+    CIplStore::ClearIplsNeededAtPosn();
+    if (restoreCamera && FindPlayerPed())
+    {
+        TheCamera.SetCameraDirectlyBehindForFollowPed_CamOnAString();
+        TheCamera.RestoreWithJumpCut();
+    }
+    s_fcActive = false;
+    s_fcDrain  = true;
+    SyncActiveCheatMask();
+    ActionLog("FREECAM -> OFF");
+    PortSwitchLog("[DebugMenu] Freecam off: %s", reason);
+}
+
+// why Freecam can't run now, or NULL
+static const char *GetFreecamError(CPlayerPed *pPed)
+{
+    if (!pPed)
+        return "No player!";
+    if (CCutsceneMgr::IsCutsceneRunning() || CCutsceneMgr::IsCutsceneProcessing())
+        return "Unavailable during cutscene!";
+    if (CTheScripts::IsPlayerOnAMission() || CTheScripts::bAlreadyRunningAMissionScript)
+        return "Freecam: free roam only, no missions";
+    if (CWorld::Players[0].PlayerState != CPlayerInfo::PLAYERSTATE_PLAYING || !pPed->IsAlive())
+        return "Player is wasted / busted!";
+    if (CEntryExitManager::CarlNXTransitionActive())
+        return "Going through a door: wait";
+    if (CReplay::Mode == REPLAY_MODE_PLAYBACK)
+        return "Unavailable during a replay";
+    if (CMenuSystem::NumMenusInUse() > 0)
+        return "Close the shop's menu first";
+    return NULL;
+}
+
+static CVector GetFreecamDirection()
+{
+    return CVector(-sinf(s_fcYaw) * cosf(s_fcPitch), cosf(s_fcYaw) * cosf(s_fcPitch), sinf(s_fcPitch));
+}
+
+static void PlaceFreecam()
+{
+    const CVector source(s_fcX, s_fcY, s_fcZ);
+    const CVector lookAt = source + GetFreecamDirection() * 10.0f;
+    TheCamera.m_vecFixedModeSource = source;
+    TheCamera.m_vecFixedModeVector = lookAt;
+    if (s_fcHasCamera)
+    {
+        CCam &cam = TheCamera.Cams[TheCamera.ActiveCam];
+        cam.m_cvecCamFixedModeSource = source;
+        cam.m_cvecCamFixedModeVector = lookAt;
+    }
+    // the buildings and the ground under the camera, besides the player's
+    CColStore::AddCollisionNeededAtPosn(source);
+    CIplStore::AddIplsNeededAtPosn(source);
+}
+
+static void StartFreecam(CPlayerPed *pPed)
+{
+    const char *err = GetFreecamError(pPed);
+    if (!err && (TheCamera.GetFading() || TheCamera.GetScreenFadeStatus() != CLEAR_SCREEN))
+        err = "Wait until the screen is clear";
+    if (!err && (TheCamera.WhoIsInControlOfTheCamera == SCRIPT_CAM_CONTROL || TheCamera.m_WideScreenOn))
+        err = "The game uses the camera right now";
+    if (err)
+    {
+        DebugMenuError(err);
+        return;
+    }
+
+    const CVector pos = TheCamera.GetPosition();
+    const CVector forward = TheCamera.GetMatrix().GetForward();
+    s_fcX     = pos.x;
+    s_fcY     = pos.y;
+    s_fcZ     = pos.z;
+    s_fcYaw   = atan2f(-forward.x, forward.y);
+    s_fcPitch = asinf(forward.z > 1.0f ? 1.0f : (forward.z < -1.0f ? -1.0f : forward.z));
+
+    TheCamera.SetCamPositionForFixedMode(pos, CVector(0.0f, 0.0f, 0.0f));
+    TheCamera.TakeControlNoEntity(pos + GetFreecamDirection() * 10.0f, CCamera::TRANS_JUMP_CUT, SCRIPT_CAM_CONTROL);
+
+    s_fcActive      = true;
+    s_fcDrain       = false;
+    s_fcHasCamera   = false;
+    s_fcStartFrame  = CTimer::m_FrameCounter;
+    s_fcLastMs      = GetTickCount();
+    s_fcHintUntilMs = s_fcLastMs + 6000;
+    s_fcWaitRelease = true;
+    SetFreecamFreeze(s_fcFreeze);
+    SyncActiveCheatMask();
+
+    DebugMenuOk("Freecam: ON");
+    ActionLog("FREECAM -> ON");
+    PortSwitchLog("[DebugMenu] Freecam on at (%.1f, %.1f, %.1f) freeze=%d hide_hud=%d", s_fcX, s_fcY, s_fcZ,
+                  s_fcFreeze ? 1 : 0, s_fcHideHud ? 1 : 0);
+    g_carlNXDebugMenuOpen = 0;  // Pad.cpp keeps the held A from the game until it's let go
+}
+
+// the player to the ground (or the water) under the camera; ends Freecam
+static void MovePlayerToFreecam(CPlayerPed *pPed)
+{
+    if (!s_fcActive)
+    {
+        DebugMenuError("Turn Freecam on first");
+        return;
+    }
+    const char *err = GetTeleportError();
+    const bool indoors = CGame::currArea != AREA_MAIN_MAP;
+    if (!err && indoors && (pPed->m_nPedFlags.bInVehicle || FindPlayerVehicle()))
+        err = "Exit vehicle first";
+
+    bool found = false;
+    float z = 0.0f;
+    if (!err)
+    {
+        CEntity *pHit = NULL;
+        z = CWorld::FindGroundZFor3DCoord(s_fcX, s_fcY, s_fcZ, &found, &pHit);
+        float waterZ = 0.0f;
+        if (!indoors && CWaterLevel::GetWaterLevel(s_fcX, s_fcY, s_fcZ, &waterZ, true, NULL) && waterZ < s_fcZ &&
+            (!found || waterZ > z))
+        {
+            z     = waterZ;
+            found = true;
+        }
+        if (!found)
+            err = "No ground under the camera";
+    }
+    if (err)
+    {
+        DebugMenuError(err);
+        return;
+    }
+
+    float headingDeg = s_fcYaw * (180.0f / 3.14159265f);
+    while (headingDeg < 0.0f)
+        headingDeg += 360.0f;
+    while (headingDeg >= 360.0f)
+        headingDeg -= 360.0f;
+    const float x = s_fcX, y = s_fcY;
+
+    StopFreecam("CJ goes to the camera", true);
+    if (!indoors)
+    {
+        ExecuteSafeTeleport("Freecam", x, y, z, true, headingDeg, true);
+        return;
+    }
+
+    // the same interior, all of it loaded: no more than the move
+    const float heading = DEGTORAD(headingDeg);
+    pPed->m_vecMoveSpeed = CVector(0.0f, 0.0f, 0.0f);
+    pPed->Teleport(CVector(x, y, z + pPed->GetDistanceFromCentreOfMassToBaseOfModel() + 0.25f), false);
+    pPed->m_fCurrentHeading = heading;
+    pPed->m_fDesiredHeading = heading;
+    pPed->SetHeading(heading);
+    pPed->UpdateRwMatrix();
+    DebugMenuOk("Teleported: Freecam");
+    ActionLog("TP -> Freecam");
+    PortSwitchLog("[DebugMenu] Teleported indoors to the freecam (%.1f, %.1f, %.1f) area=%d", x, y, z,
+                  (int)CGame::currArea);
+}
+
+static void SetFreecamOption(bool *pOption, const char *name)
+{
+    *pOption = !*pOption;
+    char msg[48];
+    snprintf(msg, sizeof(msg), "%s: %s", name, *pOption ? "ON" : "OFF");
+    DebugMenuOk(msg);
+}
+
+// a stick's axis (-128 to 127, its dead zone already off) as -1 to 1, finer near the middle
+static float FreecamAxis(int16 value)
+{
+    float v = (float)value / 127.0f;
+    if (v > 1.0f)
+        v = 1.0f;
+    if (v < -1.0f)
+        v = -1.0f;
+    return v * CMaths::Abs(v);
+}
+
+static void TakePadFromGame()
+{
+    CPad *pPad = CPad::GetPad(0);
+    const int16 start = pPad->PCTempJoyState.Start;  // + still pauses
+    pPad->PCTempJoyState.Clear();
+    pPad->PCTempJoyState.Start = start;
+    pPad->PCTempKeyState.Clear();
+    pPad->PCTempMouseState.Clear();
+    CPad::NewMouseControllerState.Clear();
+    CPad::NewMouseControllerState.m_AmountMoved.x = 0.0f;
+    CPad::NewMouseControllerState.m_AmountMoved.y = 0.0f;
+    CPad::NewMouseControllerState.m_fWheelMoved   = 0.0f;
+}
+
+static void TickFreecam(CPlayerPed *pPed)
+{
+    if (!s_fcActive && !s_fcDrain)
+        return;
+
+    // dinput_port.cpp's order (window_sdl2.cpp's controllerButtons), as Pad.cpp reads the menu's
+    const BYTE *rgb = ControlsManager.m_NewJoyState.rgbButtons;
+    const bool btnA  = (rgb[0] & PAD_DI_BUTTON_DOWN) != 0;
+    const bool btnB  = (rgb[1] & PAD_DI_BUTTON_DOWN) != 0;
+    const bool btnY  = (rgb[2] & PAD_DI_BUTTON_DOWN) != 0;
+    const bool btnX  = (rgb[3] & PAD_DI_BUTTON_DOWN) != 0;
+    const bool btnZL = (rgb[4] & PAD_DI_BUTTON_DOWN) != 0;
+    const bool btnZR = (rgb[5] & PAD_DI_BUTTON_DOWN) != 0;
+    const bool btnL  = (rgb[6] & PAD_DI_BUTTON_DOWN) != 0;
+    const bool btnR  = (rgb[7] & PAD_DI_BUTTON_DOWN) != 0;
+    const bool anyHeld = btnA || btnB || btnX || btnY || btnZL || btnZR || btnL || btnR;
+
+    if (!s_fcActive)
+    {
+        if (anyHeld)
+            TakePadFromGame();
+        else
+        {
+            s_fcDrain = false;
+            SyncActiveCheatMask();
+        }
+        return;
+    }
+
+    // the camera is this one's from a frame or two after the start. If the game takes it later, it keeps it
+    const bool hasCamera = TheCamera.Cams[TheCamera.ActiveCam].Mode == CCam::MODE_FIXED &&
+                           TheCamera.WhoIsInControlOfTheCamera == SCRIPT_CAM_CONTROL;
+    if (hasCamera)
+        s_fcHasCamera = true;
+    else if (s_fcHasCamera || (UInt32)(CTimer::m_FrameCounter - s_fcStartFrame) > 10)
+    {
+        StopFreecam("the game took the camera", false);
+        return;
+    }
+    const char *err = GetFreecamError(pPed);
+    if (err)
+    {
+        StopFreecam(err, hasCamera);
+        SetDebugStatus(err, true);
+        return;
+    }
+
+    const DWORD nowMs = GetTickCount();
+    float dt = (float)(DWORD)(nowMs - s_fcLastMs) / 1000.0f;
+    s_fcLastMs = nowMs;
+    if (dt > 0.1f)
+        dt = 0.1f;
+
+    if (s_fcFrozen)
+        CTimer::SetTimeScale(0.0f);  // the game sets it back to 1 here and there
+
+    const CControllerState joy = CPad::GetPad(0)->PCTempJoyState;
+    TakePadFromGame();
+
+    if (g_carlNXDebugMenuOpen)
+    {
+        s_fcWaitRelease = true;
+        s_fcHintUntilMs = nowMs + 3000;
+        PlaceFreecam();
+        return;
+    }
+
+    // ---- look and move ----
+    s_fcYaw   -= FreecamAxis(joy.RightStickX) * 2.0f * dt;
+    s_fcPitch -= FreecamAxis(joy.RightStickY) * 1.5f * dt;
+    if (s_fcYaw > 3.14159265f)
+        s_fcYaw -= 2.0f * 3.14159265f;
+    if (s_fcYaw < -3.14159265f)
+        s_fcYaw += 2.0f * 3.14159265f;
+    const float kMaxPitch = 1.48f;
+    if (s_fcPitch > kMaxPitch)
+        s_fcPitch = kMaxPitch;
+    if (s_fcPitch < -kMaxPitch)
+        s_fcPitch = -kMaxPitch;
+
+    float step = kFreecamSpeeds[s_fcSpeed] * dt;
+    float upDown = 0.0f;
+    if (!s_fcWaitRelease)
+    {
+        if (btnR)
+            step *= 4.0f;
+        if (btnL)
+            step *= 0.25f;
+        upDown = (btnZR ? 1.0f : 0.0f) - (btnZL ? 1.0f : 0.0f);
+    }
+    const CVector forward = GetFreecamDirection();
+    const float ahead = -FreecamAxis(joy.LeftStickY) * step;
+    const float side  = FreecamAxis(joy.LeftStickX) * step;
+    s_fcX += forward.x * ahead + cosf(s_fcYaw) * side;
+    s_fcY += forward.y * ahead + sinf(s_fcYaw) * side;
+    s_fcZ += forward.z * ahead + upDown * step;
+
+    // on the map, or near the player indoors (there is nothing else to see)
+    float minX = -2990.0f, maxX = 2990.0f, minY = -2990.0f, maxY = 2990.0f, minZ = -90.0f, maxZ = 900.0f;
+    if (CGame::currArea != AREA_MAIN_MAP)
+    {
+        const CVector &player = pPed->GetPosition();
+        const float kRange = 120.0f;
+        minX = player.x - kRange;  maxX = player.x + kRange;
+        minY = player.y - kRange;  maxY = player.y + kRange;
+        minZ = player.z - kRange;  maxZ = player.z + kRange;
+    }
+    if (s_fcX < minX) s_fcX = minX;
+    if (s_fcX > maxX) s_fcX = maxX;
+    if (s_fcY < minY) s_fcY = minY;
+    if (s_fcY > maxY) s_fcY = maxY;
+    if (s_fcZ < minZ) s_fcZ = minZ;
+    if (s_fcZ > maxZ) s_fcZ = maxZ;
+    PlaceFreecam();
+
+    // ---- buttons ----
+    if (s_fcWaitRelease)
+    {
+        if (!anyHeld)
+            s_fcWaitRelease = false;
+    }
+    else if (btnB && !s_fcPrevB)
+    {
+        StopFreecam("B", true);
+        AudioEngine.ReportFrontendAudioEvent(AUDIO_EVENT_FRONTEND_BACK, 0.0f, 1.0f);
+    }
+    else if (btnA && !s_fcPrevA)
+    {
+        MovePlayerToFreecam(pPed);
+    }
+    else if (btnX && !s_fcPrevX)
+    {
+        SetFreecamOption(&s_fcFreeze, "Freeze World");
+        SetFreecamFreeze(s_fcFreeze);
+    }
+    else if (btnY && !s_fcPrevY)
+    {
+        SetFreecamOption(&s_fcHideHud, "Hide HUD");
+    }
+    s_fcPrevA = btnA;
+    s_fcPrevB = btnB;
+    s_fcPrevX = btnX;
+    s_fcPrevY = btnY;
+}
+
+// ---- v0.8.1: Interiors ----
+
+static int CompareInteriors(const void *pA, const void *pB)
+{
+    const CarlNXInterior *a = (const CarlNXInterior *)pA;
+    const CarlNXInterior *b = (const CarlNXInterior *)pB;
+    if (a->hasWayOut != b->hasWayOut)
+        return a->hasWayOut ? -1 : 1;
+    return strcmp(a->title, b->title);
+}
+
+// Each time the menu opens: every interior's name once, from the IPLs' entry exits (the ones the burglary houses' doors
+// add come after PC's 400 and go again). First the ones a door leads out of, then the ones only the menu gets one out of
+static void BuildInteriorList()
+{
+    s_interiorCount     = 0;
+    s_interiorItemCount = 2;  // the header and RETURN TO EXTERIOR
+    if (CEntryExitManager::mp_poolEntryExits == NULL)
+        return;
+
+    CEntryExitPool &pool = CEntryExitManager::GetEntryExitPool();
+    for (int32 i = 0; i < NUM_SAVED_ENTRY_EXITS && i < pool.GetSize(); i++)
+    {
+        CEntryExit *pEE = pool.GetSlot(i);
+        if (!pEE || pEE->areacode == AREA_MAIN_MAP || pEE->cTitle[0] == '\0' ||
+            (pEE->flags & (EEFLAG_DELETE_AFTER_USE | EEFLAG_NO_TELEPORT)))
+            continue;
+
+        char title[ENTRYEXIT_TITLE_LENGTH + 1];  // cTitle has no 0 after 8 characters
+        memcpy(title, pEE->cTitle, ENTRYEXIT_TITLE_LENGTH);
+        title[ENTRYEXIT_TITLE_LENGTH] = '\0';
+        char text[ENTRYEXIT_TITLE_LENGTH + 1];
+        int n = 0;
+        for (; title[n] != '\0'; n++)
+        {
+            char c = title[n];
+            if (c >= 'a' && c <= 'z')
+                c = (char)(c - 'a' + 'A');
+            text[n] = c;
+        }
+        text[n] = '\0';
+        if (strcmp(text, "CHANGER") == 0)  // the wardrobes' changing room: its script puts the player there itself
+            continue;
+
+        const bool hasWayOut = pEE->pLink != NULL && pEE->pLink->areacode == AREA_MAIN_MAP;
+        int slot = -1;
+        for (int k = 0; k < s_interiorCount && slot < 0; k++)
+        {
+            if (strcmp(s_interiors[k].title, text) == 0)
+                slot = k;
+        }
+        if (slot >= 0)
+        {
+            if (hasWayOut && !s_interiors[slot].hasWayOut)
+            {
+                s_interiors[slot].index     = i;
+                s_interiors[slot].hasWayOut = true;
+            }
+            continue;
+        }
+        if (s_interiorCount >= kMaxInteriors)
+            break;
+
+        CarlNXInterior &entry = s_interiors[s_interiorCount++];
+        entry.index     = i;
+        entry.hasWayOut = hasWayOut;
+        strcpy(entry.title, text);
+        const char *name = TheText.Get(title);  // the name the HUD shows inside, if it has one
+        if (name && name[0] != '\0')
+            snprintf(entry.label, sizeof(entry.label), "%s  %s", text, name);
+        else
+            strcpy(entry.label, text);
+        for (char *p = entry.label; *p != '\0'; p++)
+        {
+            if (*p == '_' || *p == '~')  // CFont has no '_', and a '~' of a name cut short would start a token
+                *p = ' ';
+        }
+    }
+    qsort(s_interiors, s_interiorCount, sizeof(s_interiors[0]), CompareInteriors);
+
+    for (int k = 0; k < s_interiorCount; k++)
+    {
+        if (k == 0 || s_interiors[k].hasWayOut != s_interiors[k - 1].hasWayOut)
+        {
+            CarlNXDebugItem &header = s_interiorItems[s_interiorItemCount++];
+            header.kind  = IK_HEADER;
+            header.id    = IT_NONE;
+            header.label = s_interiors[k].hasWayOut ? "INTERIORS (THE DOOR LEADS OUT)" : "NO WAY OUT: USE RETURN TO EXTERIOR";
+        }
+        CarlNXDebugItem &item = s_interiorItems[s_interiorItemCount++];
+        item.kind  = IK_ITEM;
+        item.id    = IT_IN_BASE + k;
+        item.label = s_interiors[k].label;
+    }
+}
+
+// why the player can't be taken into or out of an interior now, or NULL
+static const char *GetInteriorError(CPlayerPed *pPed)
+{
+    if (CTheScripts::IsPlayerOnAMission() || CTheScripts::bAlreadyRunningAMissionScript)
+        return "Unavailable on a mission";
+    if (CWorld::Players[0].PlayerState != CPlayerInfo::PLAYERSTATE_PLAYING || !pPed->IsAlive())
+        return "Player is wasted / busted!";
+    if (CMenuSystem::NumMenusInUse() > 0)
+        return "Close the shop's menu first";
+    if (TheCamera.GetFading() || TheCamera.GetScreenFadeStatus() != CLEAR_SCREEN)
+        return "Wait until the screen is clear";
+    return GetTeleportError();
+}
+
+static void EnterInterior(CPlayerPed *pPed, int index)
+{
+    const CarlNXInterior &interior = s_interiors[index];
+    CEntryExit *pInside = CEntryExitManager::GetEntryExit(interior.index);
+
+    const char *err = GetInteriorError(pPed);
+    if (!err && (pPed->m_nPedFlags.bInVehicle || pPed->GetPedState() == PED_DRIVING || FindPlayerVehicle()))
+        err = "Exit vehicle first";
+    if (!err && pPed->GetPedIntelligence()->GetTaskJetPack())
+        err = "Drop Jetpack first";
+    if (!err && !pPed->CanPlayerStartMission())
+        err = "Stand still, then try again";
+    if (!err && (!pInside || strnicmp(pInside->cTitle, interior.title, ENTRYEXIT_TITLE_LENGTH) != 0))
+        err = "Interior not loaded: reopen the menu";
+    if (err)
+    {
+        DebugMenuError(err);
+        return;
+    }
+
+    const bool wasOutside = CGame::currArea == AREA_MAIN_MAP;
+    const CVector pos = pPed->GetPosition();
+    CShopping::RemoveLoadedShop();  // from one shop straight into the next
+    CEntryExit *pDoor = CEntryExitManager::CarlNXWarpInside(pInside);
+    if (!pDoor)
+    {
+        DebugMenuError("Going through a door: wait");
+        return;
+    }
+    if (wasOutside)
+    {
+        s_outsideX       = pos.x;
+        s_outsideY       = pos.y;
+        s_outsideZ       = pos.z;
+        s_outsideHeading = pPed->m_fCurrentHeading * (180.0f / 3.14159265f);
+        while (s_outsideHeading < 0.0f)
+            s_outsideHeading += 360.0f;
+        s_outsideDoor = pDoor;
+    }
+    else if (s_outsideDoor)
+        s_outsideDoor = pDoor;  // from one interior to the next: still back to where it started
+
+    char msg[64];
+    snprintf(msg, sizeof(msg), "Entering: %s", interior.title);
+    DebugMenuOk(msg);
+    ActionLog("INTERIOR -> %s", interior.title);
+    PortSwitchLog("[DebugMenu] Interior '%s' (entry exit %d, area %d, way out %d)", interior.title,
+                  (int)interior.index, (int)pInside->areacode, interior.hasWayOut ? 1 : 0);
+    g_carlNXDebugMenuOpen = 0;  // Pad.cpp keeps the held A from the game until it's let go
+}
+
+static void ReturnToExterior(CPlayerPed *pPed)
+{
+    if (CGame::currArea == AREA_MAIN_MAP && pPed->GetAreaCode() == AREA_MAIN_MAP)
+    {
+        DebugMenuError("Already outside");
+        return;
+    }
+    const char *err = GetInteriorError(pPed);
+    if (err)
+    {
+        DebugMenuError(err);
+        return;
+    }
+
+    // the door the player came in by, unless an interior without one or a script put him here
+    CEntryExit *pDoor = CEntryExitManager::ms_entryExitStackPosn > 0 ? CEntryExitManager::ms_entryExitStack[0] : NULL;
+    if (s_outsideDoor && pDoor == s_outsideDoor)
+        ExecuteSafeTeleport("Exterior", s_outsideX, s_outsideY, s_outsideZ, true, s_outsideHeading);
+    else if (pDoor && pDoor->areacode == AREA_MAIN_MAP)
+        ExecuteSafeTeleport("Exterior", pDoor->spawnx, pDoor->spawny, pDoor->spawnz, true,
+                            pDoor->spawnrot < 0.0f ? pDoor->spawnrot + 360.0f : pDoor->spawnrot);
+    else
+    {
+        const CarlNXPresetLocation &home = kTeleportPresets[0];
+        ExecuteSafeTeleport(home.label, home.x, home.y, home.z, true, home.headingDeg);
+    }
 }
 
 // the spawns' guards (CCheat::VehicleCheat itself returns NULL indoors and with more than 50 cars in the pool); a
@@ -1472,7 +2288,7 @@ static int TrySkipActiveCutscene()
     return 1;
 }
 
-static void TrySkipCurrentMission()
+static void TryCancelCurrentMission()
 {
     if (!CTheScripts::IsPlayerOnAMission())
     {
@@ -1486,21 +2302,21 @@ static void TrySkipCurrentMission()
     }
     if (CTheScripts::FailCurrentMission != 0)
     {
-        DebugMenuError("Mission skip already pending...");
+        DebugMenuError("Mission is already being cancelled...");
         return;
     }
     CRunningScript *pMission = FindSkippableMissionScript();
     if (!pMission)
     {
-        DebugMenuError("Mission cannot be skipped now");
+        DebugMenuError("Mission can't be cancelled right now");
         return;
     }
     pMission->EndOfScriptedCutscenePC = 0;
     pMission->ActivateTime            = 0;
     CTheScripts::FailCurrentMission   = 2;
-    DebugMenuOk("Mission skipped (cleaned up)!");
-    ActionLog("SKIP -> MISSION %.8s", pMission->ScriptName);
-    PortSwitchLog("[DebugMenu] Mission skip triggered for script=%.8s", pMission->ScriptName);
+    DebugMenuOk("Mission cancelled (not passed)");
+    ActionLog("CANCEL -> MISSION %.8s", pMission->ScriptName);
+    PortSwitchLog("[DebugMenu] Mission cancel triggered for script=%.8s", pMission->ScriptName);
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -2155,7 +2971,7 @@ static const char *GetMissionGuardError(CPlayerPed *pPed)
     if (CCutsceneMgr::IsCutsceneRunning() || CCutsceneMgr::IsCutsceneProcessing())
         return "Unavailable during cutscene!";
     if (CTheScripts::IsPlayerOnAMission())
-        return "Finish or skip this mission first";
+        return "Finish or cancel this mission first";
     if (CTheScripts::FailCurrentMission != 0)
         return "Last mission is still ending...";
     if (CTheScripts::bAlreadyRunningAMissionScript)
@@ -2292,6 +3108,62 @@ static void StartPendingMission(CPlayerPed *pPed)
     }
     PortSwitchLog("[DebugMenu] Mission %d (%s) started, script=%s", mission, GetMissionTitle(mission),
                   s_missionScripts[mission]);
+    s_missionFadeWatch = true;
+    s_missionEndedMs   = 0;
+    s_missionDarkMs    = 0;
+    SyncActiveCheatMask();
+}
+
+// The parts of a mission that comes in several end in a fade out with the controls off, for the next part to open with
+// (FINALEA and FINALEB: "End Of The Line"). Started from the menu, there is no next part: the screen would stay black
+static void TickMissionFade()
+{
+    if (!s_missionFadeWatch)
+        return;
+    static const DWORD kDarkMs  = 2500;   // black for this long after the mission: nothing is coming
+    static const DWORD kWatchMs = 15000;  // clear all this time: it ended well
+
+    if (CTheScripts::IsPlayerOnAMission() || CTheScripts::bAlreadyRunningAMissionScript ||
+        CCutsceneMgr::IsCutsceneRunning() || CCutsceneMgr::IsCutsceneProcessing())
+    {
+        s_missionEndedMs = 0;
+        s_missionDarkMs  = 0;
+        return;
+    }
+    const DWORD nowMs = GetTickCount();
+    if (s_missionEndedMs == 0)
+        s_missionEndedMs = nowMs | 1;
+
+    // a death, an arrest and a door fade out and in themselves
+    if (TheCamera.GetFading() || TheCamera.GetScreenFadeStatus() != DARK_SCREEN ||
+        CWorld::Players[0].PlayerState != CPlayerInfo::PLAYERSTATE_PLAYING || CEntryExitManager::CarlNXTransitionActive())
+    {
+        s_missionDarkMs = 0;
+        if ((DWORD)(nowMs - s_missionEndedMs) >= kWatchMs)
+        {
+            s_missionFadeWatch = false;
+            SyncActiveCheatMask();
+        }
+        return;
+    }
+    if (s_missionDarkMs == 0)
+        s_missionDarkMs = nowMs | 1;
+    if ((DWORD)(nowMs - s_missionDarkMs) < kDarkMs)
+        return;
+
+    s_missionFadeWatch = false;
+    SyncActiveCheatMask();
+    CPad *pPad = CPad::GetPad(0);
+    PortSwitchLog("[DebugMenu] The mission left the screen black: faded in (controls off 0x%x, wide screen %d, area %d)",
+                  (unsigned)pPad->DisablePlayerControls, TheCamera.m_WideScreenOn ? 1 : 0, (int)CGame::currArea);
+    if (pPad->DisablePlayerControls & DISABLE_CONTROLS_SCRIPT)
+        CWorld::Players[0].MakePlayerSafe(false, 10.0f);  // SET_PLAYER_CONTROL 1
+    TheCamera.SetWideScreenOff();
+    TheCamera.SetCameraDirectlyBehindForFollowPed_CamOnAString();
+    TheCamera.RestoreWithJumpCut();
+    CTheScripts::bScriptHasFadedOut = false;
+    TheCamera.SetFadeColour(0, 0, 0);
+    TheCamera.Fade(1.0f, CCamera::FADE_IN);
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -2315,16 +3187,34 @@ static bool IsAdjustableItem(int item)
     case IT_SPEED:
     case IT_WEATHER:
     case IT_WALKMAN_STATION:
+    case IT_FC_SPEED:
         return true;
     default:
         return false;
     }
 }
 
+static bool IsInteriorItem(int item)
+{
+    return item >= IT_IN_BASE && item < IT_IN_BASE + s_interiorCount;
+}
+
+// what moves the player, takes the camera or fades the screen: Freecam ends first
+static bool DoesItemEndFreecam(int item)
+{
+    return IsInteriorItem(item) || IsMissionItem(item) || item == IT_RETURN_OUTSIDE || item == IT_WAYPOINT ||
+           item == IT_SUICIDE || (item >= IT_TP_BASE && item < IT_TP_BASE + kTeleportPresetCount);
+}
+
 static bool IsCutsceneAllowedItem(int item)
 {
     switch (item)
     {
+    case IT_REAL_CLOCK:
+    case IT_FC_HIDE_HUD:
+    case IT_FC_FREEZE:
+    case IT_FC_SPEED:
+    case IT_CREDIT:
     case IT_FPS:
     case IT_WATERMARK:
     case IT_ACTION_LOG:
@@ -2362,6 +3252,11 @@ static void SetSpeedIndex(int idx)
 {
     static const float kScales[3] = { 0.5f, 1.0f, 2.0f };
     static const char *const kNames[3] = { "SLOW-MO", "NORMAL", "FAST-MO" };
+    if (s_fcFrozen)
+    {
+        DebugMenuError("Freecam has frozen the world");
+        return;
+    }
     if (idx < 0) idx = 2;
     if (idx > 2) idx = 0;
     CTimer::SetTimeScale(kScales[idx]);
@@ -2373,6 +3268,11 @@ static void SetSpeedIndex(int idx)
 
 static void AdjustClockHours(int delta)
 {
+    if (s_realClock && !s_realClockPaused)
+    {
+        DebugMenuError("Turn Real-Time Clock off first");
+        return;
+    }
     int h = ((int)CClock::ms_nGameClockHours + delta) % 24;
     if (h < 0)
         h += 24;
@@ -2417,6 +3317,10 @@ static void AdjustItemValue(int item, int dir)
     {
         CarlNXWalkmanStepStation(dir);
     }
+    else if (item == IT_FC_SPEED)
+    {
+        s_fcSpeed = (s_fcSpeed + (dir > 0 ? 1 : 2)) % 3;
+    }
     AudioEngine.ReportFrontendAudioEvent(AUDIO_EVENT_FRONTEND_HIGHLIGHT, 0.0f, 1.0f);
 }
 
@@ -2448,6 +3352,13 @@ static int ExecuteItem(int item)
     if (toggle)
     {
         ToggleNativeCheat(*toggle);
+        return 0;
+    }
+    if (s_fcActive && DoesItemEndFreecam(item))
+        StopFreecam("another menu item", true);
+    if (IsInteriorItem(item))
+    {
+        EnterInterior(pPed, item - IT_IN_BASE);
         return 0;
     }
 
@@ -2709,8 +3620,8 @@ static int ExecuteItem(int item)
     }
     case IT_SKIP_CUTSCENE:
         return TrySkipActiveCutscene();
-    case IT_SKIP_MISSION:
-        TrySkipCurrentMission();
+    case IT_CANCEL_MISSION:
+        TryCancelCurrentMission();
         break;
 
     // SETTINGS
@@ -2741,6 +3652,12 @@ static int ExecuteItem(int item)
         s_showWatermark = true;
         s_showActionLog = true;
         s_category      = CAT_PLAYER;
+        s_fcFreeze      = true;
+        s_fcHideHud     = true;
+        s_fcSpeed       = 1;
+        if (s_fcActive)
+            SetFreecamFreeze(true);
+        SetRealClock(false);
         CarlNXWalkmanSetEnabled(false);
         SaveAllDebugPrefs();
         DebugMenuOk("Settings restored to defaults");
@@ -2778,6 +3695,48 @@ static int ExecuteItem(int item)
             DebugMenuOk("Rescan: Options > Audio Setup");
         else
             DebugMenuError("Add files to user/User Tracks, then rescan in Audio Setup");
+        break;
+
+    // WORLD: Real-Time Clock
+    case IT_REAL_CLOCK:
+        SetRealClock(!s_realClock);
+        DebugMenuOk(s_realClock ? "Real-Time Clock: ON" : "Real-Time Clock: OFF");
+        ActionLog("REAL-TIME CLOCK -> %s", s_realClock ? "ON" : "OFF");
+        break;
+
+    // INTERIORS
+    case IT_RETURN_OUTSIDE:
+        ReturnToExterior(pPed);
+        break;
+
+    // FREECAM
+    case IT_FC_TOGGLE:
+        if (s_fcActive)
+        {
+            StopFreecam("menu", true);
+            DebugMenuOk("Freecam: OFF");
+        }
+        else
+            StartFreecam(pPed);
+        break;
+    case IT_FC_HIDE_HUD:
+        SetFreecamOption(&s_fcHideHud, "Hide HUD");
+        break;
+    case IT_FC_FREEZE:
+        SetFreecamOption(&s_fcFreeze, "Freeze World");
+        if (s_fcActive)
+            SetFreecamFreeze(s_fcFreeze);
+        break;
+    case IT_FC_SPEED:
+        AdjustItemValue(IT_FC_SPEED, 1);
+        break;
+    case IT_FC_MOVE_PLAYER:
+        MovePlayerToFreecam(pPed);
+        break;
+
+    // CREDITS
+    case IT_CREDIT:
+        DebugMenuOk("Thank you for playing CarlNX!");
         break;
     default:
         break;
@@ -2964,6 +3923,7 @@ struct CarlNXDebugContext
     bool hasWaypoint;
     bool inVehicle;
     bool isCJ;
+    bool indoors;
     int  playerModel;
 };
 
@@ -3058,6 +4018,23 @@ static void GetItemDisplay(int item, const char *tableLabel, bool sel, const Car
         {
             right = sel ? "START" : NULL;
         }
+    }
+    else if (IsInteriorItem(item))
+    {
+        if (ctx.onMission)
+        {
+            right = sel ? "ON MISSION" : NULL;
+            col   = kColDim;
+            dim   = true;
+        }
+        else if (ctx.inVehicle)
+        {
+            right = sel ? "IN VEHICLE" : NULL;
+            col   = kColDim;
+            dim   = true;
+        }
+        else
+            right = sel ? "ENTER" : NULL;
     }
     else if (item >= IT_SPAWN_BASE && item < IT_SPAWN_BASE + kVehicleSpawnCount)
     {
@@ -3175,8 +4152,8 @@ static void GetItemDisplay(int item, const char *tableLabel, bool sel, const Car
             col   = ctx.inCutscene ? kColGold : kColDim;
             dim   = !ctx.inCutscene;
             break;
-        case IT_SKIP_MISSION:
-            right = ctx.onMission ? (sel ? "SKIP" : "ACTIVE") : "FREE ROAM";
+        case IT_CANCEL_MISSION:
+            right = ctx.onMission ? (sel ? "CANCEL" : "ACTIVE") : "FREE ROAM";
             col   = ctx.onMission ? kColWarn : kColDim;
             dim   = !ctx.onMission;
             break;
@@ -3209,6 +4186,45 @@ static void GetItemDisplay(int item, const char *tableLabel, bool sel, const Car
             snprintf(rightBuf, sizeof(rightBuf), "%d", (int)userTracksStuff.GetNumTracks());
             right = rightBuf;
             col   = userTracksStuff.HasTracks() ? kColOn : kColDim;
+            break;
+        case IT_REAL_CLOCK:
+            right = OnOff(s_realClock, &col);
+            if (s_realClock && s_realClockPaused)
+            {
+                right = "ON (PAUSED)";
+                col   = kColGold;
+            }
+            break;
+        case IT_RETURN_OUTSIDE:
+            if (!ctx.indoors)
+            {
+                right = "OUTSIDE";
+                col   = kColDim;
+                dim   = true;
+            }
+            else
+                right = sel ? "GO" : "READY";
+            break;
+        case IT_FC_TOGGLE:    right = OnOff(s_fcActive, &col); break;
+        case IT_FC_HIDE_HUD:  right = OnOff(s_fcHideHud, &col); break;
+        case IT_FC_FREEZE:    right = OnOff(s_fcFreeze, &col); break;
+        case IT_FC_SPEED:
+        {
+            static const char *const kNames[3] = { "~<~ SLOW ~>~", "~<~ NORMAL ~>~", "~<~ FAST ~>~" };
+            right = kNames[s_fcSpeed];
+            col   = kColGold;
+            break;
+        }
+        case IT_FC_MOVE_PLAYER:
+            if (!s_fcActive)
+            {
+                right = "FREECAM OFF";
+                col   = kColDim;
+                dim   = true;
+            }
+            break;
+        case IT_CREDIT:
+            right = NULL;
             break;
         default:
             break;
@@ -3300,6 +4316,7 @@ static void DrawCarlNXDebugMenuImpl()
     ctx.onMission   = CTheScripts::IsPlayerOnAMission() != 0;
     ctx.hasWaypoint = GetActiveMapWaypoint(NULL, NULL);
     ctx.inVehicle   = FindPlayerVehicle() != NULL;
+    ctx.indoors     = CGame::currArea != AREA_MAIN_MAP;
     ctx.playerModel = pPed ? (int)pPed->GetModelIndex() : -1;
     ctx.isCJ        = ctx.playerModel == MODEL_NULL;
 
@@ -3473,6 +4490,50 @@ static void DrawCarlNXDebugMenuImpl()
     CFont::RenderFontBuffer();
 }
 
+// Freecam with the menu closed: its buttons, for a few seconds, and the last message. Then nothing: a clean picture
+static void DrawFreecamHintImpl()
+{
+    if (!s_fcActive)
+        return;
+    const DWORD nowMs = GetTickCount();
+    const bool hasStatus = s_statusMsg[0] != '\0' && (Int32)(s_statusUntilMs - nowMs) > 0;
+    const bool hasHint   = (Int32)(s_fcHintUntilMs - nowMs) > 0;
+    if (!hasStatus && !hasHint)
+        return;
+
+    RwRenderStateSet(rwRENDERSTATEZTESTENABLE, (void *)FALSE);
+    RwRenderStateSet(rwRENDERSTATEZWRITEENABLE, (void *)FALSE);
+    RwRenderStateSet(rwRENDERSTATEVERTEXALPHAENABLE, (void *)TRUE);
+    RwRenderStateSet(rwRENDERSTATESRCBLEND, (void *)rwBLENDSRCALPHA);
+    RwRenderStateSet(rwRENDERSTATEDESTBLEND, (void *)rwBLENDINVSRCALPHA);
+    RwRenderStateSet(rwRENDERSTATETEXTURERASTER, NULL);
+
+    const float x = 14.0f;
+    const float w = 440.0f;
+    const float bottom = 436.0f;
+    if (hasHint)
+        DbgRect(x - 6.0f, bottom - 30.0f, x + w, bottom, CRGBA(8, 12, 16, 170));
+
+    CFont::SetBackground(false, false);
+    CFont::SetProportional(true);
+    CFont::SetEdge(1);
+    CFont::SetDropColor(CRGBA(0, 0, 0, 235));
+    CFont::SetWrapx(STRETCH_HUD_X(640.0f));
+    CFont::SetRightJustifyWrap(0.0f);
+    if (hasHint)
+    {
+        DbgText(x, bottom - 27.0f, "FREECAM   L STICK MOVE   R STICK LOOK   ZR UP   ZL DOWN   R FAST   L SLOW",
+                CRGBA(210, 225, 230, 240), 0.24f, 0.46f, false, false);
+        DbgText(x, bottom - 14.0f, "A TELEPORT CJ HERE   X FREEZE WORLD   Y HIDE HUD   B EXIT   L3 + R3 MENU",
+                CRGBA(210, 225, 230, 240), 0.24f, 0.46f, false, false);
+    }
+    if (hasStatus)
+        DbgText(x, bottom - 44.0f, s_statusMsg,
+                s_statusIsError ? CRGBA(255, 110, 100, 255) : CRGBA(110, 240, 130, 255), 0.27f, 0.50f, false, false);
+    CFont::SetEdge(0);
+    CFont::RenderFontBuffer();
+}
+
 } // namespace
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -3519,6 +4580,16 @@ void CarlNXDebugMenuDraw()
     DrawCarlNXDebugMenuImpl();
 }
 
+bool CarlNXFreecamHidesHud()
+{
+    return s_fcActive && s_fcHideHud;
+}
+
+void CarlNXFreecamDrawHint()
+{
+    DrawFreecamHintImpl();
+}
+
 // ---------------------------------------------------------------------------------------------------------------------
 // Pad.cpp API
 // ---------------------------------------------------------------------------------------------------------------------
@@ -3531,6 +4602,10 @@ extern "C" void CarlNXDebugMenuOnToggle(int open)
     EnsureSelectionInit();
     if (open)
     {
+        BuildInteriorList();
+        if (CGame::currArea == AREA_MAIN_MAP && !CEntryExitManager::CarlNXTransitionActive())
+            s_outsideDoor = NULL;  // the player is out again
+
         // Trigger an immediate fresh telemetry sample on the next rendered frame if ShowFPS wasn't already polling
         if (!s_showFps)
         {
@@ -3778,6 +4853,9 @@ extern "C" void CarlNXDebugMenuTickCheats(void)
         ApplyGodModeFlags(pPed);
     }
     TickSkinState(pPed);
+    TickRealClock();
+    TickMissionFade();
+    TickFreecam(pPed);
     if (!g_carlNXDebugMenuOpen)
         StartPendingMission(pPed);
 }
