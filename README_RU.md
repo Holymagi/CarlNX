@@ -323,3 +323,4 @@ cmake --build build/switch --target gta_sa_nro -j$(nproc)
 - **Базовый движок (`sa_modern`)**: Основан на **[Almamu/sa_modern](https://github.com/Almamu/sa_modern)** и вкладе его участников.
 
 Весь оригинальный исходный код и инструменты в этом репозитории распространяются под лицензией **GNU General Public License v3.0 or later (`GPL-3.0-or-later`)** — полный текст см. в [LICENSE](LICENSE). Лицензия не распространяется на защищённые авторским правом ресурсы **Grand Theft Auto: San Andreas** (Rockstar Games / Take-Two Interactive — **строго BYOA**), а сторонние библиотеки и иконки сохраняют свои исходные лицензии.
+

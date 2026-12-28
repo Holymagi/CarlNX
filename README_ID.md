@@ -333,3 +333,4 @@ Seluruh kode sumber asli dan alat dalam repositori ini adalah perangkat lunak be
 Lisensi ini **tidak** mencakup dan tidak memberikan hak atas:
 - **Grand Theft Auto: San Andreas**: Seluruh berkas executable, data, audio, dan aset asli game adalah milik Rockstar Games dan Take-Two Interactive. Nol data game berhak cipta atau ROM yang disertakan — **strictly BYOA**.
 - **Pustaka, alat & aset pihak ketiga**: Pustaka di `thirdparty/` dan `port/linux/movie/` (`zlib`, `libpng`, `libjpeg`, `dr_mp3`, `pl_mpeg`, dll.), `devkitPro`/`libnx`, `OpenAL Soft`, ikon Switch **Kenney** (`CC0`), dan alat eksternal (seperti **Jetpack Downgrader**) tetap tunduk pada lisensinya masing-masing.
+
