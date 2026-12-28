@@ -165,18 +165,21 @@ struct Spent
 };
 Spent s_spent[kPassCount + 1];
 
-// the frames that took long, and what they waited for. Kept as they come, written with the report
+// the frames that took long, and what they waited for. All of a pass's are kept until it ends (FinishHitches)
 const uint32 kHitchUs = 50000;
-const int    kMaxHitches = 40;
+const int    kMaxHitches = 40;       // in the report
+const int    kMaxPassHitches = 320;  // of 50 ms, in a pass of 15 s
 struct Hitch
 {
     int      pass;
     float    at;  // seconds into the pass
     unsigned ms, game, draw, card, shader, texture, buffer, swap;
-    unsigned shaders, textures, textureKB, cardReads;
+    unsigned shaders, textures, texturesNew, textureKB, cardReads;
 };
-Hitch s_hitches[kMaxHitches];
-int   s_hitchCount = 0;  // may be more than are kept
+Hitch s_hitches[kMaxHitches + kMaxPassHitches];
+int   s_hitchCount = 0;
+int   s_hitchKept  = 0;  // of those, from the passes before
+int   s_hitchFound = 0;  // may be more than are kept
 #endif
 
 // the live 1% low: how many frames took each tenth of a millisecond
@@ -1020,7 +1023,7 @@ void StartSpent()
     s_lastTotals = s_passTotals;
 }
 
-// a frame that took much longer than the ones around it, with what the threads did meanwhile. The game's and the
+// a long frame, with what the threads did meanwhile. The game's and the
 // drawing's times are the last finished frame's, which is most of this one: a tick comes early in the game's part
 void NoteHitch(uint32 us)
 {
@@ -1028,11 +1031,9 @@ void NoteHitch(uint32 us)
     CarlNXGetFrameTotals(&now);
     const CarlNXFrameTotals last = s_lastTotals;
     s_lastTotals = now;
-    if (us < kHitchUs || us < s_liveMs * 1600.0f)
+    if (us < kHitchUs || s_hitchCount >= kMaxHitches + kMaxPassHitches)
         return;
-    if (s_hitchCount++ >= kMaxHitches)
-        return;
-    Hitch &hitch    = s_hitches[s_hitchCount - 1];
+    Hitch &hitch    = s_hitches[s_hitchCount++];
     hitch.pass      = s_pass;
     hitch.at        = s_elapsed;
     hitch.ms        = us / 1000;
@@ -1045,8 +1046,25 @@ void NoteHitch(uint32 us)
     hitch.swap      = (unsigned)ToMs(last.swapNs, now.swapNs);
     hitch.shaders   = now.shaders - last.shaders;
     hitch.textures  = now.textures - last.textures;
+    hitch.texturesNew = now.texturesNew - last.texturesNew;
     hitch.textureKB = (unsigned)((now.textureBytes - last.textureBytes) / 1024);
     hitch.cardReads = now.cdReads - last.cdReads;
+}
+
+// of the pass's long frames, those that stand out from its own average are hitches; on a slow pass every frame may be
+// long. Asked once the pass is over: against the frames just before it, one right after another went unseen
+void FinishHitches(float averageMs)
+{
+    int kept = s_hitchKept;
+    for (int i = s_hitchKept; i < s_hitchCount; i++)
+    {
+        if (s_hitches[i].ms < averageMs * 1.6f)
+            continue;
+        s_hitchFound++;
+        if (kept < kMaxHitches)
+            s_hitches[kept++] = s_hitches[i];
+    }
+    s_hitchKept = s_hitchCount = kept;
 }
 
 void FinishSpent(int frames, float averageMs)
@@ -1254,15 +1272,16 @@ void WriteReport()
                PerFrame(spent.gpu, spent.gpuFrames), PerFrame(spent.limit, spent.frames),
                GetLimitedBy(spent, s_results[i].avgMs));
     }
-    Append(report, sizeof(report), "Hitches (%d ms or longer): %d\r\n", (int)(kHitchUs / 1000), s_hitchCount);
-    for (int i = 0; i < s_hitchCount && i < kMaxHitches; i++)
+    Append(report, sizeof(report), "Hitches (%d ms or longer): %d\r\n", (int)(kHitchUs / 1000), s_hitchFound);
+    for (int i = 0; i < s_hitchCount; i++)
     {
         const Hitch &hitch = s_hitches[i];
         Append(report, sizeof(report),
-               "%-14s %5.1f s: %u ms (game %u, draw %u, SD %u/%u, shaders %u/%u, textures %u/%u %u KB, buffers %u, "
-               "swap %u)\r\n",
+               "%-14s %5.1f s: %u ms (game %u, draw %u, SD %u/%u, shaders %u/%u, textures %u/%u %u KB, %u made new, "
+               "buffers %u, swap %u)\r\n",
                GetResultName(hitch.pass), hitch.at, hitch.ms, hitch.game, hitch.draw, hitch.card, hitch.cardReads,
-               hitch.shader, hitch.shaders, hitch.texture, hitch.textures, hitch.textureKB, hitch.buffer, hitch.swap);
+               hitch.shader, hitch.shaders, hitch.texture, hitch.textures, hitch.textureKB, hitch.texturesNew,
+               hitch.buffer, hitch.swap);
     }
 #endif
     Append(report, sizeof(report), "\r\n");
@@ -1341,6 +1360,7 @@ void FinishPass()
     WorkOutStats(s_passFirst, s_sampleCount - s_passFirst, &s_results[s_pass]);
 #ifdef __SWITCH__
     FinishSpent(s_sampleCount - s_passFirst, s_results[s_pass].avgMs);
+    FinishHitches(s_results[s_pass].avgMs);
 #endif
     if (s_pass + 1 < kPassCount)
     {
@@ -1695,7 +1715,7 @@ void CarlNXBenchmarkStart()
     memset(s_results, 0, sizeof(s_results));
 #ifdef __SWITCH__
     memset(s_spent, 0, sizeof(s_spent));
-    s_hitchCount = 0;
+    s_hitchCount = s_hitchKept = s_hitchFound = 0;
 #endif
     MakeDeviceLine();
     BENCH_LOG("[Benchmark] start: %s", s_deviceLine);

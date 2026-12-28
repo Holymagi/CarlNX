@@ -47,6 +47,7 @@ struct CarlNXFrameTotals
     unsigned long long gpuNs;  // the GPU, over gpuFrames; none where the driver has no timer
     unsigned           gpuFrames;
     unsigned           shaders, textures, cdReads;
+    unsigned           texturesNew;  // of the textures, those that took no deleted one's memory
 };
 void CarlNXGetFrameTotals(CarlNXFrameTotals *out);
 #endif

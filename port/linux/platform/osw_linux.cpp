@@ -2153,17 +2153,18 @@ void CarlNXGetFrameTotals(CarlNXFrameTotals *out)
     out->shaders = __atomic_load_n(&portRqTimedCount[0], __ATOMIC_RELAXED);
     out->textures = __atomic_load_n(&portRqTimedCount[1], __ATOMIC_RELAXED);
     out->cdReads = portRateCdReads;
+    out->texturesNew = __atomic_load_n(&portRqTexturesNew, __ATOMIC_RELAXED);
     out->gpuNs = __atomic_load_n(&portGpuNs, __ATOMIC_RELAXED);
     out->gpuFrames = __atomic_load_n(&portGpuFrames, __ATOMIC_RELAXED);
 }
 
 // ---- CarlNX v0.9.1: the shaders made behind the loading screen ----
 // The driver takes 20 to 90 ms to make a shader, and the game made each at its first draw: several in one frame was the
-// most common long frame in the logs. The ones earlier sessions needed (settings.cpp's list) are made here instead, once
-// a session. One the list doesn't have is still made at its first draw, and is on the list for the next start
+// most common long frame in the logs. The ones built in below and those earlier sessions needed (settings.cpp's list)
+// are made here instead, once a session. Any other is still made at its first draw, and is on the list for the next start
 
 #define SWITCH_MAX_SHADERS 1200  // ImplShaderCache.cpp's
-// the list's first ones are the ones a start needs first; what this leaves out is made in play, as before
+// both lists begin with what a start needs first; what this leaves out is made in play, as before
 #define SWITCH_PREWARM_NS 10000000000ull
 
 // renderer/RWMBR/SDK/gl2toes2/ImplShader.cpp's and ImplShaderCache.cpp's
@@ -2171,6 +2172,22 @@ bool emu_ShaderPrewarm(unsigned int flags);
 void InternalRegisterShader(unsigned int flags);
 unsigned int *GetRegisteredShaders();
 int GetRegisteredShaderCount();
+
+// the shaders every start makes, for one with no list yet: what a new game's first minutes and the benchmark's five
+// passes needed on a Switch V2, in that order. Flags of rq/RQShader.h
+static const unsigned kBuiltInShaders[] = {
+    0x00000031, 0x00000010, 0x00000011, 0x00000030, 0x0000042a, 0x00208432, 0x0020c432, 0x0020a432,
+    0x8000042b, 0x0020a412, 0x0020a433, 0x00206432, 0x0020c412, 0x0020c433, 0x0000042b, 0x0020c532,
+    0x0020c4b2, 0x0020c4b3, 0x00206433, 0x00204432, 0x00000430, 0x00000431, 0x00208433, 0x0000202b,
+    0x8000202b, 0x0020a532, 0x0020a4b2, 0x0020a4b3, 0x00208532, 0x002084b2, 0x002084b3, 0x00206532,
+    0x002064b2, 0x002064b3, 0x00204532, 0x002044b2, 0x002044b3, 0x40000431, 0x00202532, 0x002024b2,
+    0x002024b3, 0x00202432, 0x8000040b, 0x20202432, 0x00202433, 0x28202432, 0x8000242b, 0x00000411,
+    0x8000040a, 0x0000040a, 0x00202412, 0x00202413, 0x8000042a, 0x28202433, 0x30202432, 0x08202432,
+    0x30202433, 0x00202533, 0x30204432, 0x00204412, 0x20204432, 0x00204433, 0x30204433, 0x28204432,
+    0x30206432, 0x00206412, 0x20206432, 0x30206433, 0x28206432, 0x00204413, 0x10202432, 0x8800042b,
+    0x0800042a, 0x10204432, 0x00204533, 0x28204433, 0x08204432, 0x00206413, 0x30208432, 0x20208432,
+    0x30208433, 0x20204433, 0x20202433, 0x08206432, 0x10202433,
+};
 
 static bool switchShadersRead;  // the list was looked for: before that, writing one would lose it
 static int switchShadersSaved;   // how many the file has
@@ -2181,23 +2198,22 @@ static void SwitchPrewarmShaders()
     if (switchShadersRead)
         return;
     switchShadersRead = true;
-    const int count = switchShadersSaved = PortSwitchReadShaderList(list, SWITCH_MAX_SHADERS);
-    if (count == 0) {
-        PortSwitchLogInfo("[Shaders] no list from an earlier session: each is made when it's first drawn with");
-        return;
-    }
+    const int listed = switchShadersSaved = PortSwitchReadShaderList(list, SWITCH_MAX_SHADERS);
+    const int builtIn = (int)(sizeof(kBuiltInShaders) / sizeof(kBuiltInShaders[0]));
     CTimer::Suspend();
     const unsigned long long start = PortNanoseconds();
     unsigned long long longest = 0;
     int made = 0, left = 0;
-    for (int i = 0; i < count; i++) {
+    // most of the list is built in too, and made by then
+    for (int i = 0; i < builtIn + listed; i++) {
+        const unsigned flags = i < builtIn ? kBuiltInShaders[i] : list[i - builtIn];
         const unsigned long long before = PortNanoseconds();
         if (before - start >= SWITCH_PREWARM_NS) {
-            InternalRegisterShader(list[i]);  // it stays on the list
+            InternalRegisterShader(flags);  // it stays on the list
             left++;
             continue;
         }
-        if (!emu_ShaderPrewarm(list[i]))
+        if (!emu_ShaderPrewarm(flags))
             continue;
         const unsigned long long took = PortNanoseconds() - before;
         if (took > longest)
@@ -2206,8 +2222,9 @@ static void SwitchPrewarmShaders()
         PortHangBeat();
     }
     CTimer::Resume();
-    PortSwitchLogInfo("[Shaders] made %d of the %d on the list in %llu ms (longest %llu ms), %d left for later", made,
-                      count, (PortNanoseconds() - start) / 1000000ull, longest / 1000000ull, left);
+    PortSwitchLogInfo("[Shaders] made %d in %llu ms (longest %llu ms), of %d built in and %d on the list of earlier "
+                      "sessions; %d looked at too late",
+                      made, (PortNanoseconds() - start) / 1000000ull, longest / 1000000ull, builtIn, listed, left);
 }
 
 // writes the list if it has grown. Only where a short write to the SD card isn't seen: a menu, the benchmark's results,
