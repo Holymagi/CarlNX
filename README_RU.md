@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="https://files.catbox.moe/51ed1x.jpeg" alt="Логотип CarlNX" width="420">
+<img src="https://files.catbox.moe/51ed1x.jpeg" alt="CarlNX Logo" width="420">
 
 <h1>CarlNX (Project Ganton)</h1>
 
@@ -10,21 +10,21 @@
 
 <p>
   <b>Открытый нативный порт Grand Theft Auto: San Andreas (PC v1.0) для Nintendo Switch (HorizonOS / ARM64)</b><br>
-  Собран на C++98 / C11 (<code>libnx</code>), <code>OpenGL ES 3.2 (Mesa)</code> и <code>OpenAL Soft</code> — на основе точной декомпиляции <a href="https://github.com/Almamu/sa_modern">Almamu/sa_modern</a>.
+  Написан на C++98 / C11 (<code>libnx</code>), <code>OpenGL ES 3.2 (Mesa)</code> и <code>OpenAL Soft</code> — на основе декомпиляции <a href="https://github.com/Almamu/sa_modern">Almamu/sa_modern</a>.
 </p>
 
 <p>
-  <a href="https://github.com/Holymagi/CarlNX/releases">
-    <img src="https://img.shields.io/badge/Релиз-v0.8.1%20BETA-brightgreen?style=for-the-badge&logo=github" alt="v0.8.1 BETA">
+  <a href="https://github.com/Holymagi/CarlNX/releases/tag/v.0.9.0">
+    <img src="https://img.shields.io/badge/Релиз-v0.9.0%20RC-brightgreen?style=for-the-badge&logo=github" alt="v0.9.0 RC">
   </a>
   <a href="https://github.com/Holymagi/GantonLauncher/releases">
-    <img src="https://img.shields.io/badge/OTA%20Лаунчер-GantonLauncher-0070D1?style=for-the-badge&logo=nintendoswitch&logoColor=white" alt="GantonLauncher">
+    <img src="https://img.shields.io/badge/OTA%20Обновление-GantonLauncher-0070D1?style=for-the-badge&logo=nintendoswitch&logoColor=white" alt="GantonLauncher">
   </a>
   <a href="LICENSE">
     <img src="https://img.shields.io/badge/Лицензия-GPL--3.0--or--later-orange?style=for-the-badge&logo=gnu" alt="GPL-3.0-or-later">
   </a>
   <img src="https://img.shields.io/badge/Платформа-Nintendo%20Switch-E60012?style=for-the-badge&logo=nintendoswitch&logoColor=white" alt="Nintendo Switch">
-  <img src="https://img.shields.io/badge/Политика-100%25%20Бесплатно%20%7C%20BYOA-blue?style=for-the-badge" alt="Бесплатно и BYOA">
+  <img src="https://img.shields.io/badge/Принцип-100%25%20Бесплатно%20%7C%20BYOA-blue?style=for-the-badge" alt="Бесплатно и BYOA">
   <a href="https://discord.gg/zmZqHVWUhZ">
     <img src="https://img.shields.io/badge/Discord-Сообщество-5865F2?style=for-the-badge&logo=discord&logoColor=white" alt="Discord">
   </a>
@@ -35,11 +35,11 @@
 
 <p>
   <a href="#-скачивание-и-установка">Установка</a> •
-  <a href="#-текущий-статус-v080-beta">Статус</a> •
+  <a href="#-текущий-статус-v090-rc">Статус</a> •
   <a href="#-архитектура-и-сборка-из-исходников">Сборка</a> •
   <a href="#-faq-по-поддержке-модов">Моды FAQ</a> •
-  <a href="#-антивирус-и-контрольные-суммы-sha-256">SHA-256</a> •
-  <a href="#-дорожная-карта">Дорожная карта</a> •
+  <a href="#-антивирусы-и-контрольные-суммы-sha-256">SHA-256</a> •
+  <a href="#-дорожная-карта">Roadmap</a> •
   <a href="#-сообщество-поддержка-и-благодарности">Авторы</a> •
   <a href="#-лицензия">Лицензия</a>
 </p>
@@ -49,146 +49,137 @@
 ---
 
 > [!WARNING]
-> **Отказ от ответственности, политика BYOA и антипиратство**
-> - **100% БЕСПЛАТНО, некоммерческий проект с открытым исходным кодом (`GPL-3.0-or-later`):** Никогда не платите за CarlNX и не распространяйте его через платные ссылки или сокращатели.
-> - **Строго BYOA (Bring Your Own Assets):** В этом репозитории и в файлах релиза `v0.8.1` нет защищённых авторским правом файлов данных игры Rockstar Games / Take-Two Interactive, исполняемых файлов игры, пакетов `.nsp` или `prod.keys`. Вы должны использовать собственные легально приобретённые файлы **GTA: San Andreas PC v1.0**.
-> - **Поддержка:** Помощь по ошибкам оказывается только для проверенных чистых установок PC v1.0. Пиратские или сильно модифицированные сборки — строго **DWYOR** (на свой страх и риск).
+> **Отказ от ответственности, политика BYOA и борьба с пиратством**
+> - **100% БЕСПЛАТНО, некоммерческий проект с открытым исходным кодом (`GPL-3.0-or-later`):** Никогда не платите за CarlNX и не распространяйте его через платные ссылки.
+> - **Строго BYOA (Bring Your Own Assets):** В этом репозитории и релизе `v0.9.0 RC` **нет** защищённых авторским правом файлов Rockstar Games / Take-Two Interactive, исполняемых файлов игры, пакетов `.nsp` или `prod.keys`. Вы должны использовать собственные легальные файлы **GTA: San Andreas PC v1.0**.
+> - **Поддержка:** Помощь оказывается только для проверенных чистых установок PC v1.0. Пиратские или сильно модифицированные сборки — на ваш страх и риск (**DWYOR**).
 > - *«NX»* относится исключительно к **Nintendo Switch** (кодовое имя консоли Nintendo) и не связано с какими-либо сторонними группами.
 
 > [!IMPORTANT]
-> **Обязателен режим Title Takeover (Full RAM):** Всегда удерживайте **`R`** при запуске любой установленной игры на Switch, чтобы открыть Homebrew Menu с **полным доступом к ОЗУ**. **Applet Mode (через Альбом) НЕ поддерживается.**
+> **Требуется Title Takeover:** Всегда удерживайте **`R`** при запуске установленной игры на Switch, чтобы открыть Homebrew Menu с **полным доступом к ОЗУ (Full RAM)**. **Режим апплета (Альбом) НЕ поддерживается.**
 
 ---
 
-## ✨ Ключевые особенности (`v0.8.1 BETA`)
+## ✨ Главное в релизе (`v0.9.0 RC`)
 
-### Новое в `v0.8.1 BETA`
-- **Правильный широкий экран 16:9:** HUD, радар, текст меню и карта паузы сохраняют форму 4:3 и больше не растягиваются. `WIDESCREEN` теперь включён по умолчанию; если его выключить, вернётся прежнее растягивание.
-- **Расширенное Debug Menu (`L3 + R3`):** 101 сюжетная миссия, 31 сюжетный персонаж в качестве скина, интерьеры игры, 35 точек телепорта, **Freecam** и часы, которые следуют времени консоли. `Skip Mission` теперь называется `Cancel Mission`: этот пункт всегда завершал миссию провалом.
-- **Более плавный стриминг:** При полном объёме RAM игра может использовать для стриминга до 128 МБ (раньше 50 МБ), а память удалённых текстур используется повторно. Увеличенный пул входов и выходов сохраняет формат сейвов PC v1.0.
-- **Быстрый выход и безопасный запуск:** Выход из Title Takeover или форвардера ведёт прямо в HOME Menu меньше чем за секунду. Если не хватает файлов игры, их список выводится на экран вместо чёрного экрана.
-- **Опциональная поддержка модов в ПК-установщике (ЭКСПЕРИМЕНТАЛЬНО):** ASI Loader, ModLoader и CLEO из отдельного пакета [`CarlNX-Mods`](https://github.com/Holymagi/CarlNX-Mods). По умолчанию выключено.
-- **Диагностика:** Хранятся пять последних логов, а запуск в эмуляторе определяется надёжнее. Передача данных в оверлей SaltyNX в новых установках теперь выключена по умолчанию.
+### Что нового в `v0.9.0 RC`
+- **Интерфейс настройки контроллера и автоопределение (Controller Setup UI):** Наглядные схемы **Joy-Con (портативный / раздельный)** и **Pro Controller** с динамическими подписями кнопок для раскладок **`MODERN`** и **`PS2 CLASSIC`**. Режим **`AUTO`** автоматически меняет схему и подменю (`JOY-CON SETTINGS` / `PRO CON SETTINGS`) при переключении контроллера, а инверсия левого стика объединена в `INVERT LEFT STICK` (`OFF / X / Y / BOTH`).
+- **Переработка нативного HD Rumble (`libnx`):** Двухдиапазонная вибрация (низкие + высокие частоты) с плавными огибающими, мягкими лимитами амплитуды для каждого типа контроллера и уникальными профилями (лёгкое/тяжёлое оружие, ближний бой, столкновения, взрывы, поезда, лёгкая вибрация двигателя). Добавлены **стерео-панорамирование L/R**, настройка **`VIBRATION STRENGTH`** (`LOW 50%` / `NORMAL 75%` / `STRONG 100%`) с мгновенным тест-импульсом и защита от залипания вибрации при паузе, сне/HOME или смене контроллера.
+- **Фото- и видеорежим свободной камеры (Freecam Photo & Video Mode):** Режим **штатива / управления CJ (`MINUS`)** с опцией **отслеживания CJ (`R3`)**, **24 ванильные позы CJ (100% BYOA)** с прокруткой/фиксацией кадра (`L + крестовина ↑/↓`) и поворотом CJ даже при заморозке времени (`L + крестовина ←/→`), зум/FOV (`крестовина ↑/↓`), наклон камеры Roll (`R + крестовина ←/→`), **Time Scale** (`1.0x / 0.5x / 0.25x / Freeze`), **Clean HUD (`Y`)** и защита сохранений (автовыход перед сохранением, чтобы замедление не попало в `GTASAsf*.b`).
+- **Режим бенчмарка (5 сцен):** Доступен в `Debug Menu → SETTINGS → Run Benchmark (5 Passes)`. 5 детерминированных прогонов (Grove Street, Vinewood, Downtown LS, Gant Bridge в дождь/туман, Las Venturas Strip ночью) с прогревом стриминга, **оверлеем в стиле GTA V** (подсказка выхода `B`, сегментированная шкала FPS, `AVG / 1% Low / ms`, динамическая шкала RAM), **телеметрией железа только для чтения** (модель Switch `V1 Erista / V2 Mariko / Lite / OLED` или эмулятор, версия HOS, живые частоты CPU/GPU/RAM через `GetClockRate` без вмешательства в `sys-clk`), итоговой таблицей, автосохранением в `sdmc:/switch/CarlNX/carlnx_benchmark.txt` и защитой от провала под карту (Anti-«Blue Hell»).
 
-### Из `v0.8.0 BETA`
-- **Переназначение кнопок:** Раздельные настройки для ходьбы и транспорта в раскладках `MODERN` и `PS2 CLASSIC`; меняются прямо в игре, иконки Switch следуют вашей раскладке, всё сохраняется в `settings.ini`.
-- **Опциональное прицеливание гироскопом:** Для свободного прицела и оптики (выключено по умолчанию), с настройкой чувствительности (`50–300%`) и инверсией оси Y. Ходьба, вождение и захват цели не затрагиваются.
-- **Пул буферов загрузки текстур:** Повторно использует буферы Mesa размером до 64 КБ, уменьшая подёргивания при стриминге и переходах между зонами.
-- **Исправления контроллеров и жизненного цикла:** Отключённый контроллер отпускает свои кнопки, при потере всех контроллеров игра ставится на паузу, а сворачивание через HOME и выход обрабатываются аккуратнее.
-- **Исправления смены скинов и звука:** Смена скина в приседе больше не блокирует движение, а декодирование корректно останавливается в конце трека.
+### Из `v0.8.1 BETA` и `v0.8.0 BETA`
+- **Корректный 16:9 Widescreen:** HUD, радар, тексты меню и карта паузы сохраняют правильные пропорции 4:3 без растягивания (`WIDESCREEN` включён по умолчанию).
+- **Расширенное Debug-меню (`L3 + R3`):** 101 сюжетная миссия, 31 скин сюжетных персонажей, интерьеры, 35 точек телепорта, синхронизация часов консоли и `Cancel Mission`.
+- **Переназначение кнопок и гироскоп:** Раздельная настройка управления пешком и в транспорте для `MODERN` и `PS2 CLASSIC` (`settings.ini`), плюс опциональное прицеливание гироскопом (по умолчанию выкл.).
+- **Улучшенный стриминг и быстрый выход:** Бюджет стриминга до 128 МБ, переиспользование текстур и буферов Mesa, выход в HOME меньше чем за секунду, экран диагностики недостающих файлов и ротация 5 логов.
+- **Опциональная поддержка модов (`CarlNX-Mods` — ЭКСПЕРИМЕНТАЛЬНО):** ARM64 ASI Loader, песочница CLEO5 и ModLoader в ПК-установщике `v0.8.1` (выкл. по умолчанию).
 
-### Из `v0.7.0 BETA`
-- **Переработанная диагностика и отчёты о сбоях:** Неблокирующий RAM-логгер на 64 КБ на 2-м ядре (устраняет периодические фризы сброса на SD каждые 10 сек), безопасный для приватности отпечаток железа/эмулятора, аудит конфига и путей при запуске, полный захват ошибок `stderr`/OpenAL/GL/пулов и дампы сбоев `__libnx_exception_handler` со смещениями `addr2line` относительно `.nro` и 32 хлебными крошками.
-- **Восстановление вступительных видеороликов:** Лёгкое воспроизведение MPEG-1/MP2 через MIT-библиотеку [**`pl_mpeg`**](https://github.com/phoboslab/pl_mpeg) (`c871f2be022ece7ef4f64230b4fb8e1fb9eb6023`) для пользовательских `movies/Logo.mpg` и `movies/GTAtitles.mpg` с сохранением пропорций, защитой пропуска по отпусканию кнопки 150 мс (стики игнорируются), чистым завершением по кнопке HOME и безопасным BYOA-фоллбэком при отсутствии файлов (проверено на Switch V2 со стоковыми частотами в портативе — **0 пропущенных кадров**).
-- **Плавность кадров и звук:** Кэширование заголовков ритм-треков с SD для мини-игры лоурайдеров (**стабильные `30.0 FPS`** против 16–17 FPS ранее; 503 281 вызов / 91 чтение SD), неблокирующее переключение радиостанций (**`openal main=0 ms`** вместо зависаний 1,3–1,4 с), нативный вывод OpenAL SDL **`48000 Гц`**, мгновенное чтение снимков камеры (`142–153 мс`, ~6,5× быстрее прежних 1,1 с), профилирование `rq_wait` (подтверждено `0 мс` на компиляцию шейдеров при езде и телепортах) и фильтрация дельты сна/пробуждения (`>= 10 s` как `[Lifecycle] Suspended`).
-- **Нативная клавиатура читов PC и быстрый спавнер транспорта:** Ввод официальных чит-кодов PC v1.0 через C11 `libnx` `swkbd` (32 символа в одну строку, задержка 250 мс после закрытия, отклик `TIMES_CHEATED`, введённый текст никогда не пишется в лог), все **17 официальных читов на транспорт PC** + Джетпак (исправлены Monster `556`, Hotring A/B `502`/`503` и Tanker с прицепом через `CCheat::TankerCheat()`), а также новая вкладка **`SPAWNER`** в Debug Menu (`46` проверенных ID из `ModelIds.h`: мотоциклы вкл. BMX, популярные авто вкл. Patriot, авиация и лодки).
-- **Публичный ПК-установщик с GUI (`v0.7.0`):** Обновлённый Windows `--onedir` `.zip` (`15.61 МиБ`), ссылка поддержки **Tako** (Индонезия и международные карты, QRIS, кошельки), замена мёртвой ссылки даунгрейдера на открытый патч-инструмент [**Jetpack Downgrader**](https://github.com/Zalexanninev15/Jetpack-Downgrader/releases) (лицензионные 1.01, 2.0 DVD, Steam, Rockstar Games Launcher) и обновлённое анти-скам предупреждение в `splash_nvidia_qr.jpeg`.
-
-### Лаунчер-компаньон и проверенная база
-- **OTA-обновления без ПК ([`GantonLauncher`](https://github.com/Holymagi/GantonLauncher)):** Открытый Switch-лаунчер в стиле PS4 с автообновлением по Wi-Fi и проверкой SHA-256 для проектов Project Ganton. Обновляет `gta_sa.nro` с атомарной заменой и автооткатом — строго BYOA (файлы игры и сохранения не затрагиваются).
-- **Двухколоночное меню отладки, читов и смены скинов (`L3 + R3`)** с живым предпросмотром, категориями `CCheat`, **спавнером педов и безопасной сменой скина игрока** (`RESTORE CJ`) и сохранением в `settings.ini`.
-- **Радио пешком («Walkman Mode») и улучшенный User Track Player** через вкладку **`AUDIO`** без лишних источников OpenAL, перенос станции в транспорт (фоллбэк `RS_POLICE_BAND`), защита от быстрого переключения и исправление вылетов/FPS в `GetBeatInfo`.
-- **Нативное сенсорное управление в портативном режиме** (`hidGetTouchScreenStates()`) в меню паузы/главном меню, на карте (перетаскивание, зум двумя пальцами, маркер долгим нажатием), в Debug Menu и для пропуска интро — строго отключено в обычном геймплее и док-станции, курсор ПК скрыт.
-- **Усиленная очередь рендера, звук и телеметрия:** Исправление переполнения кучи `ES2Shader::Select()` (резерв 2 048 байт + динамический рост), исправление тишины в интерьерах, 2D радиальная мёртвая зона + раскладки `MODERN`/`PS2 CLASSIC`, нативная C11-телеметрия **SaltyNX / Status Monitor**, HD Rumble, иконки Switch **Kenney CC0** и локальное руководство по созданию NSP-форвардера со своими ключами ([`docs/nro-to-nsp-forwarder.md`](docs/nro-to-nsp-forwarder.md)).
+### Сопутствующие инструменты и проверенная основа
+- **OTA-обновления без ПК ([`GantonLauncher`](https://github.com/Holymagi/GantonLauncher)):** Открытый Switch-лаунчер с проверкой SHA-256 для обновления `gta_sa.nro` по Wi-Fi с атомарной заменой и откатом — строго BYOA.
+- **Интро-ролики и звук:** Нативное воспроизведение MPEG-1/MP2 через MIT [**`pl_mpeg`**](https://github.com/phoboslab/pl_mpeg) (`0` пропущенных кадров на стоковых частотах Switch V2), вывод OpenAL Soft `48000 Hz`, переключение радио без подвисаний, стабильные `30.0 FPS` в мини-игре лоурайдеров, режим Walkman (радио пешком) и User Tracks (`dr_mp3`).
+- **Сенсорный экран и клавиатура читов:** Нативный тачскрин в портативном режиме для меню/карты/Debug-меню и ввод официальных ПК-читов через клавиатуру Switch (`swkbd`).
+- **Диагностика и форвардер:** Неблокирующий логгер 64 КБ на 2-м ядре, дампы сбоев (`addr2line`), опциональная телеметрия SaltyNX, иконки **Kenney CC0** и гайд по NRO-to-NSP форвардеру ([`docs/nro-to-nsp-forwarder.md`](docs/nro-to-nsp-forwarder.md)).
 
 ---
 
-## 📊 Текущий статус (`v0.8.1 BETA`)
+## 📊 Текущий статус (`v0.9.0 RC`)
 
 | Компонент | Статус | Подробности |
 | :--- | :---: | :--- |
-| **Запуск и вывод видео** | ✅ | Чистый запуск через Title Takeover; авто-масштаб **720p портатив / 1080p док**; HUD, меню и карта сохраняют форму на 16:9; нативные заставки RenderWare |
-| **Вступительные ролики (`Logo.mpg` / `GTAtitles.mpg`)** | ✅ | Нативное воспроизведение через `pl_mpeg` (0 пропусков кадров на стоке Switch V2; BYOA-фоллбэк при отсутствии) |
-| **Геймплей, открытый мир и мини-игры** | ✅ | Стабильный `cdstream` (`pread` + mutex); исправлен буфер рендера; **58–60 FPS** (лёгкий разгон) / **46–52 FPS в среднем** (сток); лоурайдеры ровно **30.0 FPS**; камера **142–153 мс** |
-| **Звук (эффекты, диалоги и радио)** | ✅ | **OpenAL Soft 1.21.1** + **Vorbis** из `audio/` PC v1.0; нативный вывод **`48000 Гц`**; неблокирующее радио (`openal main=0 ms`) и исправленные паузы в интерьерах |
-| **Walkman Mode (радио пешком)** | ✅ | Переиспользует нативный поток радио пешком (вкладка `AUDIO`), уступает эмбиенту интерьеров, сохраняется в `settings.ini` |
-| **User Track Player** | ✅ | `.mp3` (`dr_mp3` + таблица перемотки), `.ogg`, `.wav` в `user/User Tracks/`; защита при частом переключении и фикс `GetBeatInfo` |
-| **Сенсорный экран (портатив)** | ✅ | Нативный тач C11 `libnx` в меню, на карте (перетаскивание/зум/маркер) и в Debug Menu; курсор скрыт; отключён в игре и доке |
-| **Debug, читы, скины и спавнер** | ✅ | **`L3 + R3`** — 2 колонки, клавиатура PC-читов `swkbd`, 17 читов на транспорт + Джетпак, **Quick Spawner** (`46` ID), **Ped Spawner и Safe Skin Changer** (`RESTORE CJ`), **выбор миссий** (101), сюжетные персонажи (31), **интерьеры**, 35 точек телепорта и **Freecam** |
-| **Сохранения и загрузка** | ✅ | Атомарная запись на `sdmc:/` — все **8 слотов PC v1.0** (`GTASAsf1..8.b`) и `settings.ini` (100% совместимость с PC v1.0) |
-| **Управление, стрельба и вибрация** | ✅ | 2D радиальная мёртвая зона, **`MODERN` / `PS2 CLASSIC`**, откалиброванные аналоговые `ZL`/`ZR`, HD Rumble, иконки Switch и оружие с прицелом, переназначение кнопок и опциональный гироскоп |
-| **SaltyNX / Status Monitor** | ✅ | Живой FPS и разрешение (`720p`/`1080p`) в Status Monitor / Ultrahand прямо из `gta_sa.nro` (требуется SaltyNX ≥ 0.7.0 и `SaltyNXOverlay=1` в `settings.ini`; с `v0.8.1` по умолчанию выключено) |
-| **Диагностика и отчёты о сбоях** | ✅ | Неблокирующий логгер 64 КБ на 2-м ядре (`user/carlnx.log` / `carlnx.prev.log`, хранятся пять логов), отпечаток железа, фильтр сна и `addr2line` в `__libnx_exception_handler` |
-| **ПК-установщик (`v0.8.1`)** | ✅ | Двуязычный **EN / ID** Windows `--onedir` `.zip` (`15.53 МиБ`), метаданные PE, проверка PC v1.0 и 16 потоков (`>= 2.4 ГБ`), **Tako**, **Jetpack Downgrader**, анти-скам патчер `loadscs.txd`, опциональная установка `CarlNX-Mods` |
-| **OTA-автообновление (`GantonLauncher`)** | ✅ | Нативный Switch-лаунчер ([`Holymagi/GantonLauncher`](https://github.com/Holymagi/GantonLauncher)) для обновлений `.nro` по Wi-Fi с проверкой SHA-256 без ПК |
-| **Ручные моды и GXT** | ✅ | Поддерживаются прямые замены файлов (`gta3.img`, текстуры, данные, русификаторы `.gxt`) |
-| **CLEO и ModLoader (`CarlNX-Mods`)** | 🧪 | **ЭКСПЕРИМЕНТАЛЬНО**, опционально, по умолчанию выключено. Отдельный пакет [`CarlNX-Mods`](https://github.com/Holymagi/CarlNX-Mods) (ASI Loader `CarlNX-ASI.nro`, изолированный ARM64 `CLEO5` и `ModLoader` совместно с **FuraHan**), который может установить ПК-установщик; ванильный `gta_sa.nro` остаётся чистым |
+| **Загрузка и экран** | ✅ | Чистый запуск через Title Takeover; **720p портатив / 1080p док**; пропорциональный 16:9 HUD/радар/карта |
+| **Интро-видео (`Logo.mpg` / `GTAtitles.mpg`)** | ✅ | Нативное воспроизведение через MIT `pl_mpeg` (0 дропов на стоке Switch V2; безопасный пропуск при отсутствии) |
+| **Геймплей и мини-игры** | ✅ | Стабильный `cdstream`; **58–60 FPS** (лёгкий разгон) / **46–52 FPS** (сток); лоурайдеры **30.0 FPS**; Галерея **142–153 мс** |
+| **Звук (SFX, диалоги и радио)** | ✅ | **OpenAL Soft 1.21.1** + **Vorbis**, вывод **`48000 Hz`**; мгновенное переключение радио и исправление тишины в интерьерах |
+| **Walkman и User Tracks** | ✅ | Радио пешком (вкладка `AUDIO`) + `.mp3` (`dr_mp3`), `.ogg`, `.wav` в `user/User Tracks/` |
+| **Управление, UI, гироскоп и HD Rumble** | ✅ | Визуальный **Controller Setup UI** с **AUTO**-определением, **`MODERN` / `PS2 CLASSIC`**, ремап, **гироскоп** и **двухдиапазонный Stereo L/R HD Rumble** |
+| **Freecam Photo & Video Mode** | ✅ | Штатив / управление CJ (`MINUS`), слежение (`R3`), **24 ванильные позы**, стоп-кадр, зум/наклон, Time Scale и Clean HUD (`Y`) |
+| **Бенчмарк и телеметрия** | ✅ | 5-проходный бенчмарк в стиле GTA V (`Debug Menu → SETTINGS`), шкалы FPS/RAM, read-only модель/HOS/частоты, отчёт `carlnx_benchmark.txt` |
+| **Сенсорный экран (портатив)** | ✅ | Нативный тач `libnx` в меню, карте (перетаскивание/зум/метки) и Debug-меню; отключён в геймплее и доке |
+| **Debug-меню, читы, скины и спавнер** | ✅ | **`L3 + R3`** — двухколоночное меню, ввод читов (`swkbd`), 17 читов на транспорт + джетпак, спавнер (`46` ID), смена скинов (31 сюжетный + `RESTORE CJ`), 101 миссия, интерьеры и 35 телепортов |
+| **Сохранения** | ✅ | Атомарная запись в `sdmc:/` — все **8 слотов PC v1.0** (`GTASAsf1..8.b`) и `settings.ini` (100% совместимость с ПК) |
+| **SaltyNX / Status Monitor** | ✅ | Вывод FPS и разрешения из `gta_sa.nro` (нужен SaltyNX ≥ 0.7.0 и `SaltyNXOverlay=1` в `settings.ini`; выкл. по умолчанию) |
+| **Логгер и отчёты о сбоях** | ✅ | Неблокирующий логгер 64 КБ (`user/carlnx.log`, 5 файлов), отпечаток железа/эмулятора и смещения `addr2line` |
+| **ПК-установщик (`v0.8.1`)** | ✅ | Остаётся на версии **`v0.8.1`** (EN/ID Windows `--onedir`, проверка PC v1.0, **Jetpack Downgrader**). После установки замените `gta_sa.nro` на **`v0.9.0 RC`** |
+| **OTA-обновление (`GantonLauncher`)** | ✅ | Приложение-компаньон ([`Holymagi/GantonLauncher`](https://github.com/Holymagi/GantonLauncher)) для обновления `.nro` по Wi-Fi с проверкой SHA-256 |
+| **Ручные моды и GXT** | ✅ | Поддерживается прямая замена файлов (`gta3.img`, текстуры, данные, русификаторы `.gxt`) |
+| **CLEO и ModLoader (`CarlNX-Mods`)** | 🧪 | **ЭКСПЕРИМЕНТАЛЬНО**, выкл. по умолчанию. Отдельный пакет [`CarlNX-Mods`](https://github.com/Holymagi/CarlNX-Mods) (ARM64 ASI Loader, песочница `CLEO5` и `ModLoader` совместно с **FuraHan**) |
 
 ---
 
 ## 🚀 Скачивание и установка
 
 ### Требования
-- Nintendo Switch с прошивкой **Atmosphere CFW**
+- Nintendo Switch с **Atmosphere CFW**
 - Оригинальные файлы **GTA: San Andreas PC v1.0** (включая все 16 файлов `audio/streams`, `>= 2.4 ГБ`)
-  - *У вас лицензионная копия 1.01, 2.0 DVD, Steam или Rockstar Games Launcher?* Используйте открытый патч-даунгрейдер [**Jetpack Downgrader**](https://github.com/Zalexanninev15/Jetpack-Downgrader/releases) (ссылка также есть в установщике).
-- **Рекомендуемая память:** карта **microSD класса A2** в формате **FAT32** для максимальной скорости потоковой подгрузки и стабильности HorizonOS
-- *(Опционально)* **SaltyNX ≥ 0.7.0** + Status Monitor Overlay / Ultrahand для отображения FPS и разрешения (укажите `SaltyNXOverlay=1` в `settings.ini`)
-- Официальные релизы распространяются только в виде **`.nro`** (не зависят от прошивки и ключей). Если нужен ярлык в меню HOME, используйте локальное руководство со своими ключами: [`docs/nro-to-nsp-forwarder.md`](docs/nro-to-nsp-forwarder.md).
+  - *Лицензионная копия 1.01, 2.0 DVD, Steam или Rockstar Games Launcher?* Используйте открытый патчер [**Jetpack Downgrader**](https://github.com/Zalexanninev15/Jetpack-Downgrader/releases).
+- **Рекомендуемая карта памяти:** **microSD класса A2** в формате **FAT32** для стабильной подгрузки мира и работы HorizonOS.
+- *(Опционально)* **SaltyNX ≥ 0.7.0** + Status Monitor / Ultrahand (`SaltyNXOverlay=1` в `settings.ini`).
+- Официальные релизы содержат только **`.nro`**. Инструкция по созданию иконки в меню HOME — в [`docs/nro-to-nsp-forwarder.md`](docs/nro-to-nsp-forwarder.md).
 
-### Вариант 1: ПК-установщик с GUI (рекомендуется для первой установки — Windows)
-1. Скачайте **`CarlNX_v0.8.1_BETA.zip`** со страницы [**GitHub Releases**](https://github.com/Holymagi/CarlNX/releases) и распакуйте архив. Внутри находятся **`gta_sa.nro`**, **`gta_sa.elf.symbols.txt`** (нужен только для модов) и **`CarlNX_Installer_v0.8.1_win64.zip`**.
-   - Распакуйте **`CarlNX_Installer_v0.8.1_win64.zip`** и оставьте папку `_internal/` рядом с `CarlNX_Installer.exe` (не переносите `.exe` отдельно).
-   - *Обновляетесь со старой версии CarlNX?* Просто замените `sdmc:/switch/CarlNX/gta_sa.nro` новым файлом (или используйте **Вариант 2: GantonLauncher**); полная переустановка не требуется.
-2. Запустите **`CarlNX_Installer.exe`** (переключение языка **EN / ID**; автопоиск `gta_sa.nro` рядом с папкой или в `switch/CarlNX/`).
-3. Укажите папку с оригинальной **GTA: San Andreas PC v1.0** и целевую папку на SD-карте Switch (`sdmc:/switch/CarlNX/`).
-   - *Примечание:* установщик автоматически патчит скопированный на SD-карту `models/txd/loadscs.txd`, добавляя заставку CarlNX, предупреждение против мошенников и QR сообщества 1:1 (исходные файлы на ПК не изменяются).
-4. *(Опционально)* Укажите папку с **MP3 User Tracks**.
-   - *(ЭКСПЕРИМЕНТАЛЬНО)* Для модов распакуйте **`CarlNX-Mods_v0.8.1.zip`** из [**релизов CarlNX-Mods**](https://github.com/Holymagi/CarlNX-Mods/releases) рядом с папкой установщика, сделайте копию `switch/CarlNX/user/` и отметьте **Install CarlNX-Mods**. Затем запускайте **CarlNX (mods)**; обычная иконка CarlNX по-прежнему запускает игру без модов.
-5. Убедитесь, что `sdmc:/switch/CarlNX/gta_sa.nro` на месте, и запустите **CarlNX** через **Title Takeover**!
+### Вариант 1: Обновление существующей установки (`v0.9.0 RC` — только `.nro`)
+1. Скачайте **`gta_sa.nro`** из [**релиза `v0.9.0 RC` на GitHub**](https://github.com/Holymagi/CarlNX/releases/tag/v.0.9.0).
+2. Замените файл `sdmc:/switch/CarlNX/gta_sa.nro` на вашей microSD (данные игры, `settings.ini` и сохранения не затрагиваются).
+3. Запустите **CarlNX** через **Title Takeover** (удерживая `R` при запуске установленной игры).
 
-### Вариант 2: Обновление прямо на Switch без ПК (`GantonLauncher`)
-После первичной установки ресурсов PC v1.0 на microSD подключать Switch к ПК для обновлений `gta_sa.nro` больше не нужно:
-1. Скачайте **`GantonLauncher.nro`** со страницы [**релизов Holymagi/GantonLauncher**](https://github.com/Holymagi/GantonLauncher/releases).
-2. Скопируйте файл в `sdmc:/switch/GantonLauncher/GantonLauncher.nro` (через ПК, телефон по FTP/FTPD или OTG-кардридер).
-3. Откройте **GantonLauncher** через **Title Takeover (Full RAM)**, подключитесь к Wi-Fi и нажмите **`X` (CHECK UPDATE)** для безопасной загрузки и установки обновлений с проверкой SHA-256 без риска для ассетов и сохранений.
+### Вариант 2: Первая установка через ПК-установщик (Windows)
+> ПК-установщик остаётся на версии **`v0.8.1`** — установите ресурсы игры, затем обновите `gta_sa.nro` до `v0.9.0 RC`.
+1. Скачайте **`CarlNX_v0.8.1_BETA.zip`** из [релиза `v0.8.1`](https://github.com/Holymagi/CarlNX/releases) и распакуйте **`CarlNX_Installer_v0.8.1_win64.zip`** (папка `_internal/` должна оставаться рядом с `CarlNX_Installer.exe`).
+2. Запустите **`CarlNX_Installer.exe`**, выберите чистую папку **GTA: San Andreas PC v1.0** и целевую папку `sdmc:/switch/CarlNX/` (по желанию добавьте MP3 для User Tracks).
+3. Скачайте **`gta_sa.nro`** из [**`v0.9.0 RC`**](https://github.com/Holymagi/CarlNX/releases/tag/v.0.9.0) и замените `sdmc:/switch/CarlNX/gta_sa.nro`.
+4. Запустите **CarlNX** через **Title Takeover**!
+
+### Вариант 3: Обновление прямо на Switch без ПК (`GantonLauncher`)
+Когда ресурсы PC v1.0 уже на карте, обновляйте `gta_sa.nro` по Wi-Fi:
+1. Скачайте **`GantonLauncher.nro`** из [**Holymagi/GantonLauncher Releases**](https://github.com/Holymagi/GantonLauncher/releases) и поместите в `sdmc:/switch/GantonLauncher/GantonLauncher.nro`.
+2. Запустите через **Title Takeover (Full RAM)**, подключитесь к Wi-Fi и нажмите **`X` (CHECK UPDATE)**.
 
 <details>
-<summary><b>Вариант 3: Ручная структура папок (нажмите, чтобы раскрыть)</b></summary>
+<summary><b>Вариант 4: Ручная структура папок (нажмите, чтобы раскрыть)</b></summary>
 
 ```text
 sdmc:/switch/CarlNX/
-├── gta_sa.nro               # Исполняемый homebrew-файл CarlNX
-├── gta_sa.elf.symbols.txt   # [Только для модов] Из того же релиза, что и gta_sa.nro
+├── gta_sa.nro               # Бинарник CarlNX v0.9.0 RC
 ├── anim/                    # [Обязательно] Из PC v1.0
 ├── audio/                   # [Обязательно] CONFIG, SFX, streams из PC v1.0
 ├── data/                    # [Обязательно] Из PC v1.0
 ├── models/                  # [Обязательно] Из PC v1.0
-├── movies/                  # [Опционально] Logo.mpg и GTAtitles.mpg из PC v1.0 (нативный pl_mpeg)
-├── text/                    # [Обязательно] Из PC v1.0 (сюда ставятся переводы GXT)
-├── carlnx_install.log       # Создаётся установщиком CarlNX
+├── movies/                  # [Опционально] Logo.mpg и GTAtitles.mpg из PC v1.0
+├── text/                    # [Обязательно] Из PC v1.0 (сюда же кладутся GXT-переводы)
+├── carlnx_install.log       # Лог установщика
+├── carlnx_benchmark.txt     # Автоматический отчёт 5-проходного бенчмарка
 └── user/
-    ├── Gallery/             # Снимки внутриигровой камеры
+    ├── Gallery/             # Фотографии с внутриигровой камеры
     ├── User Tracks/         # Своя музыка .mp3 / .ogg / .wav
-    ├── alsoft.ini           # Автосоздаваемый конфиг OpenAL Soft
-    ├── settings.ini         # Автонастройки (управление, мёртвая зона, SaltyNX, Walkman, Debug)
-    ├── carlnx.log           # Неблокирующий диагностический лог (более старые: carlnx.prev.log, carlnx.prev2-4.log)
+    ├── alsoft.ini           # Автоконфиг OpenAL Soft
+    ├── settings.ini         # Настройки (управление, мёртвая зона, HD Rumble, SaltyNX, Walkman)
+    ├── carlnx.log           # Диагностический лог (ротация: carlnx.prev.log .. prev4.log)
     └── GTASAsf1..8.b        # Слоты сохранений (совместимы с PC v1.0)
 ```
 
 </details>
 
 ### Быстрое управление
-- **`L3 + R3`**: Открыть / закрыть 2-колоночное **меню отладки, читов, скинов, Walkman (`AUDIO`) и быстрого спавна (`SPAWNER`)**
-  - Во вкладке **`PLAYER`**: выберите **`Enter PC Cheat Code (Keyboard)`** для ввода официальных PC-читов через клавиатуру Switch (`swkbd`)
-- **Сенсорный экран (портатив)**: касания в меню паузы/главном меню и ползунках; перетаскивание карты, зум двумя пальцами, долгое нажатие для метки; прокрутка и выбор в Debug Menu
-- **Options → Controller Setup**: переключение раскладок **`MODERN`** / **`PS2 CLASSIC`** и настройка **`STICK DEADZONE`** (`10% / 14% / 18% / 22%`)
-- **Options → Controller Setup → Redefine Controls**: раздельное переназначение кнопок для ходьбы и транспорта
-- **Options → Controller Setup → Joypad Settings**: включение **`GYRO AIMING`** и настройка **`GYRO SENSITIVITY`** / **`GYRO INVERT Y`**
-- **`ZL` / `ZR`**: Прицеливание / захват цели (с 3-треугольным индикатором здоровья NPC) и стрельба *(пешком, вкл. оптику)*; аналоговый тормоз/задний ход и газ *(в транспорте)*
-- **`L` / `R` / `A` (в транспорте)**: Взгляд влево (`L`), вправо (`R`), назад (`L + R`), ручной тормоз (`A`)
+- **`L3 + R3`**: Открыть / закрыть **Debug-меню, читы, скины, Walkman (`AUDIO`), Freecam и Benchmark**
+  - **`SETTINGS → Run Benchmark (5 Passes)`**: Запуск 5-проходного бенчмарка (`B` — безопасная отмена)
+  - **`PLAYER → Enter PC Cheat Code (Keyboard)`**: Ввод ПК-читов через клавиатуру Switch (`swkbd`)
+- **Freecam Photo & Video Mode** *(Debug Menu → `FREECAM`)*:
+  - **`MINUS`**: Переключение **Камера ↔ Управление CJ (Штатив)** (`R3` включает **Слежение за CJ**)
+  - **`X`**: **Time Scale** (`1.0x → 0.5x → 0.25x → Freeze`) | **`Y`**: **Clean HUD**
+  - **`Крестовина ←/→`**: 24 позы CJ | **`Крестовина ↑/↓`**: Зум (FOV) | **`L + ←/→`**: Поворот CJ | **`L + ↑/↓`**: Кадр позы | **`R + ←/→`**: Наклон камеры | **`R + ↑/↓`**: Пауза/цикл позы и сброс
+- **Options → Controller Setup**: Схемы **Joy-Con / ProCon** (`AUTO`), **`MODERN` / `PS2 CLASSIC`**, **`VIBRATION STRENGTH`**, **`STICK DEADZONE`**, **`INVERT LEFT STICK`**, **`Redefine Controls`** и **`GYRO AIMING`**.
+- **`ZL` / `ZR`**: Прицеливание/захват и стрельба *(пешком, вкл. снайперку)*; аналоговый тормоз/задний ход и газ *(в транспорте)*.
 
 ---
 
 ## 🏗️ Архитектура и сборка из исходников
 
-CarlNX сохраняет совместимость с десктопным апстримом, изолируя код Nintendo Switch (`#ifdef __SWITCH__`) в аккуратных платформенных слоях:
-- **Ядро движка и игры (`src/Game/`):** Компилируется строго в режиме `-std=gnu++98` (как в `sa_modern`), включая `CarlNXDebugMenu`, `CarlNXWalkman` и `CarlNXTouch`.
-- **Изоляция HorizonOS C11 (`port/linux/platform/switch_boot.c`, `switch_saltynx.c`, `switch_diag.c`):** Выносит заголовки `libnx`, опрос железа, дампы `__libnx_exception_handler`, клавиатуру читов `swkbd` (`PortSwitchShowCheatKeyboard()`), обёртку `SDL_OpenAudioDevice` `48000 Гц`, HD Rumble `HidVibrationDeviceHandle`, опрос сенсора `hidGetTouchScreenStates()` и IPC/shared-memory SaltyNX за интерфейс `extern "C"` во избежание конфликтов ABI между C++98 и C11.
-- **Графика, стриминг, видео и звук (`port/linux/`):** SDL2 + Mesa `libdrm_nouveau` OpenGL ES 3.2 (RWMBR с усиленным резервированием и динамическим ростом буфера uniform), асинхронный `cdstream` (`pread` + mutex), OpenAL Soft 1.21.1 (`ALSOFT_CONF`) + Vorbis + `dr_mp3` для User Tracks и зафиксированный MIT `pl_mpeg` (`port/linux/movie/`) для вступительных роликов.
-- **Открытые BYOA-инструменты (`tools/installer/`):** Проверяемый Python-установщик (`CustomTkinter` + `Pillow`) `--onedir` (`build_public.ps1`, `version_info.txt`, `v0.8.1`, ссылки Tako и Jetpack Downgrader) и патчер RenderWare `.txd` (`carlnx_txd_patcher.py`).
+CarlNX сохраняет совместимость с настольной версией, изолируя код Nintendo Switch (`#ifdef __SWITCH__`) на уровне платформы:
+- **Ядро игры (`src/Game/`)**: Компилируется строго под `-std=gnu++98` (`CarlNXDebugMenu`, `CarlNXWalkman`, `CarlNXTouch`, `CarlNXPose`, `CarlNXBenchmark`).
+- **Слой изоляции C11 (`port/linux/platform/switch_boot.c`, `switch_saltynx.c`, `switch_diag.c`)**: Изолирует заголовки `libnx`, чтение модели/HOS/частот `clkrst` (read-only), дампы исключений, клавиатуру `swkbd`, обёртку `48000 Hz`, двухдиапазонный HD Rumble, сенсорный ввод и SaltyNX через `extern "C"`.
+- **Графика, стриминг, видео и звук (`port/linux/`)**: SDL2 + Mesa `libdrm_nouveau` OpenGL ES 3.2, асинхронный `cdstream` (`pread` + mutex), OpenAL Soft 1.21.1 + Vorbis + `dr_mp3` и MIT `pl_mpeg`.
 
-### Кросс-компиляция `.nro` с devkitPro (`devkitA64`)
+### Кросс-компиляция `.nro` с помощью devkitPro (`devkitA64`)
 Установите **devkitPro** (`switch-dev`, `switch-sdl2`, `switch-mesa`, `switch-openal`, `switch-libvorbis`, `switch-libpng`, `switch-libjpeg-turbo`, `switch-zlib`) и выполните в оболочке devkitPro MSYS2 / Linux:
 
 ```bash
@@ -203,140 +194,133 @@ cmake -G "Unix Makefiles" -S port/linux -B build/switch \
   -DGTASA_PORT_AUDIO=openal \
   -DGTASA_PORT_USERTRACKS=drmp3 \
   -DCARLNX_BETA_BUILD=ON \
-  -DGTASA_NRO_VERSION=0.8.1
+  -DGTASA_NRO_VERSION=0.9.0
 
 cmake --build build/switch --target gta_sa_nro -j$(nproc)
 ```
 
-Итоговый бинарник: `build/switch/gta_sa.nro`. Правила оформления кода, веток и PR см. в [`CONTRIBUTING.md`](CONTRIBUTING.md).
+Готовый файл: `build/switch/gta_sa.nro`. Правила оформления кода и PR — в [`CONTRIBUTING.md`](CONTRIBUTING.md).
 
 ---
 
 ## 🧩 FAQ по поддержке модов
 - **Работают ли ручные моды с заменой файлов?**
-  **Да.** Замены скинов/машин в `models/gta3.img`, правки текстур, конфигов и пользовательские `.gxt`-переводы работают, если применить их к файлам PC v1.0 перед копированием на Switch. *(Тяжёлые сборки — DWYOR, обычно выдают около 38–45 FPS.)*
+  **Да.** Замена скинов/машин в `models/gta3.img`, текстуры, правки данных и русификаторы `.gxt` работают при установке в файлы PC v1.0 перед копированием на Switch. *(Тяжёлые сборки — DWYOR, обычно 38–45 FPS.)*
 - **Поддерживаются ли CLEO и ModLoader (`.asi`)?**
-  **Да, как опциональное ЭКСПЕРИМЕНТАЛЬНОЕ дополнение.** Обычные Windows x86 `.asi`-плагины не работают на Switch, поэтому в отдельном репозитории [`CarlNX-Mods`](https://github.com/Holymagi/CarlNX-Mods) есть нативные ARM64-порты **Ultimate ASI Loader** (`CarlNX-ASI.nro`), **CLEO5** (с песочницей, ограниченной папкой CarlNX) и **ModLoader**, созданные совместно с **FuraHan**. Начиная с `v0.8.1` их может установить ПК-установщик (см. **Вариант 1**). Сначала сделайте копию сохранений. Пакет работает только с `gta_sa.nro` и `gta_sa.elf.symbols.txt` того релиза, для которого он собран.
+  **В активной разработке / ЭКСПЕРИМЕНТАЛЬНО.** Обычные Windows x86 `.asi` на Switch не запускаются; отдельный репозиторий [`CarlNX-Mods`](https://github.com/Holymagi/CarlNX-Mods) разрабатывает нативные ARM64-порты **Ultimate ASI Loader** (`CarlNX-ASI.nro`), песочницы **CLEO5** и **ModLoader** совместно с **FuraHan**. Всегда делайте резервную копию сохранений и используйте совпадающую версию символов.
 
 ---
 
-## 🛡️ Антивирус и контрольные суммы SHA-256
+## 🛡️ Антивирусы и контрольные суммы SHA-256
+
+### Бинарник `v0.9.0 RC` (текущий релиз)
+| Файл (`v0.9.0 RC`) | Размер | SHA-256 |
+| :--- | :---: | :--- |
+| `gta_sa.nro` | `12.97 МиБ` (`13 597 809` байт) | `7916723e076c355aeeab843f566482094737d55dfa306334c8baed164d34bf56` |
+
+<details>
+<summary><b>Контрольные суммы ПК-установщика v0.8.1 BETA и заметка об антивирусах (нажмите, чтобы раскрыть)</b></summary>
 
 > [!NOTE]
-> **О ложных срабатываниях `CarlNX_Installer`:** Начиная с `v0.5.0`, установщик для Windows собирается через **PyInstaller `--onedir --noupx`** в чистом `.zip`-архиве с заполненными PE-метаданными `FileVersionInfo` и очищенными модулями. Поскольку это открытая сборка без платного сертификата цифровой подписи, пара агрессивных эвристик на VirusTotal всё ещё может отмечать `CarlNX_Installer.exe` (предыдущие сборки `v0.5.0` показывали **Undetected** в **SentinelOne Static ML** и у ведущих вендоров: `BitDefender`, `CrowdStrike`, `Avast`, `AVG`, `Windows Defender`, `ClamAV`).
-> Вы всегда можете проверить или запустить открытый исходный код Python напрямую: [`tools/installer/carlnx_installer.py`](tools/installer/carlnx_installer.py) и [`tools/installer/carlnx_txd_patcher.py`](tools/installer/carlnx_txd_patcher.py).
+> **Ложные срабатывания `CarlNX_Installer`:** Установщик Windows собран через **PyInstaller `--onedir --noupx`** без платного сертификата подписи кода, поэтому отдельные эвристические движки на VirusTotal могут выдавать предупреждение (в Windows Defender, BitDefender, CrowdStrike, Avast, AVG и ClamAV файл чист). Исходный код всегда открыт: [`tools/installer/carlnx_installer.py`](tools/installer/carlnx_installer.py).
 
 | Файл (`v0.8.1 BETA`) | Размер | SHA-256 |
 | :--- | :---: | :--- |
-| `CarlNX_v0.8.1_BETA.zip` *(общий архив)* | `21.98 MiB` | `876af8862d256cc8588f73f7ea271c4ca3419f00aadd3c77a210ab758308ada3` |
-| `CarlNX_Installer_v0.8.1_win64.zip` *(внутри архива)* | `15.53 MiB` | `c8bc40bd0c40f0950d0fe6ea80789f7efa04cbb3671e7fe7f0439238fc233948` |
-| `CarlNX_Installer.exe` *(внутри ZIP установщика)* | `3.36 MiB` | `1bbccceb4ae53cf48f8e878eb18ec9b0db78a8ddc9bc82d1db9d66b2fbacf5f1` |
-| `gta_sa.nro` *(внутри архива)* | `12.77 MiB` | `c85fb50cc464f137fd0fa674588485a939265b43416a0e0308302beb3c814285` |
-| `gta_sa.elf.symbols.txt` *(внутри архива, для модов)* | `2.78 MiB` | `6096ec7edf5d720c5b7cb8c37f2847977e6cb2f933ef2f4724f2a3777b8af8b6` |
+| `CarlNX_v0.8.1_BETA.zip` *(архив)* | `21.98 МиБ` | `876af8862d256cc8588f73f7ea271c4ca3419f00aadd3c77a210ab758308ada3` |
+| `CarlNX_Installer_v0.8.1_win64.zip` | `15.53 МиБ` | `c8bc40bd0c40f0950d0fe6ea80789f7efa04cbb3671e7fe7f0439238fc233948` |
+| `CarlNX_Installer.exe` | `3.36 МиБ` | `1bbccceb4ae53cf48f8e878eb18ec9b0db78a8ddc9bc82d1db9d66b2fbacf5f1` |
+| `gta_sa.nro` *(v0.8.1)* | `12.77 МиБ` | `c85fb50cc464f137fd0fa674588485a939265b43416a0e0308302beb3c814285` |
+| `gta_sa.elf.symbols.txt` *(v0.8.1, для модов)* | `2.78 МиБ` | `6096ec7edf5d720c5b7cb8c37f2847977e6cb2f933ef2f4724f2a3777b8af8b6` |
+
+</details>
 
 ---
 
 ## 🐞 Известные проблемы
-- Редкие короткие подёргивания при быстрых телепортах или высокой скорости езды в Сан-Фиерро из-за загрузки текстур и буферов в Mesa/nouveau (профилирование `rq thread:` подтвердило `0 ms/0` на компиляцию шейдеров при езде и телепортах) — уменьшены пулом буферов из `v0.8.0`, а также повторным использованием текстур и увеличенным бюджетом стриминга в `v0.8.1`.
-- Небольшая задержка первого буфера фонового аудио и редкие всплески `draws=` в катсценах / после выхода из сна отслеживаются в цикле стабилизации `v0.8.x`.
-- Если взорвать авиалайнер через Debug Menu во время катсцены с полётом, HUD и кнопка Start могут остаться заблокированными, пока их не сбросит другая активность (например, тир).
-- `CarlNX-Mods` — экспериментальная функция: игра может вылететь, сохранение может повредиться, а частота кадров может быть ниже, чем без модов.
+- Редкие короткие подтормаживания при быстрой телепортации или скоростной езде по Сан-Фиерро из-за загрузки текстур Mesa/nouveau (снижены пулом буферов, переиспользованием текстур и бюджетом 128 МБ).
+- В режиме штатива Freecam снайперская винтовка, РПГ и фотоаппарат не работают, так как требуют вида от первого лица; детализация удалённых объектов снижается, если CJ уходит далеко от камеры.
+- Взрыв авиалайнера через Debug-меню во время кат-сцены полёта может временно заблокировать HUD и кнопку Start до сброса другой активностью.
+- `CarlNX-Mods` находится в экспериментальной стадии и требует совпадающих символов релиза.
 
 ---
 
 ## 🛠️ Дорожная карта
 
-### Текущие и предстоящие релизы
-- **`v0.8.0 BETA` (Управление, гироскоп и заморозка ванильных функций)**
-  - [x] **Переназначение кнопок**: раздельные настройки для ходьбы и транспорта с сохранением в `settings.ini` и динамическими иконками Switch
-  - [x] **Опциональное прицеливание гироскопом**: 6-осевой датчик C11 `libnx` (`HidSixAxisSensorState`, выключен по умолчанию) для свободного прицела и оптики
-  - [x] **Полировка ядра и GLES Upload Buffer Pool**: проверенная на реальных Switch V1/V2 в многочасовых сессиях плавность 58–60 FPS, кэш ритм-заголовков и файл символов `gta_sa.elf.symbols.txt` для `CarlNX-Mods`
-  - [x] **Финальная синхронизация релиза**: публикация исходников/тега по GPL-3.0 + прикрепление отдельного `gta_sa.nro` (для OTA через `GantonLauncher`) и `.symbols.txt` в GitHub Releases
-- **`v0.8.1 BETA` (Фикс широкого экрана, стабильность, запросы сообщества и установщик модов)**
-  - [x] **Аудит памяти и стриминга**: увеличенный пул `CEntryExit` (формат сейвов PC v1.0 не изменён), бюджет стриминга до 128 МБ, повторное использование текстур и увеличенный GLES-пул загрузки
-  - [x] **Полноценный Widescreen Fix (HUD и радар 16:9)**: корректное масштабирование HUD, радара, иконок оружия и шрифтов на экране 16:9 Switch
-  - [x] **Выбор миссий и сюжетные/катсценные скины**: переход к сюжетным миссиям из Debug Menu и расширение Safe Skin Changer моделями сюжетных персонажей
-  - [x] **Опциональная интеграция `CarlNX-Mods` и OTA**: включение опции ASI Loader + изолированного CLEO5 + ModLoader в ПК-установщике (с проверкой `.symbols.txt`) и публикация чистого `.nro` для обновлений через `GantonLauncher`
-  - [x] **Диагностика и исправления**: ротация 5 файлов лога, сокращение ложных предупреждений об отсутствующих файлах, полировка логов сохранений и хотфиксы после `v0.8.0`
-- **`v0.8.2 BETA` (Полировка интерфейса и безопасное завершение)**
-  - [ ] **Чистое завершение аудиотреда**: проверенная на реальном железе корректная остановка звукового потока при выходе
-  - [ ] **Стабилизация ядра и меню**: безопасные для C++98 улучшения настроек, интерфейса и потоковой подгрузки
-- **`v0.9.0 RC` (Release Candidate 1 — заморозка перед 1.0)**
-  - [ ] **Заморозка функций перед 1.0**: фиксация поведения ванильного порта
-  - [ ] **Полный проход сюжета и мини-игр (QA)**: тестирование на Switch V1/V2/Lite (сток и разгон), радио/Walkman, гироскопа, Widescreen Fix и 100% совместимости сейвов PC v1.0
-  - [ ] **Стабилизация ABI для модов**: фиксация базовых символов и заголовков для `CarlNX-Mods` (`CarlNX-ASI.nro`, CLEO5, ModLoader)
-- **`v0.9.1 RC` (Release Candidate 2 — финальная полировка)**
-  - [ ] **Исправление регрессий RC**: устранение финальных недочётов после стресс-тестов `v0.9.0 RC`
-  - [ ] **Финальная проверка установщика и релизов**: сквозная проверка ванильных и опциональных сборок `CarlNX-Mods` перед стабильным релизом
-- **`v1.0.0 Stable` (Первый стабильный релиз и экосистема модов)**
-  - [ ] **Стабильный ванильный `gta_sa.nro`**: готовый нативный порт для Switch со 100% совместимостью сохранений PC v1.0
-  - [ ] **Официальный релиз `CarlNX-Mods`**: нативные ARM64-версии **CLEO5** (с песочницей), **ModLoader** и **Ultimate ASI Loader** (`CarlNX-ASI.nro`) совместно с **FuraHan**
-- **`v1.0.1` (Поддержка CJK и мультиязычных шрифтов)**
-  - [ ] Поддержка UTF-8/GBK в `CText` + динамический TTF-атлас шрифтов (`stb_truetype` / FreeType)
-- **`v1.2.0` (Стиль меню PS2)**
-  - [ ] Аккуратный C++98-совместимый бэкпорт **стиля меню PlayStation 2** и настроек дисплея с безопасными GXT-фоллбэками
-- **Долгосрочные исследования**
-  - [ ] Оценка перехода на графический бэкенд **`deko3d`**, поддержка кодека **Opus** в User Tracks и развитие инструментов `CarlNX-Mods`
+### Актуальные и ближайшие этапы
+- **`v0.9.0 RC` (Controller Setup UI, HD Rumble, Freecam Photo/Video и Benchmark Mode)**
+  - [x] **Controller Setup UI и Auto-Detect**: Визуальные схемы Joy-Con / ProCon и автоопределение
+  - [x] **Двухдиапазонный и стерео HD Rumble**: Профили событий, `VIBRATION STRENGTH` и защита от залипания
+  - [x] **Freecam Photo & Video Mode**: Штатив, отслеживание CJ, 24 ванильные позы, Time Scale, зум/наклон и Clean HUD
+  - [x] **Benchmark Mode (5 проходов) и телеметрия Read-Only**: Оверлей в стиле GTA V, модель/HOS/частоты и `carlnx_benchmark.txt`
+- **`v0.9.1` *(Пре-фриз сборка только для Discord)***
+  - [ ] **AMD FSR 1.0 (EASU + RCAS — опционально)**: MIT пространственный апскейлер (`OFF / QUALITY / BALANCED`) для дока 1080p и высоких настроек Visual FX *(генерация кадров FG пропущена из-за ограничений Tegra X1)*
+  - [ ] **Стиль меню PS2 (Демо)**: Предварительный показ в формате демо до пост-1.0 доработки
+  - [ ] **Настройка по тестам на железе и Feature Freeze**: Полировка по отзывам `v0.9.0 RC` и заморозка функций перед `v1.0.0 RC1`
+- **`v1.0.0 RC1 – RC3` (Кандидаты в релиз)**
+  - [ ] **Стресс-тестирование на реальных консолях**: Switch V1/V2/Lite/OLED, 100% совместимость сохранений PC v1.0, сюжетные миссии, мини-игры и сон/пробуждение
+  - [ ] **Только критические исправления**: Стабилизация без архитектурных изменений
+- **`v1.0.0 Stable` (Первый стабильный релиз)**
+  - [ ] **Стабильный нативный порт для Switch**: Финальный `gta_sa.nro`, установщик BYOA и релизный трейлер
+  - [ ] **Официальная экосистема `CarlNX-Mods`**: Нативные ARM64 **CLEO5** (песочница), **ModLoader** и **Ultimate ASI Loader** совместно с **FuraHan**
+- **После `v1.0.0` (`v1.0.1` / `v1.2.0` и долгосрочные планы)**
+  - [ ] **`v1.0.1`**: Поддержка CJK / UTF-8/GBK в `CText` и динамический TTF-атлас шрифтов (`stb_truetype` / FreeType)
+  - [ ] **`v1.2.0`**: Полноценный **PS2 Menu Style** и меню настроек экрана с безопасными фоллбэками GXT
+  - [ ] **Исследования**: Оценка перехода на **`deko3d`**, кодек **Opus** для User Tracks и развитие инструментов `CarlNX-Mods`
 
 <details>
-<summary><b>Завершённые релизы (v0.2.0 – v0.7.0 BETA)</b></summary>
+<summary><b>Завершённые релизы (v0.2.0 – v0.8.1 BETA)</b></summary>
 
-- [x] **`v0.2.0 BETA`**: Исправление вылета New Game, запуск на реальном Switch, атомарные 8 слотов сохранений `sdmc:/`, звук OpenAL Soft + Vorbis, `dr_mp3` User Tracks, привязка геймпада + иконки Kenney Switch, `carlnx.log`
-- [x] **`v0.3.0 – v0.3.1 BETA`**: Нативный HD Rumble `libnx`, стабильный `cdstream` (`pread` + mutex), исправление double-free в `CAETrackLoader`, чистый выход в `hbmenu` / меню HOME
-- [x] **`v0.4.0 BETA`**: Двуязычный (**EN / ID**) ПК-установщик, 2-колоночное **меню отладки и читов** (`L3 + R3`), 3-треугольный индикатор здоровья при захвате цели, поддержка GXT-локализации, стабильность 8+ часов
-- [x] **`v0.4.1 BETA`**: Исправление протечки ввода в Debug Menu, разделение кнопок `R`/`A` в транспорте с автомиграцией, фикс подсказок парикмахерских/тюнинга/ставок, стрельба из оптики (`ZL` + `ZR`) и фикс звука быстрой стрельбы, единая версия `0.4.1` и ротация `carlnx.prev.log`, нативная заставка RenderWare и чёткий QR 1:1 через BYOA TXD-патчер, установщик `--noupx`
-- [x] **`v0.5.0 BETA`**: Исправление ~2,8 с задержки в тихих интерьерах и логов радио, конфиг OpenAL `alsoft.ini`, таблица перемотки `dr_mp3`, 2D радиальная мёртвая зона и раскладки `MODERN`/`PS2 CLASSIC`, калибровка `ZL`/`ZR`, нативный оверлей C11 **SaltyNX / Status Monitor** и установщик `--onedir` `.zip` с PE-метаданными
-- [x] **`v0.6.0 BETA`**: Переработка Debug/Cheat Menu + Ped Spawner и Safe Skin Changer (`RESTORE CJ`), Walkman Mode (радио пешком) + защита переключения User Tracks и фикс `GetBeatInfo`, нативное сенсорное управление в портативе + скрытый курсор ПК, фикс переполнения кучи `ES2Shader::Select()`, руководство по локальному NSP-форвардеру со своими ключами
-- [x] **`v0.7.0 BETA`**: Неблокирующий логгер на 2-м ядре + отпечаток железа + смещения `__libnx_exception_handler`, видеоролики `pl_mpeg` (0 пропусков), кэш ритм-треков 30.0 FPS + обёртка OpenAL `48000 Гц` + неблокирующее радио + камера 142–153 мс + фильтр сна, нативная клавиатура читов `swkbd` + 17 читов на транспорт + вкладка `SPAWNER` (`46` ID) и публичный установщик `v0.7.0` (**Tako**, **Jetpack Downgrader**, анти-скам заставка)
+- [x] **`v0.8.1 BETA`**: Пропорциональный 16:9 Widescreen Fix, расширенное Debug-меню (101 миссия, 31 скин, интерьеры, 35 телепортов, Freecam), стриминг 128 МБ, быстрый выход, ротация 5 логов и опциональный `CarlNX-Mods` в установщике
+- [x] **`v0.8.0 BETA`**: Переназначение кнопок, опциональный 6-осевой гироскоп, пул буферов загрузки текстур 64 КБ и исправления отключения контроллеров
+- [x] **`v0.7.0 BETA`**: Неблокирующее логирование на 2-м ядре + дампы сбоев, интро-ролики `pl_mpeg` (0 дропов), 30 FPS в лоурайдерах, `48000 Hz` OpenAL, клавиатура читов `swkbd` и вкладка `SPAWNER`
+- [x] **`v0.6.0 BETA`**: Двухколоночное Debug-меню, смена скинов, Walkman Mode, тачскрин в портативе, фикс `ES2Shader::Select()` и гайд по NRO-to-NSP
+- [x] **`v0.5.0 BETA`**: Фикс тишины в интерьерах, `alsoft.ini`, `MODERN`/`PS2 CLASSIC`, телеметрия SaltyNX и `--onedir` установщик
+- [x] **`v0.2.0 – v0.4.1 BETA`**: Запуск на реальной Switch, 8 атомарных слотов сохранений, OpenAL Soft + Vorbis, `dr_mp3`, иконки Kenney, HD Rumble, стабильный `cdstream` и ПК-установщик
 
 </details>
 
 ---
 
 ## 🐛 Сообщения об ошибках
-Открывая Issue по поводу вылетов, зависаний или проблем со звуком, пожалуйста, укажите:
-1. Версию прошивки Switch / Atmosphere, модель microSD-карты и профиль частот (сток или разгон).
-2. Чёткие шаги для воспроизведения проблемы.
-3. Файлы `carlnx.log` (а при вылете также `carlnx.prev.log` и отчёт сбоя Atmosphère) из `sdmc:/switch/CarlNX/user/`, а также `carlnx_install.log` из `sdmc:/switch/CarlNX/`.
+При создании issue о вылете, зависании или проблемах со звуком/FPS приложите:
+1. Модель Switch, версию прошивки / Atmosphere, данные microSD и профиль частот (сток или разгон).
+2. Чёткие шаги воспроизведения.
+3. Файл `carlnx.log` (а также `carlnx.prev.log` и краш-репорт Atmosphère при вылете) из `sdmc:/switch/CarlNX/user/`, плюс `carlnx_benchmark.txt` при проблемах производительности.
 
 ---
 
 ## 🤝 Сообщество, поддержка и благодарности
 
-Мы рады **бета-тестерам на реальном железе** и **разработчикам C++ / Switch Homebrew**! Перед созданием Pull Request ознакомьтесь с [`CONTRIBUTING.md`](CONTRIBUTING.md).
+Мы рады **тестировщикам на реальных консолях** и **разработчикам C++ / Switch Homebrew**! Перед открытием Pull Request ознакомьтесь с [`CONTRIBUTING.md`](CONTRIBUTING.md).
 
 - **OTA-лаунчер (`GantonLauncher`)**: [https://github.com/Holymagi/GantonLauncher](https://github.com/Holymagi/GantonLauncher)
 - **Discord** *(Ganton Project / NS3DX+ / CarlNX)*: [https://discord.gg/zmZqHVWUhZ](https://discord.gg/zmZqHVWUhZ)
 - **Группа WhatsApp**: [https://chat.whatsapp.com/LQ6Cns1es4vDcpIZIrSj9H](https://chat.whatsapp.com/LQ6Cns1es4vDcpIZIrSj9H)
 - **Канал WhatsApp**: [https://whatsapp.com/channel/0029VbEK9YIJJhzdSMyR4B3L](https://whatsapp.com/channel/0029VbEK9YIJJhzdSMyR4B3L)
-- **Добровольная поддержка (Tako)**: [https://tako.id/hananookleafproject/gift](https://tako.id/hananookleafproject/gift) — поддерживает платежи из **Индонезии и других стран** (банковские карты, QRIS, электронные кошельки) *(100% добровольно — CarlNX всегда останется бесплатным и открытым)*
+- **Добровольная поддержка (Tako)**: [https://tako.id/hananookleafproject/gift](https://tako.id/hananookleafproject/gift) — поддержка **Индонезии и международных платежей** (карты, QRIS, кошельки) *(полностью добровольно — CarlNX всегда останется бесплатным и открытым)*
 
 ### Благодарности
-- **[Almamu/sa_modern](https://github.com/Almamu/sa_modern)** — апстрим-декомпиляция GTA: San Andreas PC v1.0 на C++
-- **devkitPro / libnx** — инструментарий разработки homebrew для Nintendo Switch
-- **OpenAL Soft** — звуковой бэкенд
-- **[pl_mpeg](https://github.com/phoboslab/pl_mpeg) (Dominic Szablewski)** — однофайловый MIT-декодер MPEG-1/MP2 для вступительных роликов
-- **[MasaGratoR](https://github.com/masagrator)** — протокол SaltyNX и Status Monitor Overlay
-- **[Kenney](https://kenney.nl/assets/input-prompts)** — иконки кнопок Nintendo Switch (`CC0`)
-- **dr_mp3 (mackron)** — однофайловый MP3-декодер для User Tracks
-- **[Jetpack Downgrader](https://github.com/Zalexanninev15/Jetpack-Downgrader/releases)** — открытый патч-даунгрейдер PC v1.0, рекомендуемый в установщике (внешняя ссылка, не включён в сборку)
-- **Kishishako Magi / Holymagi (MoeDev / Project Ganton)** — ведущий разработчик, порт на Nintendo Switch и сопровождение
-- **[FuraHan](https://github.com/FuraHan) (NS3DX+)** — соразработчик и бета-тестирование (GInput, эталонная диагностика из `Fura3DXPlus`, ARM64-порт **`CarlNX-Mods`**: ASI Loader / CLEO5 / ModLoader)
-- **Бета-тестеры и сообщество** — **Poro**, **Makiii**, **wwwwwe4331**, **Young Fellas**, **Rain (`rainftp`)**, **multifucctional**, **TwinFauza**, **StevensND** (референс оверлея SaltyNX), **Maulana Alif Ramadhan** (индонезийский GXT-мод, протестированный на CarlNX) и сообщество Ganton Project / NS3DX+ / CarlNX
-- **Claude** — AI-контрибьютор (портирование, архитектура, поиск первопричин и помощь с кодом)
-- **Gemini** — AI-контрибьютор (отладка, анализ телеметрии, планирование релизов и документация)
+- **[Almamu/sa_modern](https://github.com/Almamu/sa_modern)** — Исходная декомпиляция GTA: San Andreas PC v1.0 на C++
+- **devkitPro / libnx** — Инструментарий для homebrew Nintendo Switch
+- **OpenAL Soft** — Аудиодвижок
+- **[pl_mpeg](https://github.com/phoboslab/pl_mpeg) (Dominic Szablewski)** — Однофайловый MIT-декодер MPEG-1/MP2 для интро-роликов
+- **[MasaGratoR](https://github.com/masagrator)** — Протокол SaltyNX и Status Monitor Overlay
+- **[Kenney](https://kenney.nl/assets/input-prompts)** — Иконки кнопок Nintendo Switch (`CC0`)
+- **dr_mp3 (mackron)** — Однофайловый MP3-декодер для User Tracks
+- **[Jetpack Downgrader](https://github.com/Zalexanninev15/Jetpack-Downgrader/releases)** — Открытый патч-даунгрейдер до PC v1.0 (внешняя ссылка, не встроен)
+- **Kishishako Magi / Holymagi (MoeDev / Project Ganton)** — Ведущий разработчик, порт на Nintendo Switch и сопровождение
+- **[FuraHan](https://github.com/FuraHan) (NS3DX+)** — Соразработчик и тестирование (GInput, логирование и ARM64-порт **`CarlNX-Mods`**)
+- **Бета-тестеры и сообщество** — **Poro**, **Makiii**, **wwwwwe4331**, **Young Fellas**, **Rain (`rainftp`)**, **multifucctional**, **TwinFauza**, **StevensND**, **Maulana Alif Ramadhan** и всё сообщество Ganton Project / NS3DX+ / CarlNX
+- **Claude** — AI-контрибьютор (портирование, архитектура, отладка и помощь с кодом)
+- **Gemini** — AI-контрибьютор (отладка, анализ логов телеметрии, планирование релизов и документация)
 
 ---
 
 ## 📄 Лицензия
 
-- **CarlNX (Project Ganton)** — платформенный слой Nintendo Switch (`port/linux/`), скрипты сборки, BYOA-инструменты установщика (`tools/installer/`) и документация:
+- **CarlNX (Project Ganton)** — платформенный слой Nintendo Switch (`port/linux/`), скрипты сборки, установщик BYOA (`tools/installer/`) и документация:
   **Copyright © 2026 Kishishako Magi / Holymagi (Project Ganton)**
-- **Базовый движок (`sa_modern`)**:
-  Основан на **[Almamu/sa_modern](https://github.com/Almamu/sa_modern)** и вкладе его участников.
+- **Базовый движок (`sa_modern`)**: Основан на **[Almamu/sa_modern](https://github.com/Almamu/sa_modern)** и вкладе его участников.
 
-Весь оригинальный исходный код и инструменты в этом репозитории являются свободным программным обеспечением под лицензией **GNU General Public License v3.0 или более поздней версии (`GPL-3.0-or-later`)** — полный текст приведён в файле [LICENSE](LICENSE).
+Весь оригинальный исходный код и инструменты в этом репозитории распространяются под лицензией **GNU General Public License v3.0 or later (`GPL-3.0-or-later`)** — полный текст см. в [LICENSE](LICENSE). Лицензия не распространяется на защищённые авторским правом ресурсы **Grand Theft Auto: San Andreas** (Rockstar Games / Take-Two Interactive — **строго BYOA**), а сторонние библиотеки и иконки сохраняют свои исходные лицензии.
 
-Данная лицензия **не распространяется** и не предоставляет никаких прав на:
-- **Grand Theft Auto: San Andreas**: все оригинальные исполняемые файлы, данные, звук и ресурсы игры принадлежат Rockstar Games и Take-Two Interactive. Репозиторий не содержит защищённых авторским правом файлов данных игры или ROM — **строго BYOA**.
-- **Сторонние библиотеки, инструменты и ресурсы**: библиотеки в `thirdparty/` и `port/linux/movie/` (`zlib`, `libpng`, `libjpeg`, `dr_mp3`, `pl_mpeg` и др.), `devkitPro`/`libnx`, `OpenAL Soft`, иконки **Kenney** (`CC0`) и внешние инструменты по ссылкам (например, **Jetpack Downgrader**) распространяются по собственным лицензиям.
