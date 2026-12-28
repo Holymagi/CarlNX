@@ -149,6 +149,8 @@ enum
     RECYCLER_BUCKETS = 1024,
     RECYCLER_TRIM_PER_SWAP = 8,
     RECYCLER_TRIM_NS = 1000000,  // no more are begun in a frame after this long
+    RECYCLER_STOCK = 96,  // of each of kStockSides' textures
+    RECYCLER_STOCK_MAX = RECYCLER_SOFT_TEXTURES - 256,  // with as many kept, none are made for the stock
     RECYCLER_SHAPES = 128,
     RECYCLER_SHAPES_LOGGED = 10,
 };
@@ -181,6 +183,16 @@ static unsigned int recyclerCountPeak;
 static unsigned int texturesAlive, texturesAlivePeak;  // the kept ones too
 static RecyclerShape recyclerShapes[RECYCLER_SHAPES];
 
+// CarlNX v0.9.1: the stock, textures made ahead of their need. About 99 small textures were needed in one frame, with
+// none of their shape kept, and making them took 98 of a frame's 114 ms (Vinewood, at the stock 1020 MHz). So of the two
+// shapes made new the most by far, square DXT1 without mipmaps, some are always kept: one is made a frame, 1 ms, while
+// there are fewer, and none in a frame that made one for the game
+static const unsigned int kStockSides[] = {64, 32};
+enum { STOCK_SHAPES = sizeof(kStockSides) / sizeof(kStockSides[0]) };
+static bool recyclerStocks;                          // not where memory is short
+static unsigned int recyclerStock[STOCK_SHAPES];     // the kept ones of those shapes, whatever they came from
+static unsigned int recyclerStocked;                 // for carlnx.log: those made for it
+
 static unsigned long long RecyclerKey(unsigned int width, unsigned int height, RQTextureFormat format, bool mips)
 {
     return (unsigned long long)(width & 0xffff) | (unsigned long long)(height & 0xffff) << 16 |
@@ -203,6 +215,16 @@ static unsigned int RecyclerSize(unsigned int width, unsigned int height, RQText
         size += RQTexture::GetTextureSize(width, height, format);
     }
     return (size + 0xfff) & ~0xfffu;
+}
+
+// a texture's shape was added to the kept ones or taken from them
+static void RecyclerNoteStock(unsigned long long key, int change)
+{
+    for (int i = 0; i < STOCK_SHAPES; i++)
+    {
+        if (key == RecyclerKey(kStockSides[i], kStockSides[i], TF_DXT1, false))
+            recyclerStock[i] += change;
+    }
 }
 
 static void RecyclerDeleteTexture(GLuint id)
@@ -236,6 +258,7 @@ static GLuint RecyclerRemove(short index)
     recyclerFree = index;
     recyclerCount--;
     recyclerBytes -= entry.size;
+    RecyclerNoteStock(entry.key, -1);
     return entry.id;
 }
 
@@ -313,15 +336,21 @@ static void RecyclerPut(GLuint id, unsigned long long key, unsigned int size)
         recyclerBucketOldest[bucket] = index;
     recyclerBucketNewest[bucket] = index;
     recyclerBytes += size;
+    RecyclerNoteStock(key, 1);
     if (++recyclerCount > recyclerCountPeak)
         recyclerCountPeak = recyclerCount;
 }
+
+static void RecyclerMakeStock();
 
 // each frame's (RQ_Command_rqSwapBuffers)
 void ES2TrimTextures()
 {
     if (recyclerBytes <= recyclerSoftBytes && recyclerCount <= RECYCLER_SOFT_TEXTURES)
+    {
+        RecyclerMakeStock();
         return;
+    }
     const unsigned long long start = RQ_Nanoseconds();
     for (int i = 0; i < RECYCLER_TRIM_PER_SWAP; i++)
     {
@@ -350,6 +379,7 @@ void ES2InitTextures()
     recyclerSoftBytes = ample ? 48u << 20 : 4u << 20;
     recyclerHardBytes = ample ? 96u << 20 : 6u << 20;
     recyclerTextureBytes = ample ? 4u << 20 : 1u << 20;
+    recyclerStocks = ample;
     portRqTextureRecyclerLog = RecyclerLog;
 }
 
@@ -366,10 +396,11 @@ static void RecyclerLog()
                                         "LA88",     "DXT1",   "DXT1A",  "DXT3",     "DXT5"};
     PortSwitchLogInfo("[GLES] texture recycler: %u hits, %u misses, %u KB kept in %u, at most %u (soft limit %u KB, %u) | "
                       "deleted: %u over the soft limit, %u at the hard limit, %u too large | textures alive: %u, at most "
-                      "%u",
+                      "%u | made for the stock: %u, %u and %u in it now",
                       portRqTexturesReused, portRqTexturesNew, recyclerBytes / 1024u, recyclerCount, recyclerCountPeak,
                       recyclerSoftBytes / 1024u, (unsigned int)RECYCLER_SOFT_TEXTURES, recyclerTrimmed, recyclerForced,
-                      recyclerTooLarge, texturesAlive, texturesAlivePeak);
+                      recyclerTooLarge, texturesAlive, texturesAlivePeak, recyclerStocked, recyclerStock[0],
+                      recyclerStock[1]);
 
     char text[512];
     int used = 0;
@@ -590,6 +621,19 @@ void RQTexture::Delete(RQTexture *toDelete)
     renderQueue->ApplyQueued();
 }
 
+// a new texture's parameters. The filter also has Mesa make one level alone, not all of them, for one without mipmaps
+static void BindNewTexture(GLuint id)
+{
+    // Unit 5 is a scratch unit for uploads and parameter changes, away from the 3 units draws use
+    ES2Texture::BindTexture(id, 5, true);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+    if (RQHasCap(RQC_Aniso))
+        glTexParameterf(GL_TEXTURE_2D, GL_TEXTURE_MAX_ANISOTROPY_EXT, 2.0f);
+}
+
 void RQ_Command_rqInitTexture(char *&qData)
 {
     ES2Texture *tex = RQ_PopFromQueue<ES2Texture *>(qData);
@@ -606,14 +650,7 @@ void RQ_Command_rqInitTexture(char *&qData)
     if (!tex->texID)
         glGenTextures(1, &tex->texID);
 #endif
-    // Unit 5 is a scratch unit for uploads and parameter changes, away from the 3 units draws use
-    ES2Texture::BindTexture(tex->texID, 5, true);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
-    if (RQHasCap(RQC_Aniso))
-        glTexParameterf(GL_TEXTURE_2D, GL_TEXTURE_MAX_ANISOTROPY_EXT, 2.0f);
+    BindNewTexture(tex->texID);
 }
 
 void RQ_Command_rqDeleteTexture(char *&qData)
@@ -796,6 +833,44 @@ void RQ_Command_rqTextureMip(char *&qData)
     if (queueData != imgData)
         free((void *)imgData);
 }
+
+#ifdef __SWITCH__
+// one texture for the stock, if it's short of some (kStockSides). RQ_Command_rqTextureMip uploads into its memory later,
+// so it's made as that makes one, with black pixels
+static void RecyclerMakeStock()
+{
+    static unsigned int newBefore;
+    static const unsigned char black[64 * 64 / 2] = {0};
+    const unsigned int made = __atomic_load_n(&portRqTexturesNew, __ATOMIC_RELAXED);
+    const bool busy = made != newBefore;
+    newBefore = made;
+    if (busy || !recyclerStocks || recyclerCount >= RECYCLER_STOCK_MAX || recyclerBytes >= recyclerSoftBytes / 4 * 3 ||
+        !RQHasCap(RQC_DXT) || RQHasCap(RQC_ATC))
+        return;
+    int shape = 0;
+    for (int i = 1; i < STOCK_SHAPES; i++)
+    {
+        if (recyclerStock[i] < recyclerStock[shape])
+            shape = i;
+    }
+    if (recyclerStock[shape] >= RECYCLER_STOCK)
+        return;
+
+    const unsigned int side = kStockSides[shape];
+    GLuint id = 0;
+    glGenTextures(1, &id);
+    if (!id)
+        return;
+    BindNewTexture(id);
+    glCompressedTexImage2D(GL_TEXTURE_2D, 0, formatTable[TF_DXT1].type, side, side, 0,
+                           RQTexture::GetTextureSize(side, side, TF_DXT1), black);
+    ES2Texture::BindTexture(0, 5, true);
+    if (++texturesAlive > texturesAlivePeak)
+        texturesAlivePeak = texturesAlive;
+    recyclerStocked++;
+    RecyclerPut(id, RecyclerKey(side, side, TF_DXT1, false), RecyclerSize(side, side, TF_DXT1, false));
+}
+#endif
 
 class ES2RenderTarget : public RQRenderTarget
 {
