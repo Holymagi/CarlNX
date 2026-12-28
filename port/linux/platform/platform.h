@@ -348,6 +348,11 @@ int PortSwitchGetDevice(const char **outName, const char **outFirmware);
 int PortSwitchIsDocked(void);
 void PortSwitchQueryClocks(int *outCpuMHz, int *outGpuMHz, int *outMemMHz);
 int PortSwitchAppendReport(const char *name, const char *text);  // settings.cpp: to a file next to gta_sa.nro's data
+// settings.cpp: the shaders the game has needed, by their flags, kept from one start to the next. Read gives how many;
+// 0: there's no whole file. Write: 1 when it is written
+int PortSwitchReadShaderList(unsigned *out, int max);
+int PortSwitchWriteShaderList(const unsigned *flags, int count);
+void PortSwitchKeepShaderList(void);  // osw_linux.cpp: writes that list if it has grown
 // switch_boot.c: the start's error screen, until A or +. Only while there's no window, and none is made after it.
 // `files` as PortSwitchMissingFiles gives them; empty: the game's folder itself wasn't found
 void PortSwitchShowMissingFiles(const char *files);

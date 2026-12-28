@@ -47,6 +47,7 @@
 #include "Core/Pad.h"
 #include "Core/Main.h"
 #include "FrontEnd/Frontend.h"
+#include "FrontEnd/CarlNXBenchmark.h"
 #include "FrontEnd/loadingscreen.h"
 #include "RwStuff/MemoryMgr.h"
 #include "RwStuff/setup.h"
@@ -266,8 +267,19 @@ static void WaitForFrameLimit()
     }
     unsigned long long period = 1000000000ull / limit;
     unsigned long long now = PortNanoseconds();
+#ifdef __SWITCH__
+    // CarlNX v0.9.1: a late frame shortens the next one by 2 ms at most. Made up for in full, a frame 11 ms late at 30
+    // fps left the next one 22 ms (45 fps, a jump the eye sees). Not made up for at all, a millisecond now and then
+    // would add up and keep a game that can run at 60 fps under it
+    const unsigned long long grace = 2000000ull;
+    if (next == 0)
+        next = now;
+    else if ((long long)(now - next) > (long long)grace)
+        next = now - grace;
+#else
     if (next == 0 || (long long)(now - next) > (long long)period)
         next = now;
+#endif
     for (;;) {
         now = PortNanoseconds();
         long long left = (long long)(next - now);
@@ -2064,6 +2076,15 @@ unsigned long long portRqTextureBytes;  // rq/es2/RQES2Texture.cpp's
 // backend's own symbols are renamed (tools/prefix-backend.py)
 unsigned portRqTexturesReused, portRqTexturesNew;
 
+// rwmbr_gl.cpp's: the GPU's time for whole frames, and how many of them, while portGpuTimerWanted is on. Here for the
+// same reason
+unsigned long long portGpuNs;
+unsigned portGpuFrames;
+bool portGpuTimerWanted;
+
+// CarlNX v0.9.1: the finished frames' time on this thread since the start, for the benchmark
+static unsigned long long switchLimitNs, switchGameNs, switchDrawNs;
+
 extern "C" void PortSwitchTextureRecyclerStats(unsigned *hits, unsigned *misses)
 {
     *hits = __atomic_load_n(&portRqTexturesReused, __ATOMIC_RELAXED);
@@ -2113,6 +2134,95 @@ extern "C" void PortSwitchNotePread(unsigned long long ns)
         __atomic_store_n(&switchPreadMaxNs, ns, __ATOMIC_RELAXED);
 }
 
+void CarlNXGetFrameTotals(CarlNXFrameTotals *out)
+{
+    unsigned long long ns[SWITCH_RQ_KINDS];
+    for (int i = 0; i < SWITCH_RQ_KINDS; i++)
+        ns[i] = __atomic_load_n(&portRqTimedNs[i], __ATOMIC_RELAXED);
+    out->limitNs = switchLimitNs;
+    out->gameNs = switchGameNs;
+    out->drawNs = switchDrawNs;
+    out->queueWaitNs = portRateQueueWait;
+    out->cdWaitNs = portRateCdWait;
+    out->shaderNs = ns[0];
+    out->textureNs = ns[1] + ns[5];
+    out->swapNs = ns[3];
+    out->idleNs = ns[4];
+    out->bufferNs = ns[6];
+    out->textureBytes = __atomic_load_n(&portRqTextureBytes, __ATOMIC_RELAXED);
+    out->shaders = __atomic_load_n(&portRqTimedCount[0], __ATOMIC_RELAXED);
+    out->textures = __atomic_load_n(&portRqTimedCount[1], __ATOMIC_RELAXED);
+    out->cdReads = portRateCdReads;
+    out->gpuNs = __atomic_load_n(&portGpuNs, __ATOMIC_RELAXED);
+    out->gpuFrames = __atomic_load_n(&portGpuFrames, __ATOMIC_RELAXED);
+}
+
+// ---- CarlNX v0.9.1: the shaders made behind the loading screen ----
+// The driver takes 20 to 90 ms to make a shader, and the game made each at its first draw: several in one frame was the
+// most common long frame in the logs. The ones earlier sessions needed (settings.cpp's list) are made here instead, once
+// a session. One the list doesn't have is still made at its first draw, and is on the list for the next start
+
+#define SWITCH_MAX_SHADERS 1200  // ImplShaderCache.cpp's
+// the list's first ones are the ones a start needs first; what this leaves out is made in play, as before
+#define SWITCH_PREWARM_NS 10000000000ull
+
+// renderer/RWMBR/SDK/gl2toes2/ImplShader.cpp's and ImplShaderCache.cpp's
+bool emu_ShaderPrewarm(unsigned int flags);
+void InternalRegisterShader(unsigned int flags);
+unsigned int *GetRegisteredShaders();
+int GetRegisteredShaderCount();
+
+static bool switchShadersRead;  // the list was looked for: before that, writing one would lose it
+static int switchShadersSaved;   // how many the file has
+
+static void SwitchPrewarmShaders()
+{
+    static unsigned list[SWITCH_MAX_SHADERS];
+    if (switchShadersRead)
+        return;
+    switchShadersRead = true;
+    const int count = switchShadersSaved = PortSwitchReadShaderList(list, SWITCH_MAX_SHADERS);
+    if (count == 0) {
+        PortSwitchLogInfo("[Shaders] no list from an earlier session: each is made when it's first drawn with");
+        return;
+    }
+    CTimer::Suspend();
+    const unsigned long long start = PortNanoseconds();
+    unsigned long long longest = 0;
+    int made = 0, left = 0;
+    for (int i = 0; i < count; i++) {
+        const unsigned long long before = PortNanoseconds();
+        if (before - start >= SWITCH_PREWARM_NS) {
+            InternalRegisterShader(list[i]);  // it stays on the list
+            left++;
+            continue;
+        }
+        if (!emu_ShaderPrewarm(list[i]))
+            continue;
+        const unsigned long long took = PortNanoseconds() - before;
+        if (took > longest)
+            longest = took;
+        made++;
+        PortHangBeat();
+    }
+    CTimer::Resume();
+    PortSwitchLogInfo("[Shaders] made %d of the %d on the list in %llu ms (longest %llu ms), %d left for later", made,
+                      count, (PortNanoseconds() - start) / 1000000ull, longest / 1000000ull, left);
+}
+
+// writes the list if it has grown. Only where a short write to the SD card isn't seen: a menu, the benchmark's results,
+// the game's end
+extern "C" void PortSwitchKeepShaderList()
+{
+    const int count = GetRegisteredShaderCount();
+    if (!switchShadersRead || count <= switchShadersSaved)
+        return;
+    const int added = count - switchShadersSaved;
+    switchShadersSaved = count;  // also if it can't be written: once is enough to say so
+    if (PortSwitchWriteShaderList(GetRegisteredShaders(), count))
+        PortSwitchLogInfo("[Shaders] list saved: %d, %d of them new", count, added);
+}
+
 static void SwitchTraceFrame(unsigned long long loopStart, unsigned long long limitStart,
                              unsigned long long idleStart)
 {
@@ -2130,6 +2240,11 @@ static void SwitchTraceFrame(unsigned long long loopStart, unsigned long long li
         rqDone[i] = count - rqCount[i];
         rqNs[i] = ns;
         rqCount[i] = count;
+    }
+    if (switchIdleMarks[0] >= idleStart && switchIdleMarks[1] >= switchIdleMarks[0]) {
+        switchLimitNs += idleStart - limitStart;
+        switchGameNs += switchIdleMarks[1] - idleStart;
+        switchDrawNs += now - switchIdleMarks[1];
     }
     bool telemetry = CarlNXTelemetryEnabled() != 0;
     bool skip = switchSkipNextFrame || !lastEnd || FrontEndMenuManager.m_field5c || CTimer::m_UserPause;
@@ -2223,8 +2338,10 @@ static void SwitchTraceFrame(unsigned long long loopStart, unsigned long long li
     switchAlMaxWhat = NULL;
     __atomic_store_n(&switchPreadMaxNs, 0ull, __ATOMIC_RELAXED);
     // the render queue's and the CD stream's wait timing (RenderQueue.cpp, cdstream_linux.cpp) runs only while the
-    // tracer can write: with ShowFPS and the Debug Menu off, play does no extra timing
-    portRateTrace = switchEnvRateTrace || telemetry;
+    // tracer can write or the benchmark measures: with ShowFPS and the Debug Menu off, play does no extra timing
+    const bool benchmark = CarlNXBenchmarkIsActive();
+    portRateTrace = switchEnvRateTrace || telemetry || benchmark;
+    __atomic_store_n(&portGpuTimerWanted, benchmark, __ATOMIC_RELAXED);
 }
 #endif
 
@@ -2927,6 +3044,9 @@ int main(int argc, char **argv)
             case GS_INIT_PLAYING_GAME:
                 AudioEngine.StartLoadingTune();
                 InitialiseGame();
+#ifdef __SWITCH__
+                SwitchPrewarmShaders();  // while the loading screen is still up
+#endif
                 gGameState = GS_PLAYING_GAME;
                 FrontEndMenuManager.m_MainMenu = false;
                 AudioEngine.InitialisePostLoading();
@@ -2947,6 +3067,8 @@ int main(int argc, char **argv)
                     RsEventHandler(rsIDLE, (void *)TRUE);
 #ifdef __SWITCH__
                     SwitchTraceFrame(switchLoopStart, switchLimitStart, switchIdleStart);
+                    if (FrontEndMenuManager.m_field5c)
+                        PortSwitchKeepShaderList();
 #endif
                 }
                 if (rateTrace)
@@ -2992,6 +3114,7 @@ int main(int argc, char **argv)
     }
 
 #ifdef __SWITCH__
+    PortSwitchKeepShaderList();
     if (PortSwitchQuitsToHome())
         QuitToHome();
     const unsigned long long quitStart = PortNanoseconds();

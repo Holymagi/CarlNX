@@ -38,5 +38,6 @@ public:
     friend void InitializeShaderCloset();
     friend GLuint *emu_ShaderListGetList(GLuint *outCount);
     friend void emu_ShaderListCompile(GLuint *buffer, GLuint count);
+    friend bool emu_ShaderPrewarm(GLuint flags);  // CarlNX v0.9.1
     friend void emu_ShutdownShaders();
 };

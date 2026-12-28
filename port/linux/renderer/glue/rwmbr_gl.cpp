@@ -273,6 +273,101 @@ void PortRendererReadPixels(int x, int y, int width, int height, void *pixels)
     if (resolve)
         glBindFramebuffer(GL_READ_FRAMEBUFFER, backFramebuffer);
 }
+
+#ifdef __SWITCH__
+// CarlNX v0.9.1: the GPU's own time for each frame, while the benchmark asks for it (osw_linux.cpp's
+// portGpuTimerWanted): GL_EXT_disjoint_timer_query's elapsed time from after one swap to just before the next. The
+// GPU's waits for more commands count in it, so it's the most the frame can have cost the GPU. A result is read frames
+// later, once it's there: nothing waits for one
+extern unsigned long long portGpuNs;
+extern unsigned portGpuFrames;
+extern bool portGpuTimerWanted;
+
+namespace {
+
+#define GPU_TIMER_QUERY 0x88BF         // GL_TIME_ELAPSED_EXT
+#define GPU_TIMER_RESULT 0x8866        // GL_QUERY_RESULT_EXT
+#define GPU_TIMER_RESULT_READY 0x8867  // GL_QUERY_RESULT_AVAILABLE_EXT
+
+const int kGpuTimers = 8;  // frames the GPU may be behind
+GLuint gpuTimers[kGpuTimers];
+int gpuTimerNext, gpuTimersRunning;
+bool gpuTimerOpen;
+int gpuTimerState;  // 0 not looked for yet, 1 there, -1 not
+
+void (*gpuGenQueries)(GLsizei, GLuint *);
+void (*gpuBeginQuery)(GLenum, GLuint);
+void (*gpuEndQuery)(GLenum);
+void (*gpuGetQuery)(GLuint, GLenum, GLuint *);
+
+void FindGpuTimer()
+{
+    gpuTimerState = -1;
+    const char *extensions = (const char *)glGetString(GL_EXTENSIONS);
+    if (extensions && strstr(extensions, "GL_EXT_disjoint_timer_query")) {
+        gpuGenQueries = (void (*)(GLsizei, GLuint *))PortWindowGLGetProcAddress("glGenQueriesEXT");
+        gpuBeginQuery = (void (*)(GLenum, GLuint))PortWindowGLGetProcAddress("glBeginQueryEXT");
+        gpuEndQuery = (void (*)(GLenum))PortWindowGLGetProcAddress("glEndQueryEXT");
+        gpuGetQuery = (void (*)(GLuint, GLenum, GLuint *))PortWindowGLGetProcAddress("glGetQueryObjectuivEXT");
+        if (gpuGenQueries && gpuBeginQuery && gpuEndQuery && gpuGetQuery) {
+            while (glGetError() != GL_NO_ERROR) {
+            }
+            gpuGenQueries(kGpuTimers, gpuTimers);
+            if (glGetError() == GL_NO_ERROR)
+                gpuTimerState = 1;
+        }
+    }
+    PortSwitchLogInfo("[Benchmark] the GPU's timer: %s", gpuTimerState > 0 ? "there" : "not there");
+}
+
+void GpuTimerEnd()
+{
+    if (!gpuTimerOpen)
+        return;
+    gpuEndQuery(GPU_TIMER_QUERY);
+    gpuTimerOpen = false;
+    gpuTimerNext = (gpuTimerNext + 1) % kGpuTimers;
+    gpuTimersRunning++;
+}
+
+void GpuTimerBegin()
+{
+    const bool wanted = __atomic_load_n(&portGpuTimerWanted, __ATOMIC_RELAXED);
+    if (!wanted && gpuTimersRunning == 0)
+        return;
+    if (gpuTimerState == 0)
+        FindGpuTimer();
+    if (gpuTimerState < 0)
+        return;
+    while (gpuTimersRunning > 0) {
+        const GLuint oldest = gpuTimers[(gpuTimerNext + kGpuTimers - gpuTimersRunning) % kGpuTimers];
+        GLuint ready = 0, ns = 0;
+        gpuGetQuery(oldest, GPU_TIMER_RESULT_READY, &ready);
+        if (!ready)
+            break;
+        gpuGetQuery(oldest, GPU_TIMER_RESULT, &ns);
+        __atomic_fetch_add(&portGpuNs, (unsigned long long)ns, __ATOMIC_RELAXED);
+        __atomic_fetch_add(&portGpuFrames, 1u, __ATOMIC_RELAXED);
+        gpuTimersRunning--;
+    }
+    if (!wanted || gpuTimersRunning == kGpuTimers)
+        return;
+    static bool checked;
+    gpuBeginQuery(GPU_TIMER_QUERY, gpuTimers[gpuTimerNext]);
+    if (!checked) {
+        checked = true;
+        if (glGetError() != GL_NO_ERROR) {
+            gpuTimerState = -1;
+            PortSwitchLogWarn("[Benchmark] the GPU's timer doesn't start: not used");
+            return;
+        }
+    }
+    gpuTimerOpen = true;
+}
+
+}  // namespace
+#endif
+
 // defined in rq/RenderQueue.cpp: $GTASA_PORT_RATE's time in the swap
 extern unsigned long long rqRateSwap;
 unsigned long long RQ_Nanoseconds();
@@ -281,9 +376,15 @@ namespace {
 
 void Swap()
 {
+#ifdef __SWITCH__
+    GpuTimerEnd();
+#endif
     unsigned long long start = RQ_Nanoseconds();
     PortWindowSwap(PortRendererSwapVsync());
     rqRateSwap += RQ_Nanoseconds() - start;
+#ifdef __SWITCH__
+    GpuTimerBegin();
+#endif
 }
 
 }  // namespace

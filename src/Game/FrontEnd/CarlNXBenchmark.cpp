@@ -49,6 +49,7 @@ int  PortSwitchIsDocked(void);
 void PortSwitchQueryClocks(int *outCpuMHz, int *outGpuMHz, int *outMemMHz);
 int  PortSwitchAppendReport(const char *name, const char *text);
 unsigned PortSwitchAwayCount(void);
+void PortSwitchKeepShaderList(void);  // osw_linux.cpp
 }
 #define BENCH_LOG PortSwitchLogInfo
 #else
@@ -111,6 +112,8 @@ const int   kSpawnFrames   = 25;    // from the load to that traffic, so its mod
 const float kLookAhead     = 24.0f;
 const float kPi            = 3.14159265f;
 const float kFrozenOkSpeed = 0.04f;  // 2 m/s: the physics' unit is a metre in a 50th of a second
+const int   kSkipFrames    = 3;      // of a pass, not measured: what the warmup's end left behind isn't the scene's
+const uint32 kMaxFpsWindow = 250000; // microseconds: MAX is the best average over as long
 
 // ---------------------------------------------------------------------------------------------------------------------
 // State
@@ -150,6 +153,31 @@ uint32    s_sorted[kMaxSamples];
 int       s_sampleCount = 0;
 int       s_passFirst   = 0;
 Stats     s_results[kPassCount + 1];  // the last one is all of them together
+
+#ifdef __SWITCH__
+// what a pass's frames spent their time on, from the totals at its first measured frame and its last
+CarlNXFrameTotals s_passTotals;
+CarlNXFrameTotals s_lastTotals;
+struct Spent
+{
+    int    frames, gpuFrames;
+    double game, draw, limit, render, swap, gpu;  // milliseconds in all
+};
+Spent s_spent[kPassCount + 1];
+
+// the frames that took long, and what they waited for. Kept as they come, written with the report
+const uint32 kHitchUs = 50000;
+const int    kMaxHitches = 40;
+struct Hitch
+{
+    int      pass;
+    float    at;  // seconds into the pass
+    unsigned ms, game, draw, card, shader, texture, buffer, swap;
+    unsigned shaders, textures, textureKB, cardReads;
+};
+Hitch s_hitches[kMaxHitches];
+int   s_hitchCount = 0;  // may be more than are kept
+#endif
 
 // the live 1% low: how many frames took each tenth of a millisecond
 const int kBuckets = 2000;
@@ -935,6 +963,25 @@ int CompareSamples(const void *a, const void *b)
     return left < right ? -1 : (left > right ? 1 : 0);
 }
 
+// MAX: the best average over kMaxFpsWindow. One frame's own time isn't a rate anyone sees: after a hitch the game may
+// have two frames on their way at once, and the second one's time then said 160 FPS
+float GetMaxFps(int first, int count, float average)
+{
+    float best = 0.0f;
+    uint32 sum = 0;
+    int start = first;
+    for (int i = first; i < first + count; i++)
+    {
+        sum += s_samples[i];
+        while (sum - s_samples[start] >= kMaxFpsWindow)
+            sum -= s_samples[start++];
+        const float fps = (i - start + 1) * 1000000.0f / (float)sum;
+        if (sum >= kMaxFpsWindow && fps > best)
+            best = fps;
+    }
+    return best > 0.0f ? best : average;
+}
+
 // 1% low: the average of the slowest hundredth of the frames, as FPS
 void WorkOutStats(int first, int count, Stats *pStats)
 {
@@ -958,8 +1005,97 @@ void WorkOutStats(int first, int count, Stats *pStats)
     pStats->avgFps = (float)(count * 1000000.0 / sum);
     pStats->lowFps = (float)(slow * 1000000.0 / slowSum);
     pStats->minFps = 1000000.0f / (float)s_sorted[count - 1];
-    pStats->maxFps = 1000000.0f / (float)s_sorted[0];
+    pStats->maxFps = GetMaxFps(first, count, pStats->avgFps);
 }
+
+#ifdef __SWITCH__
+double ToMs(unsigned long long from, unsigned long long to)
+{
+    return (double)(to - from) / 1000000.0;
+}
+
+void StartSpent()
+{
+    CarlNXGetFrameTotals(&s_passTotals);
+    s_lastTotals = s_passTotals;
+}
+
+// a frame that took much longer than the ones around it, with what the threads did meanwhile. The game's and the
+// drawing's times are the last finished frame's, which is most of this one: a tick comes early in the game's part
+void NoteHitch(uint32 us)
+{
+    CarlNXFrameTotals now;
+    CarlNXGetFrameTotals(&now);
+    const CarlNXFrameTotals last = s_lastTotals;
+    s_lastTotals = now;
+    if (us < kHitchUs || us < s_liveMs * 1600.0f)
+        return;
+    if (s_hitchCount++ >= kMaxHitches)
+        return;
+    Hitch &hitch    = s_hitches[s_hitchCount - 1];
+    hitch.pass      = s_pass;
+    hitch.at        = s_elapsed;
+    hitch.ms        = us / 1000;
+    hitch.game      = (unsigned)ToMs(last.gameNs, now.gameNs);
+    hitch.draw      = (unsigned)ToMs(last.drawNs, now.drawNs);
+    hitch.card      = (unsigned)ToMs(last.cdWaitNs, now.cdWaitNs);
+    hitch.shader    = (unsigned)ToMs(last.shaderNs, now.shaderNs);
+    hitch.texture   = (unsigned)ToMs(last.textureNs, now.textureNs);
+    hitch.buffer    = (unsigned)ToMs(last.bufferNs, now.bufferNs);
+    hitch.swap      = (unsigned)ToMs(last.swapNs, now.swapNs);
+    hitch.shaders   = now.shaders - last.shaders;
+    hitch.textures  = now.textures - last.textures;
+    hitch.textureKB = (unsigned)((now.textureBytes - last.textureBytes) / 1024);
+    hitch.cardReads = now.cdReads - last.cdReads;
+}
+
+void FinishSpent(int frames, float averageMs)
+{
+    CarlNXFrameTotals now;
+    CarlNXGetFrameTotals(&now);
+    Spent &spent    = s_spent[s_pass];
+    spent.frames    = frames;
+    spent.gpuFrames = (int)(now.gpuFrames - s_passTotals.gpuFrames);
+    spent.game      = ToMs(s_passTotals.gameNs, now.gameNs);
+    // without its waits for the render thread, which has a time of its own
+    spent.draw      = ToMs(s_passTotals.drawNs, now.drawNs) - ToMs(s_passTotals.queueWaitNs, now.queueWaitNs);
+    spent.limit     = ToMs(s_passTotals.limitNs, now.limitNs);
+    spent.swap      = ToMs(s_passTotals.swapNs, now.swapNs);
+    spent.render    = (double)averageMs * frames - ToMs(s_passTotals.idleNs, now.idleNs) - spent.swap;
+    spent.gpu       = ToMs(s_passTotals.gpuNs, now.gpuNs);
+    if (spent.draw < 0.0)
+        spent.draw = 0.0;
+    if (spent.render < 0.0)
+        spent.render = 0.0;
+    Spent &all = s_spent[kPassCount];
+    all.frames += spent.frames;
+    all.gpuFrames += spent.gpuFrames;
+    all.game += spent.game;
+    all.draw += spent.draw;
+    all.limit += spent.limit;
+    all.swap += spent.swap;
+    all.render += spent.render;
+    all.gpu += spent.gpu;
+}
+
+// a frame's part, in milliseconds
+float PerFrame(double total, int frames)
+{
+    return frames > 0 ? (float)(total / frames) : 0.0f;
+}
+
+// what kept the frames from being shorter. The swap waits only when the GPU is behind or for the screen's next refresh;
+// the GPU's time says which
+const char *GetLimitedBy(const Spent &spent, float frameMs)
+{
+    const float gpu = PerFrame(spent.gpu, spent.gpuFrames), swap = PerFrame(spent.swap, spent.frames);
+    if (PerFrame(spent.limit, spent.frames) > frameMs * 0.1f)
+        return "limiter";
+    if (swap > frameMs * 0.1f)
+        return spent.gpuFrames == 0 ? "GPU or vsync" : (gpu > frameMs * 0.8f ? "GPU" : "vsync");
+    return spent.render > spent.game + spent.draw ? "CPU, render thread" : "CPU, game thread";
+}
+#endif
 
 void ResetLive()
 {
@@ -1083,7 +1219,7 @@ void Append(char *out, int size, const char *format, ...)
 
 void WriteReport()
 {
-    static char report[4096];
+    static char report[12288];
     char limiter[16], clocks[128];
     GetLimiterText(limiter, sizeof(limiter));
     GetClocksLine(clocks, sizeof(clocks));
@@ -1105,6 +1241,30 @@ void WriteReport()
         Append(report, sizeof(report), "%-14s %8.1f %8.1f %8.1f %8.1f %8.2f %8.1f %8.0f %8d\r\n", GetResultName(i),
                row.avgFps, row.lowFps, row.minFps, row.maxFps, row.avgMs, row.peakRamMB, row.loadMs, row.frames);
     }
+#ifdef __SWITCH__
+    // the frame's milliseconds by where they went. Two threads and the GPU work at the same time: they don't add up
+    Append(report, sizeof(report), "%-14s %8s %8s %8s %8s %8s %8s  %s\r\n", "Avg ms", "Game", "Draw", "Render", "Swap",
+           "GPU", "Limiter", "Limited by");
+    for (int i = 0; i <= kPassCount; i++)
+    {
+        const Spent &spent = s_spent[i];
+        Append(report, sizeof(report), "%-14s %8.2f %8.2f %8.2f %8.2f %8.2f %8.2f  %s\r\n", GetResultName(i),
+               PerFrame(spent.game, spent.frames), PerFrame(spent.draw, spent.frames),
+               PerFrame(spent.render, spent.frames), PerFrame(spent.swap, spent.frames),
+               PerFrame(spent.gpu, spent.gpuFrames), PerFrame(spent.limit, spent.frames),
+               GetLimitedBy(spent, s_results[i].avgMs));
+    }
+    Append(report, sizeof(report), "Hitches (%d ms or longer): %d\r\n", (int)(kHitchUs / 1000), s_hitchCount);
+    for (int i = 0; i < s_hitchCount && i < kMaxHitches; i++)
+    {
+        const Hitch &hitch = s_hitches[i];
+        Append(report, sizeof(report),
+               "%-14s %5.1f s: %u ms (game %u, draw %u, SD %u/%u, shaders %u/%u, textures %u/%u %u KB, buffers %u, "
+               "swap %u)\r\n",
+               GetResultName(hitch.pass), hitch.at, hitch.ms, hitch.game, hitch.draw, hitch.card, hitch.cardReads,
+               hitch.shader, hitch.shaders, hitch.texture, hitch.textures, hitch.textureKB, hitch.buffer, hitch.swap);
+    }
+#endif
     Append(report, sizeof(report), "\r\n");
 
     BENCH_LOG("[Benchmark] device=\"%s\" clocks=\"%s\" widescreen=%s frame_limiter=%s budget=%.0fMB", s_deviceLine,
@@ -1116,6 +1276,19 @@ void WriteReport()
                   GetResultName(i), row.avgFps, row.lowFps, row.minFps, row.maxFps, row.avgMs, row.peakRamMB,
                   row.loadMs, row.frames);
     }
+#ifdef __SWITCH__
+    for (int i = 0; i <= kPassCount; i++)
+    {
+        const Spent &spent = s_spent[i];
+        BENCH_LOG("[Benchmark] %s: game=%.2f draw=%.2f render=%.2f swap=%.2f gpu=%.2f (%d frames) limiter=%.2f "
+                  "limited_by=\"%s\"",
+                  GetResultName(i), PerFrame(spent.game, spent.frames), PerFrame(spent.draw, spent.frames),
+                  PerFrame(spent.render, spent.frames), PerFrame(spent.swap, spent.frames),
+                  PerFrame(spent.gpu, spent.gpuFrames), spent.gpuFrames, PerFrame(spent.limit, spent.frames),
+                  GetLimitedBy(spent, s_results[i].avgMs));
+    }
+    PortSwitchKeepShaderList();
+#endif
 
 #ifdef __SWITCH__
     s_reportState = PortSwitchAppendReport(BENCH_REPORT_NAME, report) ? 1 : -1;
@@ -1166,6 +1339,9 @@ void LoadPass()
 void FinishPass()
 {
     WorkOutStats(s_passFirst, s_sampleCount - s_passFirst, &s_results[s_pass]);
+#ifdef __SWITCH__
+    FinishSpent(s_sampleCount - s_passFirst, s_results[s_pass].avgMs);
+#endif
     if (s_pass + 1 < kPassCount)
     {
         BeginPass(s_pass + 1);
@@ -1173,12 +1349,14 @@ void FinishPass()
     }
     Stats &all = s_results[kPassCount];
     WorkOutStats(0, s_sampleCount, &all);
-    all.peakRamMB = all.loadMs = 0.0f;
+    all.peakRamMB = all.loadMs = all.maxFps = 0.0f;
     for (int i = 0; i < kPassCount; i++)
     {
         if (s_results[i].peakRamMB > all.peakRamMB)
             all.peakRamMB = s_results[i].peakRamMB;
         all.loadMs += s_results[i].loadMs;
+        if (s_results[i].maxFps > all.maxFps)
+            all.maxFps = s_results[i].maxFps;
     }
     s_reportState = 0;
     s_keysArmed   = false;
@@ -1468,6 +1646,14 @@ void DrawResults()
         }
     }
 
+#ifdef __SWITCH__
+    const Spent &spent = s_spent[kPassCount];
+    snprintf(text, sizeof(text), "Per frame: game %.1f ms - render %.1f ms - GPU %.1f ms   -   Limited by: %s",
+             PerFrame(spent.game + spent.draw, spent.frames), PerFrame(spent.render, spent.frames),
+             PerFrame(spent.gpu, spent.gpuFrames), GetLimitedBy(spent, s_results[kPassCount].avgMs));
+    Print(320.0f, 332.0f, text, soft, 0.32f, 0.60f, ALIGN_CENTRE, 590.0f);
+#endif
+
     const char *saved = "Saving...";
     if (s_reportState > 0)
         saved = "Saved to the benchmark report in switch/CarlNX";
@@ -1507,6 +1693,10 @@ void CarlNXBenchmarkStart()
         s_clock[i] = s_clockMin[i] = s_clockMax[i] = -1;
     s_sampleCount = s_passFirst = 0;
     memset(s_results, 0, sizeof(s_results));
+#ifdef __SWITCH__
+    memset(s_spent, 0, sizeof(s_spent));
+    s_hitchCount = 0;
+#endif
     MakeDeviceLine();
     BENCH_LOG("[Benchmark] start: %s", s_deviceLine);
     SetState(ST_STARTING);
@@ -1681,9 +1871,21 @@ void CarlNXBenchmarkTick(bool btnA, bool btnB, bool anyHeld)
         }
         return;
     case ST_RUN:
+        if (s_stateTicks <= kSkipFrames)
+        {
+#ifdef __SWITCH__
+            StartSpent();
+#endif
+            UpdateShown(frame);
+            PlaceCamera();
+            return;
+        }
         // from one tick to the next: the whole frame, its picture and the limiter's wait included
         s_elapsed += frame;
         AddSample((uint32)(frame * 1000000.0f + 0.5f));
+#ifdef __SWITCH__
+        NoteHitch((uint32)(frame * 1000000.0f + 0.5f));
+#endif
         UpdateShown(frame);
         PollClocks(now, true);
         if (s_elapsed >= pass.seconds)

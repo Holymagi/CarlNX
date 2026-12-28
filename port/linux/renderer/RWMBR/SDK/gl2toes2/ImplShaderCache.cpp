@@ -44,6 +44,11 @@ void InternalRegisterShader(unsigned int flags)
 
 void RegisterShader(unsigned int flags)
 {
+#ifdef __SWITCH__
+    // CarlNX v0.9.1: every shader the game made, in the order it first needed them, for the next start to make behind
+    // its loading screen (osw_linux.cpp's SwitchPrewarmShaders)
+    InternalRegisterShader(flags);
+#endif
 }
 
 unsigned int *GetRegisteredShaders()

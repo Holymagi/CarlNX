@@ -31,4 +31,24 @@ const char *CarlNXBenchmarkTakeNotice();
 
 void CarlNXBenchmarkDraw();
 
+#ifdef __SWITCH__
+// v0.9.1: what the time went on, as totals since the start (osw_linux.cpp). They grow only while CarlNXBenchmarkIsActive
+// or the telemetry is on, but for the first three
+struct CarlNXFrameTotals
+{
+    // the main thread, by finished frame: the frame limiter, the game with its audio, and the drawing, whose waits for
+    // the render thread are queueWaitNs
+    unsigned long long limitNs, gameNs, drawNs;
+    unsigned long long queueWaitNs;
+    unsigned long long cdWaitNs;  // of the game's: waits for the SD card
+    // the render thread
+    unsigned long long shaderNs, textureNs, bufferNs, swapNs, idleNs;
+    unsigned long long textureBytes;
+    unsigned long long gpuNs;  // the GPU, over gpuFrames; none where the driver has no timer
+    unsigned           gpuFrames;
+    unsigned           shaders, textures, cdReads;
+};
+void CarlNXGetFrameTotals(CarlNXFrameTotals *out);
+#endif
+
 #endif

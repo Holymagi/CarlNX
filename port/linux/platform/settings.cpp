@@ -514,6 +514,87 @@ extern "C" int PortSwitchAppendReport(const char *name, const char *text)
     return fclose(file) == 0 && written ? 1 : 0;
 }
 
+// The shaders the game has needed so far, by their flags (rq/RQShader.h), one to a line, in the user folder: the next
+// start makes them behind its loading screen (osw_linux.cpp's SwitchPrewarmShaders). A line at the end has their count
+// and hash, so a file cut short or edited is left alone rather than turned into shaders. A new number in the header
+// drops the old files, for when the flags' meaning changes
+static const char kShaderListHeader[] = "CarlNX shaders 1";
+
+static std::string ShaderListPath() { return std::string(PortUserDirectory()) + "/carlnx_shaders.txt"; }
+
+static unsigned HashShaderFlags(unsigned hash, unsigned flags)
+{
+    for (int i = 0; i < 4; i++)
+        hash = (hash ^ (flags >> (8 * i) & 0xff)) * 16777619u;
+    return hash;
+}
+
+static int ReadShaderListFile(const std::string &path, unsigned *out, int max)
+{
+    FILE *file = fopen(path.c_str(), "rb");
+    if (!file)
+        return 0;
+    char line[64];
+    int count = 0;
+    unsigned hash = 2166136261u;
+    bool whole = false;
+    if (fgets(line, sizeof(line), file) && Trim(line) == kShaderListHeader) {
+        while (fgets(line, sizeof(line), file)) {
+            unsigned flags, fileHash;
+            int fileCount;
+            if (sscanf(line, "end %d %x", &fileCount, &fileHash) == 2) {
+                whole = fileCount == count && fileHash == hash;
+                break;
+            }
+            if (count >= max || sscanf(line, "%x", &flags) != 1)
+                break;
+            out[count++] = flags;
+            hash = HashShaderFlags(hash, flags);
+        }
+    }
+    fclose(file);
+    if (!whole)
+        PortSwitchLogWarn("[Shaders] %s isn't whole: not used", path.c_str());
+    return whole ? count : 0;
+}
+
+extern "C" int PortSwitchReadShaderList(unsigned *out, int max)
+{
+    const std::string path = ShaderListPath();
+    const int count = ReadShaderListFile(path, out, max);
+    // the new file, if the last write ended between the old one's removal and its renaming
+    return count > 0 ? count : ReadShaderListFile(path + ".new", out, max);
+}
+
+extern "C" int PortSwitchWriteShaderList(const unsigned *flags, int count)
+{
+    const std::string path = ShaderListPath(), fresh = path + ".new";
+    FILE *file = fopen(fresh.c_str(), "wb");
+    if (!file) {
+        PortSwitchLogWarn("[Shaders] %s can't be written (errno=%d)", fresh.c_str(), errno);
+        return 0;
+    }
+    unsigned hash = 2166136261u;
+    fprintf(file, "%s\n", kShaderListHeader);
+    for (int i = 0; i < count; i++) {
+        fprintf(file, "%08x\n", flags[i]);
+        hash = HashShaderFlags(hash, flags[i]);
+    }
+    fprintf(file, "end %d %08x\n", count, hash);
+    const bool written = !ferror(file);
+    if (fclose(file) != 0 || !written) {
+        PortSwitchLogWarn("[Shaders] %s wasn't written whole", fresh.c_str());
+        remove(fresh.c_str());
+        return 0;
+    }
+    remove(path.c_str());  // the SD card's rename doesn't replace a file (EEXIST)
+    if (rename(fresh.c_str(), path.c_str()) != 0) {
+        PortSwitchLogWarn("[Shaders] %s can't be renamed (errno=%d)", fresh.c_str(), errno);
+        return 0;
+    }
+    return 1;
+}
+
 // CPool::New with no slot left (Templates/Pool.h). `type` is New's signature, which names the pool's class
 extern "C" void PortSwitchNotePoolFull(const void *pool, int size, const char *type)
 {
