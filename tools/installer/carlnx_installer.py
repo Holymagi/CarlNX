@@ -3,9 +3,11 @@ import json
 import os
 import re
 import shutil
+import subprocess
 import sys
 import threading
 import time
+import tkinter
 import webbrowser
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
@@ -446,6 +448,9 @@ class AssetManager:
         # 2. Folder tempat .exe berada (jika dibuild)
         if getattr(sys, "frozen", False):
             dirs.append(os.path.dirname(os.path.abspath(sys.executable)))
+        # 2b. AppImage: folder tempat file .AppImage berada (sys.executable ada di dalam image-nya)
+        if getattr(sys, "frozen", False) and os.environ.get("APPIMAGE"):
+            dirs.append(os.path.dirname(os.path.abspath(os.environ["APPIMAGE"])))
         # 3. Folder script .py & current working directory
         dirs.append(os.path.dirname(os.path.abspath(__file__)))
         dirs.append(os.getcwd())
@@ -481,7 +486,7 @@ class AssetManager:
 
     def find_window_icon(self) -> Optional[str]:
         for directory in self.asset_search_dirs:
-            candidate = os.path.join(directory, "carlnx.ico")
+            candidate = os.path.join(directory, "carlnx.ico" if os.name == "nt" else "carlnx.png")
             if os.path.isfile(candidate):
                 return candidate
         return None
@@ -672,24 +677,48 @@ class GameValidator:
             pass
         return None
 
+    # Folder Steam di Linux: biasa, Flatpak, dan Snap
+    LINUX_STEAM_FOLDERS = (
+        "~/.steam/steam",
+        "~/.local/share/Steam",
+        "~/.var/app/com.valvesoftware.Steam/.local/share/Steam",
+        "~/snap/steam/common/.local/share/Steam",
+    )
+
+    @staticmethod
+    def _find_in_steam(steam_path: str) -> Optional[str]:
+        vdf_path = os.path.join(steam_path, "steamapps", "libraryfolders.vdf")
+        libraries = [steam_path]
+        if os.path.exists(vdf_path):
+            with open(vdf_path, "r", encoding="utf-8", errors="ignore") as f:
+                libraries += re.findall(r'"path"\s+"([^"]+)"', f.read())
+        for lib in libraries:
+            candidate = os.path.join(
+                lib.replace("\\\\", "\\"), "steamapps", "common", "Grand Theft Auto San Andreas"
+            )
+            if os.path.isdir(candidate):
+                return candidate
+        return None
+
     @staticmethod
     def auto_detect_install() -> Tuple[Optional[str], Optional[str]]:
+        if sys.platform.startswith("linux"):
+            for folder in GameValidator.LINUX_STEAM_FOLDERS:
+                try:
+                    candidate = GameValidator._find_in_steam(os.path.expanduser(folder))
+                except OSError:
+                    continue
+                if candidate:
+                    return candidate, "Steam"
+
         # 1. Steam via Registry + libraryfolders.vdf
         if winreg:
             try:
                 key = winreg.OpenKey(winreg.HKEY_CURRENT_USER, r"Software\Valve\Steam")
                 steam_path, _ = winreg.QueryValueEx(key, "SteamPath")
-                vdf_path = os.path.join(steam_path, "steamapps", "libraryfolders.vdf")
-                libraries = [steam_path]
-                if os.path.exists(vdf_path):
-                    with open(vdf_path, "r", encoding="utf-8", errors="ignore") as f:
-                        libraries += re.findall(r'"path"\s+"([^"]+)"', f.read())
-                for lib in libraries:
-                    candidate = os.path.join(
-                        lib.replace("\\\\", "\\"), "steamapps", "common", "Grand Theft Auto San Andreas"
-                    )
-                    if os.path.isdir(candidate):
-                        return candidate, "Steam"
+                candidate = GameValidator._find_in_steam(steam_path)
+                if candidate:
+                    return candidate, "Steam"
             except OSError:
                 pass
 
@@ -1172,7 +1201,11 @@ class CarlNXInstallerApp(ctk.CTk):
         if not self._window_ico_path:
             return
         try:
-            self.iconbitmap(self._window_ico_path)
+            if os.name == "nt":
+                self.iconbitmap(self._window_ico_path)
+            else:
+                self._window_icon_image = tkinter.PhotoImage(file=self._window_ico_path)
+                self.iconphoto(True, self._window_icon_image)
         except Exception:
             pass
 
@@ -1506,7 +1539,7 @@ class CarlNXInstallerApp(ctk.CTk):
         self.log_box = ctk.CTkTextbox(
             log_card,
             height=120,
-            font=ctk.CTkFont(family="Consolas", size=11),
+            font=ctk.CTkFont(family="Consolas" if os.name == "nt" else "monospace", size=11),
             fg_color="#0D120F",
             border_width=1,
             border_color="#1D2721",
@@ -1694,21 +1727,52 @@ class CarlNXInstallerApp(ctk.CTk):
         if self.game_dir_var.get().strip():
             self.validate_game_folder()
 
+    def _ask_directory(self, title: str) -> str:
+        """Dialog folder. Di Linux dialog milik desktop (kdialog/zenity) jika ada: dialog Tk tidak menampilkan SD Card."""
+        program = None
+        if sys.platform.startswith("linux"):
+            names = ["zenity", "kdialog"]
+            if "KDE" in os.environ.get("XDG_CURRENT_DESKTOP", "").upper():
+                names.reverse()
+            program = next(filter(None, map(shutil.which, names)), None)
+        if not program:
+            return filedialog.askdirectory(title=title)
+
+        if os.path.basename(program) == "kdialog":
+            command = [program, "--title", title, "--getexistingdirectory", os.path.expanduser("~")]
+        else:
+            command = [program, "--file-selection", "--directory", f"--title={title}"]
+        dialog = subprocess.Popen(command, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+        self.tk.call("tk", "busy", "hold", self._w)  # tombol lain tidak bisa diklik selama dialog terbuka
+        try:
+            while dialog.poll() is None:
+                self.update()
+                self.winfo_exists()  # TclError jika jendela sudah ditutup; update() sendiri tidak
+                time.sleep(0.03)
+            self.tk.call("tk", "busy", "forget", self._w)
+        except tkinter.TclError:  # jendela installer ditutup
+            dialog.terminate()
+            return ""
+        folder = os.fsdecode(dialog.communicate()[0]).rstrip("\n")
+        if dialog.returncode not in (0, 1):  # 1 = dibatalkan
+            return filedialog.askdirectory(title=title)
+        return folder if dialog.returncode == 0 else ""
+
     def _browse_game_dir(self):
-        folder = filedialog.askdirectory(title=self._t("dlg_browse_game"))
+        folder = self._ask_directory(self._t("dlg_browse_game"))
         if folder:
             self.game_dir_var.set(folder)
             self.validate_game_folder()
 
     def _browse_sdcard_dir(self):
-        folder = filedialog.askdirectory(title=self._t("dlg_browse_sd"))
+        folder = self._ask_directory(self._t("dlg_browse_sd"))
         if folder:
             self.sdcard_dir_var.set(folder)
             self._apply_profile_ui()
             self._append_log(self._t("log_target_set", folder=folder))
 
     def _browse_mp3_dir(self):
-        folder = filedialog.askdirectory(title=self._t("dlg_browse_mp3"))
+        folder = self._ask_directory(self._t("dlg_browse_mp3"))
         if folder:
             self.mp3_dir_var.set(folder)
             self.copy_mp3_var.set(True)
@@ -2321,7 +2385,7 @@ def _run_self_test(out_path: str) -> int:
         win_ico = app.assets.find_window_icon()
         report["window_icon"] = win_ico
         if not win_ico or not os.path.isfile(win_ico):
-            errors.append("carlnx.ico not found by AssetManager")
+            errors.append("window icon not found by AssetManager")
 
         eax_img, nv_img = app.assets.find_splash_assets()
         report["splash_assets"] = [eax_img, nv_img]
@@ -2445,6 +2509,11 @@ def _run_self_test(out_path: str) -> int:
 
 
 if __name__ == "__main__":
+    if getattr(sys, "frozen", False) and sys.platform.startswith("linux"):
+        # Browser & kdialog/zenity harus memakai library sistem, bukan library bawaan PyInstaller
+        os.environ.pop("LD_LIBRARY_PATH", None)
+        if "LD_LIBRARY_PATH_ORIG" in os.environ:
+            os.environ["LD_LIBRARY_PATH"] = os.environ.pop("LD_LIBRARY_PATH_ORIG")
     if len(sys.argv) >= 3 and sys.argv[1] == "--self-test":
         sys.exit(_run_self_test(sys.argv[2]))
     app = CarlNXInstallerApp()
