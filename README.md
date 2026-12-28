@@ -124,6 +124,7 @@
 
 ### Option 2: First-Time Setup via PC GUI Installer (Windows)
 > The PC GUI Installer remains at **`v0.8.1`** — no installer rebuild was required for `v0.9.0 RC`.
+> **Linux (x86-64):** [`tools/installer/build_linux.sh`](tools/installer/build_linux.sh) builds the same installer as an `.AppImage` and a `.tar.gz` (needs `podman` or `docker`).
 1. Download **`CarlNX_v0.8.1_BETA.zip`** from the [`v0.8.1` release](https://github.com/Holymagi/CarlNX/releases) and extract **`CarlNX_Installer_v0.8.1_win64.zip`** (keep `_internal/` alongside `CarlNX_Installer.exe`).
 2. Run **`CarlNX_Installer.exe`** (live **EN / ID** toggle), select your clean **GTA: San Andreas PC v1.0** folder and target `sdmc:/switch/CarlNX/` folder (optionally add MP3 User Tracks).
    - *Note:* The installer patches the copied `models/txd/loadscs.txd` on your SD card with the CarlNX intro watermark, anti-scam notice, and Community QR (your original PC files are never modified).
