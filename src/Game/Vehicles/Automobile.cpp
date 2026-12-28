@@ -3732,7 +3732,7 @@ void CAutomobile::ProcessControl()
             uint8 nFreq = MIN(150.0f, 40.0f + fSurfaceShakePad * 200.0f * fTempMoveSpeed * 2000.0f / m_fMass);
             uint16 nLength = 5000.0f * CTimer::GetTimeStep() / nFreq;
 #ifdef __SWITCH__
-            PortSwitchRumbleHint(5);
+            PortSwitchRumbleHint(6);  // SWITCH_RUMBLE_SURFACE
 #endif
             CPad::GetPad(0)->StartShake(nLength, nFreq, 0);
         }

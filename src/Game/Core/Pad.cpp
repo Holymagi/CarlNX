@@ -55,6 +55,8 @@ CPad Pads[MAX_PADS];
 extern "C" {
 void PortSwitchRumbleHint(int profile);
 void PortSwitchRumbleTrigger(int profile, float intensity, int durationMs);
+void PortSwitchRumbleTriggerPan(int profile, float intensity, int durationMs, float pan);
+void PortSwitchRumbleFeedTrain(float amount, float pan);
 void PortSwitchRumbleSetContinuous(float lowAmp, float lowFreq, float highAmp, float highFreq);
 void PortSwitchRumbleUpdate(int allowVibration);
 void PortSwitchRumbleStop(void);
@@ -428,6 +430,33 @@ void CPad::SetDrunkInputDelay(Int32 FrameDelay)
     DrunkDrivingBufferUsed = FrameDelay;
 }
 
+#ifdef __SWITCH__
+// A kick for what the player does or gets, as strong on both sides (Weapon.cpp, TaskAttack.cpp, Events.cpp). The
+// profile, platform.h's PortSwitchRumbleProfile, has its length
+extern "C" void CarlNXPlayerRumble(int profile, float intensity)
+{
+    if (FrontEndMenuManager.m_PrefsUseVibration && !CCutsceneMgr::IsCutsceneRunning() && !g_carlNXDebugMenuOpen)
+        PortSwitchRumbleTrigger(profile, intensity, 1);
+}
+
+// Where a shake comes from on the screen, -1 left to 1 right, seen from the player: 0 when it's at the player. The
+// camera's GetRight() points to the screen's left (RenderWare's), so the right is taken from its forward
+static float GetRumblePan(float X, float Y)
+{
+    CPlayerPed *pPlayerPed = FindPlayerPed();
+    const CVector vecFrom = pPlayerPed ? FindPlayerCoors() : TheCamera.GetPosition();
+    const CVector vecFront = TheCamera.GetMatrix().GetForward();
+    const float fDX = X - vecFrom.x;
+    const float fDY = Y - vecFrom.y;
+    const float fFront = CMaths::Sqrt(vecFront.x * vecFront.x + vecFront.y * vecFront.y);
+    const float fDist = CMaths::Sqrt(fDX * fDX + fDY * fDY);
+    if (fFront < 0.01f)
+        return 0.0f;
+    // within 5 m it moves to the middle little by little
+    return (fDX * vecFront.y - fDY * vecFront.x) / (fFront * CMaths::Max(fDist, 5.0f));
+}
+#endif
+
 void CPad::StartShake(Int16 Duration, UInt8 Frequency, UInt32 DelayAfterThisOne)
 {
     if (!FrontEndMenuManager.m_PrefsUseVibration)
@@ -530,7 +559,8 @@ void CPad::StartShake_Distance(Int16 Duration, UInt8 Frequency, float X, float Y
                 float atten = 1.0f - (Distance / PAD_SHAKE_MAX_DIST);
                 if (atten < 0.12f)
                     atten = 0.12f;
-                PortSwitchRumbleTrigger(-1, ((float)Frequency / 200.0f) * atten, (int)Duration);
+                // the explosions' 128 is full strength
+                PortSwitchRumbleTriggerPan(-1, ((float)Frequency / 128.0f) * atten, (int)Duration, GetRumblePan(X, Y));
             }
             else
                 PortSwitchRumbleHint(0);
@@ -565,14 +595,18 @@ void CPad::StartShake_Train(float X, float Y)
                      (TheCamera.GetPosition().y - Y) * (TheCamera.GetPosition().y - Y);
 
     const float fShakeRange = PAD_SHAKE_MAX_DIST;
+#ifdef __SWITCH__
+    // every carriage, each frame: the pad takes the nearest
+    if (this == &Pads[0] && fDistSqr < fShakeRange * fShakeRange)
+    {
+        const float fNear = 1.0f - CMaths::Sqrt(fDistSqr) / fShakeRange;
+        PortSwitchRumbleFeedTrain(fNear * fNear, GetRumblePan(X, Y));
+    }
+#endif
     if (fDistSqr < fShakeRange * fShakeRange && ShakeDur < PAD_TRAIN_SHAKE_DURATION)
     {
         ShakeDur = PAD_TRAIN_SHAKE_DURATION;
         ShakeFreq = (UInt8)(fShakeRange - CMaths::Sqrt(fDistSqr) + PAD_TRAIN_SHAKE_MIN_FREQ);
-#ifdef __SWITCH__
-        if (this == &Pads[0])
-            PortSwitchRumbleTrigger(5, (float)ShakeFreq / 220.0f, PAD_TRAIN_SHAKE_DURATION);
-#endif
     }
 }
 
@@ -2269,36 +2303,39 @@ void CPad::Update(Int16 PadNum)
         !FrontEndMenuManager.m_MainMenu && !CTimer::m_UserPause && !CTimer::m_CodePause &&
         !CCutsceneMgr::IsCutsceneRunning() && !g_carlNXDebugMenuOpen)
     {
+        // The engine and the road, felt only just (0.06 at the most, before VIBRATION STRENGTH). Nothing at a standstill
+        // without the throttle: not calling it is what silences it
         CVehicle *pVeh = FindPlayerVehicle();
         if (pVeh && pVeh->pDriver == FindPlayerPed() && pVeh->m_nVehicleFlags.bEngineOn &&
             !pVeh->m_nVehicleFlags.bEngineBroken && pVeh->GetBaseVehicleType() != VEHICLE_TYPE_BMX)
         {
-            float throttle = (float)GetAccelerate() / 255.0f;
-            float brake    = (float)GetBrake() / 255.0f;
-            float speed    = pVeh->m_vecMoveSpeed.Magnitude();
-            float speedNorm = speed > 1.2f ? 1.0f : (speed / 1.2f);
+            const float throttle  = (float)GetAccelerate() / 255.0f;
+            const float brake     = (float)GetBrake() / 255.0f;
+            const float speed     = pVeh->m_vecMoveSpeed.Magnitude();
+            const float speedNorm = speed > 1.2f ? 1.0f : (speed / 1.2f);
 
-            // Subtle continuous low-band engine & road purr; stronger during burnout / hard launch
-            float lowAmp  = 0.015f + 0.032f * throttle + 0.020f * speedNorm;
-            float lowFreq = 58.0f + 38.0f * throttle + 18.0f * speedNorm;
-            float highAmp = 0.0f;
-            float highFreq = 210.0f;
-
-            if (throttle > 0.6f && brake > 0.5f && speed < 0.15f)
+            if (speed > 0.02f || throttle > 0.05f)
             {
-                // Burnout / tire spin
-                lowAmp  = 0.085f;
-                lowFreq = 78.0f;
-                highAmp = 0.030f;
-            }
-            else if (GetHandBrake() && speed > 0.22f)
-            {
-                // Handbrake slide / tire scrub
-                lowAmp  += 0.035f * speedNorm;
-                highAmp  = 0.022f * speedNorm;
-            }
+                float lowAmp  = 0.008f + 0.020f * throttle + 0.022f * speedNorm;
+                float lowFreq = 75.0f + 20.0f * throttle + 15.0f * speedNorm;
+                float highAmp = 0.0f;
 
-            PortSwitchRumbleSetContinuous(lowAmp, lowFreq, highAmp, highFreq);
+                if (throttle > 0.6f && brake > 0.5f && speed < 0.15f)
+                {
+                    // Burnout
+                    lowAmp  = 0.060f;
+                    lowFreq = 85.0f;
+                    highAmp = 0.025f;
+                }
+                else if (GetHandBrake() && speed > 0.22f)
+                {
+                    // Handbrake slide
+                    lowAmp += 0.020f * speedNorm;
+                    highAmp = 0.020f * speedNorm;
+                }
+
+                PortSwitchRumbleSetContinuous(lowAmp, lowFreq, highAmp, 210.0f);
+            }
         }
     }
 #endif

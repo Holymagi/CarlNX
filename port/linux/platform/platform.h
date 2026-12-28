@@ -298,7 +298,7 @@ RwCamera *PortMainCamera();
 #ifdef GTASA_NRO_VERSION
 #define GTASA_NRO_VERSION_STR GTASA_NRO_VERSION
 #else
-#define GTASA_NRO_VERSION_STR "0.4.1"
+#define GTASA_NRO_VERSION_STR "0.9.0"
 #endif
 #endif
 
@@ -317,7 +317,10 @@ enum PortSwitchRumbleProfile
     SWITCH_RUMBLE_WEAPON_HEAVY = 2,
     SWITCH_RUMBLE_EXPLOSION    = 3,
     SWITCH_RUMBLE_COLLISION    = 4,
-    SWITCH_RUMBLE_OFFROAD      = 5,
+    SWITCH_RUMBLE_OFFROAD      = 5,  // a kerb, a landing
+    SWITCH_RUMBLE_SURFACE      = 6,  // the road under the wheels
+    SWITCH_RUMBLE_MELEE        = 7,  // a blow given or taken
+    SWITCH_RUMBLE_PREVIEW      = 8,  // the menu's test
 };
 
 extern "C" {
@@ -340,6 +343,11 @@ void PortSwitchDiagClose(void);
 void PortSwitchDiagCaptureStderr(void);
 void PortSwitchBreadcrumb(const char *what, int a, int b);  // `what` is a literal
 void PortSwitchLogFingerprint(void);                        // switch_boot.c: the console or emulator it runs on
+// CarlNXBenchmark.cpp's, from switch_boot.c: 1 on an emulator; "" for a firmware that isn't known; -1 for a clock that isn't
+int PortSwitchGetDevice(const char **outName, const char **outFirmware);
+int PortSwitchIsDocked(void);
+void PortSwitchQueryClocks(int *outCpuMHz, int *outGpuMHz, int *outMemMHz);
+int PortSwitchAppendReport(const char *name, const char *text);  // settings.cpp: to a file next to gta_sa.nro's data
 // switch_boot.c: the start's error screen, until A or +. Only while there's no window, and none is made after it.
 // `files` as PortSwitchMissingFiles gives them; empty: the game's folder itself wasn't found
 void PortSwitchShowMissingFiles(const char *files);
@@ -348,14 +356,21 @@ int PortSwitchMemoryIsAmple(void);         // settings.cpp: a title's memory, wi
 unsigned PortSwitchStreamingBudget(void);  // settings.cpp: CStreaming's memory, in bytes
 void PortSwitchRumbleInit(void);
 void PortSwitchRumbleHint(int profile);
+// profile -1: PortSwitchRumbleHint's. Only the generic one uses durationMs. pan: -1 left to 1 right
 void PortSwitchRumbleTrigger(int profile, float intensity, int durationMs);
+void PortSwitchRumbleTriggerPan(int profile, float intensity, int durationMs, float pan);
+void PortSwitchRumblePreview(void);
+void PortSwitchRumbleSetStrength(int percent);
+void PortSwitchRumbleFeedTrain(float amount, float pan);
 void PortSwitchRumbleSetContinuous(float lowAmp, float lowFreq, float highAmp, float highFreq);
 void PortSwitchRumbleUpdate(int allowVibration);
 void PortSwitchRumbleStop(void);
+void PortSwitchRumbleMute(void);  // before the main thread loads for a while
 // gyro aiming (switch_boot.c): the controller's turn since the last frame, in radians, left and up positive
 void PortSwitchGyroUpdate(int wanted);
 void PortSwitchGyroGetDelta(float *outYaw, float *outPitch);
 void PortSwitchGyroStop(void);
+int  PortSwitchIsProController(void);  // switch_boot.c: the controller in use, a Pro Controller or Joy-Con
 int  PortSwitchShowCustomSplash(int splashId);
 // switch_boot.c: libnx's applet messages (SDL's event pump reads them), the controllers and the system's screen for them
 void PortSwitchAppletInit(void);

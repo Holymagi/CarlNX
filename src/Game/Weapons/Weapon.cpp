@@ -1,9 +1,6 @@
 #include "../Peds/PedIntelligence.h"
 #include <string.h>
 #include "Weapon.h"
-#ifdef __SWITCH__
-extern "C" void PortSwitchRumbleHint(int profile);
-#endif
 #include "BulletInfo.h"
 #include "ShotInfo.h"
 #include "ProjectileInfo.h"
@@ -177,6 +174,60 @@ void CWeapon::Shutdown()
 // the flamethrower's, spray can's and extinguisher's shortest interval between shots (Fire and FireAreaEffect, #4956):
 // PC fires them once a frame, and at PC's 25 fps a frame is 40 ms
 #define AREA_WEAPON_SHOT_INTERVAL_MS 40
+
+#ifdef __SWITCH__
+extern "C" void CarlNXPlayerRumble(int profile, float intensity);  // Pad.cpp
+
+// The controller's kick for one shot of the player's, by the weapon: the only one, from Fire and FireFromCar. PC starts
+// its shakes in DoBulletImpact (every pellet that hits), FireSniper and FireM16_1stPerson, with one strength for all
+static void RumbleForShot(eWeaponType weaponType)
+{
+    const int kLight = 1, kHeavy = 2;  // platform.h's PortSwitchRumbleProfile
+    switch (weaponType)
+    {
+    case WEAPONTYPE_PISTOL_SILENCED:
+        CarlNXPlayerRumble(kLight, 0.2f);
+        break;
+    case WEAPONTYPE_MICRO_UZI:
+    case WEAPONTYPE_TEC9:
+        CarlNXPlayerRumble(kLight, 0.35f);
+        break;
+    case WEAPONTYPE_PISTOL:
+    case WEAPONTYPE_MP5:
+        CarlNXPlayerRumble(kLight, 0.5f);
+        break;
+    case WEAPONTYPE_M4:
+    case WEAPONTYPE_MINIGUN:
+        CarlNXPlayerRumble(kLight, 0.8f);
+        break;
+    case WEAPONTYPE_AK47:
+        CarlNXPlayerRumble(kLight, 1.0f);
+        break;
+    case WEAPONTYPE_DESERT_EAGLE:
+        CarlNXPlayerRumble(kHeavy, 0.05f);
+        break;
+    case WEAPONTYPE_COUNTRYRIFLE:
+        CarlNXPlayerRumble(kHeavy, 0.4f);
+        break;
+    case WEAPONTYPE_SPAS12_SHOTGUN:
+        CarlNXPlayerRumble(kHeavy, 0.5f);
+        break;
+    case WEAPONTYPE_SHOTGUN:
+    case WEAPONTYPE_SNIPERRIFLE:
+        CarlNXPlayerRumble(kHeavy, 0.7f);
+        break;
+    case WEAPONTYPE_SAWNOFF_SHOTGUN:
+        CarlNXPlayerRumble(kHeavy, 0.85f);
+        break;
+    case WEAPONTYPE_ROCKETLAUNCHER:
+    case WEAPONTYPE_ROCKETLAUNCHER_HS:
+        CarlNXPlayerRumble(kHeavy, 1.0f);
+        break;
+    default:  // what's thrown, sprayed or set off
+        break;
+    }
+}
+#endif
 
 // PC's differs from Android's where the asm shows it: no haptics, a test for a weapon that's reloading, bUseTimer set
 // again after the shotgun and FireM16_1stPerson, and bWeaponFired set by the detonator and not before the switch (the
@@ -370,6 +421,10 @@ bool CWeapon::Fire(CEntity *pEntity, CVector *pStartPosn, CVector *pBarrelPosn, 
             }
         }
 
+#ifdef __SWITCH__
+        if (pEntity == FindPlayerPed())
+            RumbleForShot(m_eWeaponType);
+#endif
         if (bPlayerFired)
         {
             switch (m_eWeaponType)
@@ -467,6 +522,10 @@ bool CWeapon::FireFromCar(CVehicle *pVehicle, bool LeftIsTrue_FalseIsRight, bool
 
     if (pVehicle->pDriver)
         pVehicle->pDriver->m_PedWeaponAudioEntity.AddAudioEvent(AUDIO_EVENT_WEAPON_FIRE);
+#ifdef __SWITCH__
+    if (pVehicle->pDriver && pVehicle->pDriver == FindPlayerPed())
+        RumbleForShot(m_eWeaponType);
+#endif
 
     if (!CCheat::IsCheatActive(CCheat::AMMO_CHEAT))
     {
@@ -1413,12 +1472,11 @@ void CWeapon::DoBulletImpact(CEntity *pEntity, CEntity *pHitEntity, CVector *pSh
         CPed *pPed = (CPed *)pEntity;
         if (pPed->GetPedType() == PEDTYPE_PLAYER1 || pPed->GetPedType() == PEDTYPE_PLAYER2)
         {
-#ifdef __SWITCH__
-            PortSwitchRumbleHint(2);
-#endif
+#ifndef __SWITCH__  // RumbleForShot
             CPad::GetPad(pPed->GetPedType())
                 ->StartShake_Distance(240, 128, FindPlayerPed()->GetPosition().x, FindPlayerPed()->GetPosition().y,
                                       FindPlayerPed()->GetPosition().z);
+#endif
         }
     }
 }
@@ -1786,12 +1844,11 @@ bool CWeapon::FireSniper(CPed *pEntity, CEntity *pTargetEnt, CVector *pTargetPos
 
     if (pEntity->GetPedType() == PEDTYPE_PLAYER1 || pEntity->GetPedType() == PEDTYPE_PLAYER2)
     {
-#ifdef __SWITCH__
-        PortSwitchRumbleHint(2);
-#endif
+#ifndef __SWITCH__  // RumbleForShot
         CPad::GetPad(pEntity->GetPedType())
             ->StartShake_Distance(240, 128, FindPlayerPed()->GetPosition().x, FindPlayerPed()->GetPosition().y,
                                   FindPlayerPed()->GetPosition().z);
+#endif
 
         CamShakeNoPos(&TheCamera, 0.2f);
     }
@@ -2006,15 +2063,11 @@ bool CWeapon::FireM16_1stPerson(CPed *pEntity)
         TheCamera.Cams[TheCamera.ActiveCam].Beta += ((CGeneral::GetRandomNumber() & 127) - 64) * fCameraShakeMult;
         TheCamera.Cams[TheCamera.ActiveCam].Alpha += ((CGeneral::GetRandomNumber() & 127) - 64) * fCameraShakeMult;
 
+#ifndef __SWITCH__  // RumbleForShot
         uint8 nFreq = 130 + MIN(1.0, MAX(0.0, (20.0 - pWeaponInfo->GetWeaponFiringRate()) / 80.0)) * 80.0;
         uint16 nLength = CTimer::GetTimeStep() * 20000.0f / nFreq;
-#ifdef __SWITCH__
-        bool heavyKick = (m_eWeaponType == WEAPONTYPE_SHOTGUN || m_eWeaponType == WEAPONTYPE_SAWNOFF_SHOTGUN ||
-                          m_eWeaponType == WEAPONTYPE_SPAS12_SHOTGUN || m_eWeaponType == WEAPONTYPE_COUNTRYRIFLE ||
-                          m_eWeaponType == WEAPONTYPE_SNIPERRIFLE || m_eWeaponType == WEAPONTYPE_DESERT_EAGLE);
-        PortSwitchRumbleHint(heavyKick ? 2 : 1);
-#endif
         CPad::GetPad(pEntity->GetPedType())->StartShake(nLength, nFreq, 0);
+#endif
     }
 
     return true;

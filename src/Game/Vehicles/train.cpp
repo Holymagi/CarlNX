@@ -1653,6 +1653,11 @@ void CTrain::ProcessControl()
     TotalLengthOfTrack_T = TotalLengthOfTrack[TrainType];
     pTrackNodes_T = pTrackNodes[TrainType];
     NumTrackNodes_T = NumTrackNodes[TrainType];
+#ifdef __SWITCH__
+    // a train going by shakes the pad: PC has CPad::StartShake_Train for it, which nothing calls
+    if (!m_nTrainFlags.bDerailed && ABS(LinearSpeed) > 0.1f && ABS(GetPosition().z - TheCamera.GetPosition().z) < 12.0f)
+        CPad::GetPad(0)->StartShake_Train(GetPosition().x, GetPosition().y);
+#endif
 
     if (!m_nTrainFlags.bDerailed)
     {

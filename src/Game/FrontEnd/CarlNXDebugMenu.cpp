@@ -57,6 +57,8 @@
 #include "../Weapons/WeaponInfo.h"
 #include "../Core/ModelIds.h"
 #include "../Core/Stats.h"
+#include "CarlNXBenchmark.h"
+#include "CarlNXPose.h"
 #include "Frontend.h"
 #include "menusystem.h"
 #include "Radar.h"
@@ -124,7 +126,8 @@ enum CarlNXDebugCheatMask
     DBG_CHEAT_MASK_MISSION      = 1 << 5,  // so does a mission to start
     DBG_CHEAT_MASK_REAL_CLOCK   = 1 << 6,
     DBG_CHEAT_MASK_FREECAM      = 1 << 7,
-    DBG_CHEAT_MASK_MISSION_FADE = 1 << 8   // a mission of the menu's may leave the screen black when it ends
+    DBG_CHEAT_MASK_MISSION_FADE = 1 << 8,  // a mission of the menu's may leave the screen black when it ends
+    DBG_CHEAT_MASK_BENCHMARK   = 1 << 9
 };
 
 enum CarlNXDebugItemKind
@@ -226,6 +229,7 @@ enum CarlNXDebugItemId
     IT_SAVE,
     IT_DEFAULTS,
     IT_CLEAR_CHEATS,
+    IT_BENCHMARK,
 
     // AUDIO
     IT_WALKMAN,
@@ -240,7 +244,13 @@ enum CarlNXDebugItemId
     // FREECAM
     IT_FC_TOGGLE,
     IT_FC_HIDE_HUD,
-    IT_FC_FREEZE,
+    IT_FC_MODE,
+    IT_FC_TRACK,
+    IT_FC_TIME,
+    IT_FC_CLEAN,
+    IT_FC_LENS,
+    IT_FC_POSE,
+    IT_FC_POSE_HOLD,
     IT_FC_SPEED,
     IT_FC_MOVE_PLAYER,
 
@@ -651,17 +661,30 @@ static const CarlNXDebugItem kItemsTeleport[] = {
 #undef DBG_TP
 
 static const CarlNXDebugItem kItemsFreecam[] = {
-    DBG_H("PHOTO MODE"),
+    DBG_H("PHOTO AND VIDEO MODE"),
     DBG_I(IT_FC_TOGGLE,      "Freecam"),
+    DBG_I(IT_FC_MODE,        "Mode"),
+    DBG_I(IT_FC_TRACK,       "Track CJ (Control CJ Mode)"),
+    DBG_I(IT_FC_TIME,        "World Speed"),
+    DBG_I(IT_FC_SPEED,       "Camera Speed"),
     DBG_I(IT_FC_HIDE_HUD,    "Hide HUD / Radar"),
-    DBG_I(IT_FC_FREEZE,      "Freeze World"),
-    DBG_I(IT_FC_SPEED,       "Move Speed"),
+    DBG_I(IT_FC_CLEAN,       "Clean HUD (No Text At All)"),
+    DBG_I(IT_FC_LENS,        "Reset Zoom / Roll"),
     DBG_I(IT_FC_MOVE_PLAYER, "Teleport CJ To Camera"),
-    DBG_H("CONTROLS WITH THE MENU CLOSED"),
+    DBG_H("CJ'S POSE"),
+    DBG_I(IT_FC_POSE,        "Pose"),
+    DBG_I(IT_FC_POSE_HOLD,   "Hold / Loop"),
+    DBG_H("CAMERA MODE, WITH THE MENU CLOSED"),
     DBG_H("L STICK MOVE   R STICK LOOK"),
     DBG_H("ZR UP   ZL DOWN   R FAST   L SLOW"),
-    DBG_H("A TELEPORT CJ HERE   B EXIT"),
-    DBG_H("X FREEZE WORLD   Y HIDE HUD"),
+    DBG_H("MINUS CONTROL CJ   A TELEPORT   B EXIT"),
+    DBG_H("X WORLD SPEED   Y CLEAN HUD"),
+    DBG_H("LEFT/RIGHT POSE   UP/DOWN ZOOM"),
+    DBG_H("L + LEFT/RIGHT TURN CJ   UP/DOWN FRAME"),
+    DBG_H("R + LEFT/RIGHT ROLL   UP HOLD POSE"),
+    DBG_H("R + DOWN RESET ZOOM AND ROLL"),
+    DBG_H("CONTROL CJ MODE"),
+    DBG_H("MINUS CAMERA MODE   R3 TRACK CJ"),
 };
 
 static const CarlNXDebugItem kItemsCredits[] = {
@@ -694,6 +717,8 @@ static const CarlNXDebugItem kItemsSettings[] = {
     DBG_I(IT_DEFAULTS,      "Restore Defaults"),
     DBG_H("CHEATS"),
     DBG_I(IT_CLEAR_CHEATS,  "Disable All Cheats"),
+    DBG_H("PERFORMANCE"),
+    DBG_I(IT_BENCHMARK,     "Run Benchmark (5 Passes)"),
 };
 
 static const CarlNXDebugItem kItemsAudio[] = {
@@ -988,23 +1013,38 @@ static bool  s_realClockPaused = false;  // a mission or a cutscene has it
 static CEntryExit *s_outsideDoor = NULL;
 static float       s_outsideX = 0.0f, s_outsideY = 0.0f, s_outsideZ = 0.0f, s_outsideHeading = 0.0f;  // degrees
 
-// FREECAM (photo mode)
+// FREECAM (photo and video mode)
 static const float kFreecamSpeeds[3] = { 4.0f, 14.0f, 45.0f };  // metres a second
+static const int   kFreecamTimeCount = 4;
+static const float kFreecamTimes[kFreecamTimeCount] = { 1.0f, 0.5f, 0.25f, 0.0f };
+static const char *const kFreecamTimeNames[kFreecamTimeCount] = { "NORMAL", "0.5X", "0.25X", "FREEZE" };
+static const float kFreecamFov      = 70.0f;  // DEFAULT_FOV, Process_Fixed's
+static const float kFreecamMinFov   = 15.0f;
+static const float kFreecamMaxFov   = 110.0f;
+static const float kFreecamMaxPitch = 1.48f;
+static const float kFreecamMaxRoll  = 1.5708f;
 static bool   s_fcActive      = false;
 static bool   s_fcHasCamera   = false;  // the fixed camera it asked for is on
-static bool   s_fcFrozen      = false;  // the world stands still for it now
-static bool   s_fcFreeze      = true;   // the options, for the next start too
+static bool   s_fcTripod      = false;  // CONTROL CJ: the camera stays, the pad is the game's
+static bool   s_fcTrack       = false;  // the tripod turns after CJ
+static bool   s_fcClean       = false;  // nothing at all over the picture, Freecam's own texts neither
+static int    s_fcTime        = kFreecamTimeCount - 1;  // kFreecamTimes: the options, for the next start too
 static bool   s_fcHideHud     = true;
 static int    s_fcSpeed       = 1;
 static float  s_fcX = 0.0f, s_fcY = 0.0f, s_fcZ = 0.0f;
 static float  s_fcYaw = 0.0f, s_fcPitch = 0.0f;  // radians, the yaw as a ped's heading: 0 north, counter-clockwise
-static float  s_fcSavedTimeScale = 1.0f;
+static float  s_fcRoll = 0.0f;                   // radians, clockwise
+static float  s_fcFov  = kFreecamFov;            // degrees
 static UInt32 s_fcStartFrame  = 0;
 static DWORD  s_fcLastMs      = 0;
 static DWORD  s_fcHintUntilMs = 0;
 static bool   s_fcWaitRelease = false;  // its buttons do nothing until they are all up
 static bool   s_fcDrain       = false;  // it ended on a button: the game doesn't see that one until it's up
+static bool   s_fcR3Armed     = false;  // R3 went down alone in the tripod mode
+static int    s_fcPadMod      = -1;     // what was held when the D-pad went down: 1 L, 2 R. -1: the D-pad is up
 static bool   s_fcPrevA = false, s_fcPrevB = false, s_fcPrevX = false, s_fcPrevY = false;
+static bool   s_fcPrevR3 = false, s_fcPrevMinus = false;
+static bool   s_fcPrevDpadU = false, s_fcPrevDpadD = false, s_fcPrevDpadL = false, s_fcPrevDpadR = false;
 
 // Throttled telemetry cache (0.75s interval; NEVER polled when both Debug Menu and ShowFPS are off)
 static const DWORD  kTelemetryIntervalMs = 750;
@@ -1174,6 +1214,7 @@ static void SyncActiveCheatMask()
     if (s_realClock)          mask |= DBG_CHEAT_MASK_REAL_CLOCK;
     if (s_fcActive || s_fcDrain) mask |= DBG_CHEAT_MASK_FREECAM;
     if (s_missionFadeWatch)   mask |= DBG_CHEAT_MASK_MISSION_FADE;
+    if (CarlNXBenchmarkNeedsTick()) mask |= DBG_CHEAT_MASK_BENCHMARK;
     g_carlNXActiveCheatMask = mask;
 }
 
@@ -1263,7 +1304,7 @@ static void TickRealClock()
 {
     if (!s_realClock)
         return;
-    s_realClockPaused = CTheScripts::IsPlayerOnAMission() || CTheScripts::bAlreadyRunningAMissionScript ||
+    s_realClockPaused = CarlNXBenchmarkIsActive() || CTheScripts::IsPlayerOnAMission() || CTheScripts::bAlreadyRunningAMissionScript ||
                         CCutsceneMgr::IsCutsceneRunning() || CCutsceneMgr::IsCutsceneProcessing() ||
                         CCheat::IsCheatActive(CCheat::MIDNIGHT_CHEAT) || CCheat::IsCheatActive(CCheat::DUSK_CHEAT) ||
                         CCheat::IsCheatActive(CCheat::FASTWEATHER_CHEAT);
@@ -1546,34 +1587,51 @@ static void ExecuteSafeTeleport(const char *label, float targetX, float targetY,
 // That tick runs before CPad::Update, so what the sticks and buttons did is taken here and the player never sees it.
 // Freeze World is a time scale of 0
 
-static void SetFreecamFreeze(bool on)
+// v0.9.0: two modes. In the camera mode the pad flies the camera; in the tripod mode (CONTROL CJ) the camera stays where
+// it was left, turning after CJ if asked, and the pad is the game's again but for MINUS and R3. All that Freecam changes
+// goes back in StopFreecam, the one way out
+
+// a message, unless the picture has to stay clean
+static void FreecamSay(const char *msg, bool isError)
 {
-    if (on == s_fcFrozen)
+    if (s_fcClean && !g_carlNXDebugMenuOpen)
         return;
-    if (on)
-    {
-        s_fcSavedTimeScale = CTimer::GetTimeScale();
-        if (s_fcSavedTimeScale < 0.01f)
-            s_fcSavedTimeScale = 1.0f;
-        CTimer::SetTimeScale(0.0f);
-    }
-    else if (CTimer::GetTimeScale() < 0.01f)  // else the game has set another since
-        CTimer::SetTimeScale(s_fcSavedTimeScale);
-    s_fcFrozen = on;
+    if (isError)
+        DebugMenuError(msg);
+    else
+        DebugMenuOk(msg);
+}
+
+static void SetFreecamTime(int idx)
+{
+    s_fcTime = (idx + kFreecamTimeCount) % kFreecamTimeCount;
+    if (s_fcActive)
+        CTimer::SetTimeScale(kFreecamTimes[s_fcTime]);
+    char msg[48];
+    snprintf(msg, sizeof(msg), "World Speed: %s", kFreecamTimeNames[s_fcTime]);
+    FreecamSay(msg, false);
 }
 
 static void StopFreecam(const char *reason, bool restoreCamera)
 {
     if (!s_fcActive)
         return;
-    SetFreecamFreeze(false);
+    CPlayerPed *pPed = FindPlayerPed();
+    CarlNXPoseStop(pPed);
+    CTimer::SetTimeScale(1.0f);
     CIplStore::ClearIplsNeededAtPosn();
-    if (restoreCamera && FindPlayerPed())
+    if (restoreCamera && pPed)
     {
+        // no roll for whoever uses the fixed camera next. Its FOV is asked for only while s_fcActive
+        const CVector noOffset(0.0f, 0.0f, 0.0f);
+        TheCamera.m_vecFixedModeUpOffSet = noOffset;
+        TheCamera.Cams[TheCamera.ActiveCam].m_cvecCamFixedModeUpOffSet = noOffset;
         TheCamera.SetCameraDirectlyBehindForFollowPed_CamOnAString();
         TheCamera.RestoreWithJumpCut();
     }
     s_fcActive = false;
+    s_fcTripod = false;
+    s_fcClean  = false;
     s_fcDrain  = true;
     SyncActiveCheatMask();
     ActionLog("FREECAM -> OFF");
@@ -1608,14 +1666,27 @@ static CVector GetFreecamDirection()
 static void PlaceFreecam()
 {
     const CVector source(s_fcX, s_fcY, s_fcZ);
-    const CVector lookAt = source + GetFreecamDirection() * 10.0f;
-    TheCamera.m_vecFixedModeSource = source;
-    TheCamera.m_vecFixedModeVector = lookAt;
+    const CVector forward = GetFreecamDirection();
+    const CVector lookAt = source + forward * 10.0f;
+
+    // Process_Fixed's up is (0, 0, 1) and this offset: the roll, clockwise, about the way the camera looks
+    CVector upOffset(0.0f, 0.0f, 0.0f);
+    if (s_fcRoll != 0.0f)
+    {
+        const CVector right(cosf(s_fcYaw), sinf(s_fcYaw), 0.0f);
+        const CVector up = CrossProduct(right, forward);
+        upOffset = up * cosf(s_fcRoll) + right * sinf(s_fcRoll) - CVector(0.0f, 0.0f, 1.0f);
+    }
+
+    TheCamera.m_vecFixedModeSource   = source;
+    TheCamera.m_vecFixedModeVector   = lookAt;
+    TheCamera.m_vecFixedModeUpOffSet = upOffset;
     if (s_fcHasCamera)
     {
         CCam &cam = TheCamera.Cams[TheCamera.ActiveCam];
-        cam.m_cvecCamFixedModeSource = source;
-        cam.m_cvecCamFixedModeVector = lookAt;
+        cam.m_cvecCamFixedModeSource   = source;
+        cam.m_cvecCamFixedModeVector   = lookAt;
+        cam.m_cvecCamFixedModeUpOffSet = upOffset;
     }
     // the buildings and the ground under the camera, besides the player's
     CColStore::AddCollisionNeededAtPosn(source);
@@ -1642,24 +1713,31 @@ static void StartFreecam(CPlayerPed *pPed)
     s_fcZ     = pos.z;
     s_fcYaw   = atan2f(-forward.x, forward.y);
     s_fcPitch = asinf(forward.z > 1.0f ? 1.0f : (forward.z < -1.0f ? -1.0f : forward.z));
+    s_fcFov   = kFreecamFov;
+    s_fcRoll  = 0.0f;
 
     TheCamera.SetCamPositionForFixedMode(pos, CVector(0.0f, 0.0f, 0.0f));
     TheCamera.TakeControlNoEntity(pos + GetFreecamDirection() * 10.0f, CCamera::TRANS_JUMP_CUT, SCRIPT_CAM_CONTROL);
 
     s_fcActive      = true;
+    s_fcTripod      = false;
+    s_fcTrack       = false;
+    s_fcClean       = false;
     s_fcDrain       = false;
     s_fcHasCamera   = false;
     s_fcStartFrame  = CTimer::m_FrameCounter;
     s_fcLastMs      = GetTickCount();
     s_fcHintUntilMs = s_fcLastMs + 6000;
     s_fcWaitRelease = true;
-    SetFreecamFreeze(s_fcFreeze);
+    s_fcR3Armed     = false;
+    s_fcPadMod      = -1;
+    CTimer::SetTimeScale(kFreecamTimes[s_fcTime]);
     SyncActiveCheatMask();
 
     DebugMenuOk("Freecam: ON");
     ActionLog("FREECAM -> ON");
-    PortSwitchLog("[DebugMenu] Freecam on at (%.1f, %.1f, %.1f) freeze=%d hide_hud=%d", s_fcX, s_fcY, s_fcZ,
-                  s_fcFreeze ? 1 : 0, s_fcHideHud ? 1 : 0);
+    PortSwitchLog("[DebugMenu] Freecam on at (%.1f, %.1f, %.1f) speed=%.2f hide_hud=%d", s_fcX, s_fcY, s_fcZ,
+                  kFreecamTimes[s_fcTime], s_fcHideHud ? 1 : 0);
     g_carlNXDebugMenuOpen = 0;  // Pad.cpp keeps the held A from the game until it's let go
 }
 
@@ -1694,7 +1772,7 @@ static void MovePlayerToFreecam(CPlayerPed *pPed)
     }
     if (err)
     {
-        DebugMenuError(err);
+        FreecamSay(err, true);
         return;
     }
 
@@ -1731,7 +1809,96 @@ static void SetFreecamOption(bool *pOption, const char *name)
     *pOption = !*pOption;
     char msg[48];
     snprintf(msg, sizeof(msg), "%s: %s", name, *pOption ? "ON" : "OFF");
-    DebugMenuOk(msg);
+    FreecamSay(msg, false);
+}
+
+// the camera mode or CONTROL CJ
+static void SetFreecamTripod(CPlayerPed *pPed, bool on)
+{
+    s_fcTripod = on;
+    if (on)
+    {
+        CarlNXPoseStop(pPed);
+        if (kFreecamTimes[s_fcTime] == 0.0f)
+        {
+            s_fcTime = 0;  // CJ can't move in a frozen world. Slow motion stays
+            CTimer::SetTimeScale(kFreecamTimes[s_fcTime]);
+        }
+    }
+    s_fcR3Armed     = false;
+    s_fcWaitRelease = true;
+    s_fcHintUntilMs = GetTickCount() + 4000;  // DrawFreecamHintImpl draws nothing with Clean HUD on
+    FreecamSay(on ? "Control CJ: the camera stays here" : "Camera Mode", false);
+    PortSwitchLog("[DebugMenu] Freecam mode: %s", on ? "control CJ" : "camera");
+}
+
+static void SetFreecamClean()
+{
+    s_fcClean = !s_fcClean;
+    if (s_fcClean)
+        s_statusUntilMs = GetTickCount();  // nothing more on the screen, this message neither
+    else
+    {
+        s_fcHintUntilMs = GetTickCount() + 3000;
+        DebugMenuOk("Clean HUD: OFF");
+    }
+}
+
+static void ResetFreecamLens()
+{
+    s_fcFov  = kFreecamFov;
+    s_fcRoll = 0.0f;
+    FreecamSay("Zoom and roll reset", false);
+}
+
+static void SayFreecamPose(const char *err)
+{
+    if (err)
+    {
+        FreecamSay(err, true);
+        return;
+    }
+    char msg[64];
+    snprintf(msg, sizeof(msg), "Pose: %s", CarlNXPoseGetName(CarlNXPoseGetSelected()));
+    FreecamSay(msg, false);
+}
+
+static void StepFreecamPose(CPlayerPed *pPed, int dir)
+{
+    if (!s_fcActive || s_fcTripod)
+        SayFreecamPose(s_fcActive ? "Poses: go back to Camera Mode first" : "Turn Freecam on first");
+    else
+        SayFreecamPose(CarlNXPoseStep(pPed, dir));
+}
+
+static void ToggleFreecamPoseHold(CPlayerPed *pPed)
+{
+    const char *err = CarlNXPoseToggleHold(pPed);
+    FreecamSay(err ? err : (CarlNXPoseIsHeld() ? "Pose: HOLD" : "Pose: LOOP"), err != NULL);
+}
+
+static void TickFreecamPose(CPlayerPed *pPed, DWORD nowMs)
+{
+    int pose = CARLNX_POSE_NONE;
+    const int event = CarlNXPoseTick(pPed, kFreecamTimes[s_fcTime] == 0.0f, nowMs, &pose);
+    if (event == CARLNX_POSE_EVENT_NONE)
+        return;
+    const char *anim  = CarlNXPoseGetAnimName(pose);
+    const char *block = CarlNXPoseGetBlockName(pose);
+    if (event == CARLNX_POSE_EVENT_STARTED)
+        PortSwitchLog("[DebugMenu] Pose '%s' (%s in %s)", CarlNXPoseGetName(pose), anim, block);
+    else if (event == CARLNX_POSE_EVENT_ENDED)
+        PortSwitchLog("[DebugMenu] Pose '%s' ended by the game", CarlNXPoseGetName(pose));
+    else if (event == CARLNX_POSE_EVENT_MISSING)
+    {
+        PortSwitchLog("[DebugMenu] Pose '%s' skipped: no %s in %s", CarlNXPoseGetName(pose), anim, block);
+        SayFreecamPose(NULL);  // the one it went on to
+    }
+    else
+    {
+        PortSwitchLog("[DebugMenu] Pose '%s': %s didn't load in time", CarlNXPoseGetName(pose), block);
+        FreecamSay("The pose's animation didn't load", true);
+    }
 }
 
 // a stick's axis (-128 to 127, its dead zone already off) as -1 to 1, finer near the middle
@@ -1743,6 +1910,20 @@ static float FreecamAxis(int16 value)
     if (v < -1.0f)
         v = -1.0f;
     return v * CMaths::Abs(v);
+}
+
+static float ClampFreecam(float v, float lo, float hi)
+{
+    return v < lo ? lo : (v > hi ? hi : v);
+}
+
+static float WrapFreecamAngle(float v)
+{
+    while (v > 3.14159265f)
+        v -= 2.0f * 3.14159265f;
+    while (v < -3.14159265f)
+        v += 2.0f * 3.14159265f;
+    return v;
 }
 
 static void TakePadFromGame()
@@ -1759,6 +1940,66 @@ static void TakePadFromGame()
     CPad::NewMouseControllerState.m_fWheelMoved   = 0.0f;
 }
 
+// TRACK CJ: the tripod's head turns after him, or after what he drives
+static void TrackFreecamPlayer(CPlayerPed *pPed, float dt)
+{
+    CVehicle *pVehicle = FindPlayerVehicle();
+    CVector target = pVehicle ? pVehicle->GetPosition() : pPed->GetPosition();
+    target.z += pVehicle ? 0.3f : 0.4f;
+
+    const CVector to = target - CVector(s_fcX, s_fcY, s_fcZ);
+    const float flat = sqrtf(to.x * to.x + to.y * to.y);
+    if (flat < 0.3f)
+        return;  // right above or below: no way to turn to
+    const float ease = 1.0f - expf(-6.0f * dt);
+    s_fcYaw   = WrapFreecamAngle(s_fcYaw + WrapFreecamAngle(atan2f(-to.x, to.y) - s_fcYaw) * ease);
+    s_fcPitch = ClampFreecam(s_fcPitch + (atan2f(to.z, flat) - s_fcPitch) * ease, -kFreecamMaxPitch, kFreecamMaxPitch);
+}
+
+// v0.9.0: the benchmark (CarlNXBenchmark.cpp). It has the pad to itself, + aside, until the buttons are up after it, so
+// the A or B that closes its results never reaches CJ
+static void TickBenchmark()
+{
+    if (!CarlNXBenchmarkNeedsTick())
+        return;
+    const BYTE *rgb = ControlsManager.m_NewJoyState.rgbButtons;
+    bool anyHeld = false;
+    for (int i = 0; i <= 15; i++)
+    {
+        if (i != 11 && (rgb[i] & PAD_DI_BUTTON_DOWN))  // 11: +, the pause
+            anyHeld = true;
+    }
+    g_carlNXDebugMenuOpen = 0;
+    TakePadFromGame();
+    CarlNXBenchmarkTick((rgb[0] & PAD_DI_BUTTON_DOWN) != 0, (rgb[1] & PAD_DI_BUTTON_DOWN) != 0, anyHeld);
+
+    const char *notice = CarlNXBenchmarkTakeNotice();
+    if (notice)
+    {
+        SetDebugStatus(notice, false);
+        ActionLog("%s", notice);
+    }
+    if (!CarlNXBenchmarkNeedsTick())
+        SyncActiveCheatMask();
+}
+
+static void StartBenchmark(CPlayerPed *pPed)
+{
+    const char *err = s_missionPending >= 0 ? "A mission is starting" : CarlNXBenchmarkGetError();
+    if (err)
+    {
+        DebugMenuError(err);
+        return;
+    }
+    CarlNXPoseStop(pPed);
+    StopFreecam("the benchmark", true);
+    CarlNXBenchmarkStart();
+    SyncActiveCheatMask();
+    DebugMenuOk("Benchmark: B to exit");
+    ActionLog("BENCHMARK -> START");
+    g_carlNXDebugMenuOpen = 0;  // Pad.cpp keeps the held A from the game until it's let go
+}
+
 static void TickFreecam(CPlayerPed *pPed)
 {
     if (!s_fcActive && !s_fcDrain)
@@ -1766,15 +2007,24 @@ static void TickFreecam(CPlayerPed *pPed)
 
     // dinput_port.cpp's order (window_sdl2.cpp's controllerButtons), as Pad.cpp reads the menu's
     const BYTE *rgb = ControlsManager.m_NewJoyState.rgbButtons;
-    const bool btnA  = (rgb[0] & PAD_DI_BUTTON_DOWN) != 0;
-    const bool btnB  = (rgb[1] & PAD_DI_BUTTON_DOWN) != 0;
-    const bool btnY  = (rgb[2] & PAD_DI_BUTTON_DOWN) != 0;
-    const bool btnX  = (rgb[3] & PAD_DI_BUTTON_DOWN) != 0;
-    const bool btnZL = (rgb[4] & PAD_DI_BUTTON_DOWN) != 0;
-    const bool btnZR = (rgb[5] & PAD_DI_BUTTON_DOWN) != 0;
-    const bool btnL  = (rgb[6] & PAD_DI_BUTTON_DOWN) != 0;
-    const bool btnR  = (rgb[7] & PAD_DI_BUTTON_DOWN) != 0;
-    const bool anyHeld = btnA || btnB || btnX || btnY || btnZL || btnZR || btnL || btnR;
+    const bool btnA     = (rgb[0] & PAD_DI_BUTTON_DOWN) != 0;
+    const bool btnB     = (rgb[1] & PAD_DI_BUTTON_DOWN) != 0;
+    const bool btnY     = (rgb[2] & PAD_DI_BUTTON_DOWN) != 0;
+    const bool btnX     = (rgb[3] & PAD_DI_BUTTON_DOWN) != 0;
+    const bool btnZL    = (rgb[4] & PAD_DI_BUTTON_DOWN) != 0;
+    const bool btnZR    = (rgb[5] & PAD_DI_BUTTON_DOWN) != 0;
+    const bool btnL     = (rgb[6] & PAD_DI_BUTTON_DOWN) != 0;
+    const bool btnR     = (rgb[7] & PAD_DI_BUTTON_DOWN) != 0;
+    const bool btnMinus = (rgb[8] & PAD_DI_BUTTON_DOWN) != 0;
+    const bool btnL3    = (rgb[9] & PAD_DI_BUTTON_DOWN) != 0;
+    const bool btnR3    = (rgb[10] & PAD_DI_BUTTON_DOWN) != 0;
+    const bool dpadU    = (rgb[12] & PAD_DI_BUTTON_DOWN) != 0;
+    const bool dpadR    = (rgb[13] & PAD_DI_BUTTON_DOWN) != 0;
+    const bool dpadD    = (rgb[14] & PAD_DI_BUTTON_DOWN) != 0;
+    const bool dpadL    = (rgb[15] & PAD_DI_BUTTON_DOWN) != 0;
+    const bool anyDpad  = dpadU || dpadR || dpadD || dpadL;
+    const bool anyHeld  = btnA || btnB || btnX || btnY || btnZL || btnZR || btnL || btnR || btnMinus || btnL3 ||
+                          btnR3 || anyDpad;
 
     if (!s_fcActive)
     {
@@ -1798,6 +2048,13 @@ static void TickFreecam(CPlayerPed *pPed)
         StopFreecam("the game took the camera", false);
         return;
     }
+    // a shop's or a mission's script has put the fixed camera somewhere else (CJ can walk into one in the tripod mode)
+    const CVector &placed = TheCamera.m_vecFixedModeSource;
+    if (placed.x != s_fcX || placed.y != s_fcY || placed.z != s_fcZ)
+    {
+        StopFreecam("a script took the camera", false);
+        return;
+    }
     const char *err = GetFreecamError(pPed);
     if (err)
     {
@@ -1812,36 +2069,77 @@ static void TickFreecam(CPlayerPed *pPed)
     if (dt > 0.1f)
         dt = 0.1f;
 
-    if (s_fcFrozen)
-        CTimer::SetTimeScale(0.0f);  // the game sets it back to 1 here and there
+    CTimer::SetTimeScale(kFreecamTimes[s_fcTime]);  // the game sets it back to 1 here and there
+    TickFreecamPose(pPed, nowMs);
 
-    const CControllerState joy = CPad::GetPad(0)->PCTempJoyState;
-    TakePadFromGame();
+    // each button's press, and what they were for the next frame
+    const bool hitA = btnA && !s_fcPrevA, hitB = btnB && !s_fcPrevB, hitX = btnX && !s_fcPrevX;
+    const bool hitY = btnY && !s_fcPrevY, hitR3 = btnR3 && !s_fcPrevR3;
+    const bool hitMinus = btnMinus && !s_fcPrevMinus && !(btnL && btnR);  // L + R + MINUS is kept free
+    const bool hitDpadU = dpadU && !s_fcPrevDpadU, hitDpadD = dpadD && !s_fcPrevDpadD;
+    const bool hitDpadL = dpadL && !s_fcPrevDpadL, hitDpadR = dpadR && !s_fcPrevDpadR;
+    s_fcPrevA     = btnA;
+    s_fcPrevB     = btnB;
+    s_fcPrevX     = btnX;
+    s_fcPrevY     = btnY;
+    s_fcPrevR3    = btnR3;
+    s_fcPrevMinus = btnMinus;
+    s_fcPrevDpadU = dpadU;
+    s_fcPrevDpadD = dpadD;
+    s_fcPrevDpadL = dpadL;
+    s_fcPrevDpadR = dpadR;
+
+    if (s_fcTripod && s_fcTrack)
+        TrackFreecamPlayer(pPed, dt);
 
     if (g_carlNXDebugMenuOpen)
     {
+        if (!s_fcTripod)
+            TakePadFromGame();  // in the tripod mode the menu itself keeps the pad from the game
         s_fcWaitRelease = true;
+        s_fcR3Armed     = false;
         s_fcHintUntilMs = nowMs + 3000;
         PlaceFreecam();
         return;
     }
 
-    // ---- look and move ----
-    s_fcYaw   -= FreecamAxis(joy.RightStickX) * 2.0f * dt;
-    s_fcPitch -= FreecamAxis(joy.RightStickY) * 1.5f * dt;
-    if (s_fcYaw > 3.14159265f)
-        s_fcYaw -= 2.0f * 3.14159265f;
-    if (s_fcYaw < -3.14159265f)
-        s_fcYaw += 2.0f * 3.14159265f;
-    const float kMaxPitch = 1.48f;
-    if (s_fcPitch > kMaxPitch)
-        s_fcPitch = kMaxPitch;
-    if (s_fcPitch < -kMaxPitch)
-        s_fcPitch = -kMaxPitch;
+    const CControllerState joy = CPad::GetPad(0)->PCTempJoyState;
+    if (!s_fcTripod || s_fcWaitRelease)
+        TakePadFromGame();
+    const bool ready = !s_fcWaitRelease;
+    if (!anyHeld)
+        s_fcWaitRelease = false;
+
+    // ---- the tripod: MINUS and R3 are Freecam's (CarlNXFreecamOwnsJoyButton), the rest is CJ's ----
+    if (s_fcTripod)
+    {
+        PlaceFreecam();
+        if (!ready)
+            return;
+        // R3 counts when it's let go, so that L3 + R3 is only the menu's
+        if (hitR3)
+            s_fcR3Armed = true;
+        if (btnL3)
+            s_fcR3Armed = false;
+        if (hitMinus)
+            SetFreecamTripod(pPed, false);
+        else if (!btnR3 && s_fcR3Armed)
+        {
+            s_fcR3Armed = false;
+            SetFreecamOption(&s_fcTrack, "Track CJ");
+        }
+        return;
+    }
+
+    // ---- look and move: finer with the zoom ----
+    const float lookRate = s_fcFov / kFreecamFov;
+    s_fcYaw   = WrapFreecamAngle(s_fcYaw - FreecamAxis(joy.RightStickX) * 2.0f * lookRate * dt);
+    s_fcPitch = ClampFreecam(s_fcPitch - FreecamAxis(joy.RightStickY) * 1.5f * lookRate * dt, -kFreecamMaxPitch,
+                             kFreecamMaxPitch);
 
     float step = kFreecamSpeeds[s_fcSpeed] * dt;
     float upDown = 0.0f;
-    if (!s_fcWaitRelease)
+    if (ready)
     {
         if (btnR)
             step *= 4.0f;
@@ -1857,51 +2155,82 @@ static void TickFreecam(CPlayerPed *pPed)
     s_fcZ += forward.z * ahead + upDown * step;
 
     // on the map, or near the player indoors (there is nothing else to see)
-    float minX = -2990.0f, maxX = 2990.0f, minY = -2990.0f, maxY = 2990.0f, minZ = -90.0f, maxZ = 900.0f;
     if (CGame::currArea != AREA_MAIN_MAP)
     {
         const CVector &player = pPed->GetPosition();
         const float kRange = 120.0f;
-        minX = player.x - kRange;  maxX = player.x + kRange;
-        minY = player.y - kRange;  maxY = player.y + kRange;
-        minZ = player.z - kRange;  maxZ = player.z + kRange;
+        s_fcX = ClampFreecam(s_fcX, player.x - kRange, player.x + kRange);
+        s_fcY = ClampFreecam(s_fcY, player.y - kRange, player.y + kRange);
+        s_fcZ = ClampFreecam(s_fcZ, player.z - kRange, player.z + kRange);
     }
-    if (s_fcX < minX) s_fcX = minX;
-    if (s_fcX > maxX) s_fcX = maxX;
-    if (s_fcY < minY) s_fcY = minY;
-    if (s_fcY > maxY) s_fcY = maxY;
-    if (s_fcZ < minZ) s_fcZ = minZ;
-    if (s_fcZ > maxZ) s_fcZ = maxZ;
+    else
+    {
+        s_fcX = ClampFreecam(s_fcX, -2990.0f, 2990.0f);
+        s_fcY = ClampFreecam(s_fcY, -2990.0f, 2990.0f);
+        s_fcZ = ClampFreecam(s_fcZ, -90.0f, 900.0f);
+    }
+
+    // ---- D-pad: alone, with L or with R. What was held when it went down has to stay as it was until it's up, so letting
+    // go of L first doesn't turn a pose's frame into the zoom ----
+    const int padMod = (btnL ? 1 : 0) | (btnR ? 2 : 0);
+    if (!anyDpad)
+        s_fcPadMod = -1;
+    else if (s_fcPadMod < 0)
+        s_fcPadMod = padMod;
+    if (ready && anyDpad && s_fcPadMod == padMod)
+    {
+        const float across = (dpadR ? 1.0f : 0.0f) - (dpadL ? 1.0f : 0.0f);
+        const float updown = (dpadU ? 1.0f : 0.0f) - (dpadD ? 1.0f : 0.0f);
+        if (padMod == 0)
+        {
+            if (hitDpadL != hitDpadR)
+                StepFreecamPose(pPed, hitDpadR ? 1 : -1);
+            s_fcFov = ClampFreecam(s_fcFov - updown * 40.0f * dt, kFreecamMinFov, kFreecamMaxFov);
+        }
+        else if (padMod == 1)
+        {
+            if (across != 0.0f)
+            {
+                const char *turnErr = CarlNXPoseTurn(pPed, -across * 1.8f * dt);
+                if (turnErr && (hitDpadL || hitDpadR))
+                    FreecamSay(turnErr, true);
+            }
+            if (updown != 0.0f)
+            {
+                const char *scrubErr = CarlNXPoseScrub(pPed, updown * 0.3f * dt);
+                if (hitDpadU || hitDpadD)
+                    FreecamSay(scrubErr ? scrubErr : "Pose: HOLD", scrubErr != NULL);
+            }
+        }
+        else if (padMod == 2)
+        {
+            s_fcRoll = ClampFreecam(s_fcRoll + across * 0.8f * dt, -kFreecamMaxRoll, kFreecamMaxRoll);
+            if (hitDpadU)
+                ToggleFreecamPoseHold(pPed);
+            else if (hitDpadD)
+                ResetFreecamLens();
+        }
+    }
     PlaceFreecam();
 
     // ---- buttons ----
-    if (s_fcWaitRelease)
+    if (!ready)
+        return;
+    if (hitB)
     {
-        if (!anyHeld)
-            s_fcWaitRelease = false;
-    }
-    else if (btnB && !s_fcPrevB)
-    {
+        const bool quiet = s_fcClean;
         StopFreecam("B", true);
-        AudioEngine.ReportFrontendAudioEvent(AUDIO_EVENT_FRONTEND_BACK, 0.0f, 1.0f);
+        if (!quiet)
+            AudioEngine.ReportFrontendAudioEvent(AUDIO_EVENT_FRONTEND_BACK, 0.0f, 1.0f);
     }
-    else if (btnA && !s_fcPrevA)
-    {
+    else if (hitA)
         MovePlayerToFreecam(pPed);
-    }
-    else if (btnX && !s_fcPrevX)
-    {
-        SetFreecamOption(&s_fcFreeze, "Freeze World");
-        SetFreecamFreeze(s_fcFreeze);
-    }
-    else if (btnY && !s_fcPrevY)
-    {
-        SetFreecamOption(&s_fcHideHud, "Hide HUD");
-    }
-    s_fcPrevA = btnA;
-    s_fcPrevB = btnB;
-    s_fcPrevX = btnX;
-    s_fcPrevY = btnY;
+    else if (hitMinus)
+        SetFreecamTripod(pPed, true);
+    else if (hitX)
+        SetFreecamTime(s_fcTime + 1);
+    else if (hitY)
+        SetFreecamClean();
 }
 
 // ---- v0.8.1: Interiors ----
@@ -2419,6 +2748,8 @@ static int32 GetHeldWeaponModelId(CPlayerPed *pPed)
 // the shared core of both swaps: no task, weapon object or IK chain may keep pointing into the old clump
 static void SwapPlayerClump(CPlayerPed *pPed, int32 newModelId)
 {
+    CarlNXPoseStop(pPed);  // its task keeps a pointer into the clump too
+
     CTask *pIK = pPed->GetPedIntelligence()->GetTaskSecondaryIK();
     if (pIK)
         pIK->MakeAbortable(pPed, CTask::ABORT_PRIORITY_IMMEDIATE, NULL);
@@ -3188,6 +3519,9 @@ static bool IsAdjustableItem(int item)
     case IT_WEATHER:
     case IT_WALKMAN_STATION:
     case IT_FC_SPEED:
+    case IT_FC_MODE:
+    case IT_FC_TIME:
+    case IT_FC_POSE:
         return true;
     default:
         return false;
@@ -3212,7 +3546,7 @@ static bool IsCutsceneAllowedItem(int item)
     {
     case IT_REAL_CLOCK:
     case IT_FC_HIDE_HUD:
-    case IT_FC_FREEZE:
+    case IT_FC_TIME:
     case IT_FC_SPEED:
     case IT_CREDIT:
     case IT_FPS:
@@ -3252,9 +3586,9 @@ static void SetSpeedIndex(int idx)
 {
     static const float kScales[3] = { 0.5f, 1.0f, 2.0f };
     static const char *const kNames[3] = { "SLOW-MO", "NORMAL", "FAST-MO" };
-    if (s_fcFrozen)
+    if (s_fcActive)
     {
-        DebugMenuError("Freecam has frozen the world");
+        DebugMenuError("Freecam has its own World Speed");
         return;
     }
     if (idx < 0) idx = 2;
@@ -3320,6 +3654,26 @@ static void AdjustItemValue(int item, int dir)
     else if (item == IT_FC_SPEED)
     {
         s_fcSpeed = (s_fcSpeed + (dir > 0 ? 1 : 2)) % 3;
+    }
+    else if (item == IT_FC_TIME)
+    {
+        if (s_fcActive && s_fcTripod && kFreecamTimes[(s_fcTime + dir + kFreecamTimeCount) % kFreecamTimeCount] == 0.0f)
+            dir *= 2;  // CJ is walking about: no freeze
+        SetFreecamTime(s_fcTime + dir);
+        return;
+    }
+    else if (item == IT_FC_MODE)
+    {
+        if (!s_fcActive)
+            DebugMenuError("Turn Freecam on first");
+        else
+            SetFreecamTripod(FindPlayerPed(), !s_fcTripod);
+        return;
+    }
+    else if (item == IT_FC_POSE)
+    {
+        StepFreecamPose(FindPlayerPed(), dir);
+        return;
     }
     AudioEngine.ReportFrontendAudioEvent(AUDIO_EVENT_FRONTEND_HIGHLIGHT, 0.0f, 1.0f);
 }
@@ -3625,6 +3979,9 @@ static int ExecuteItem(int item)
         break;
 
     // SETTINGS
+    case IT_BENCHMARK:
+        StartBenchmark(pPed);
+        break;
     case IT_ACTION_LOG:
         s_showActionLog = !s_showActionLog;
         DebugMenuOk(s_showActionLog ? "Action Log: ON" : "Action Log: OFF");
@@ -3652,11 +4009,11 @@ static int ExecuteItem(int item)
         s_showWatermark = true;
         s_showActionLog = true;
         s_category      = CAT_PLAYER;
-        s_fcFreeze      = true;
+        s_fcTime        = kFreecamTimeCount - 1;
         s_fcHideHud     = true;
         s_fcSpeed       = 1;
-        if (s_fcActive)
-            SetFreecamFreeze(true);
+        if (s_fcActive && s_fcTripod)
+            s_fcTime = 0;  // CJ is walking about: no freeze. The tick sets the speed
         SetRealClock(false);
         CarlNXWalkmanSetEnabled(false);
         SaveAllDebugPrefs();
@@ -3722,13 +4079,32 @@ static int ExecuteItem(int item)
     case IT_FC_HIDE_HUD:
         SetFreecamOption(&s_fcHideHud, "Hide HUD");
         break;
-    case IT_FC_FREEZE:
-        SetFreecamOption(&s_fcFreeze, "Freeze World");
-        if (s_fcActive)
-            SetFreecamFreeze(s_fcFreeze);
-        break;
+    case IT_FC_TIME:
+    case IT_FC_MODE:
+    case IT_FC_POSE:
     case IT_FC_SPEED:
-        AdjustItemValue(IT_FC_SPEED, 1);
+        AdjustItemValue(item, 1);
+        break;
+    case IT_FC_TRACK:
+        if (!s_fcActive || !s_fcTripod)
+            DebugMenuError("Track CJ: switch to Control CJ first");
+        else
+            SetFreecamOption(&s_fcTrack, "Track CJ");
+        break;
+    case IT_FC_CLEAN:
+        if (!s_fcActive)
+            DebugMenuError("Turn Freecam on first");
+        else
+            SetFreecamOption(&s_fcClean, "Clean HUD");
+        break;
+    case IT_FC_LENS:
+        if (!s_fcActive)
+            DebugMenuError("Turn Freecam on first");
+        else
+            ResetFreecamLens();
+        break;
+    case IT_FC_POSE_HOLD:
+        ToggleFreecamPoseHold(pPed);
         break;
     case IT_FC_MOVE_PLAYER:
         MovePlayerToFreecam(pPed);
@@ -4207,7 +4583,39 @@ static void GetItemDisplay(int item, const char *tableLabel, bool sel, const Car
             break;
         case IT_FC_TOGGLE:    right = OnOff(s_fcActive, &col); break;
         case IT_FC_HIDE_HUD:  right = OnOff(s_fcHideHud, &col); break;
-        case IT_FC_FREEZE:    right = OnOff(s_fcFreeze, &col); break;
+        case IT_FC_CLEAN:     right = OnOff(s_fcClean, &col); break;
+        case IT_FC_TRACK:     right = OnOff(s_fcTrack, &col); break;
+        case IT_FC_MODE:
+            right = !s_fcActive ? "FREECAM OFF" : (s_fcTripod ? "~<~ CONTROL CJ ~>~" : "~<~ CAMERA ~>~");
+            col   = s_fcActive ? kColGold : kColDim;
+            dim   = !s_fcActive;
+            break;
+        case IT_FC_TIME:
+        {
+            static const char *const kNames[kFreecamTimeCount] = { "~<~ NORMAL ~>~", "~<~ 0.5X ~>~", "~<~ 0.25X ~>~",
+                                                                   "~<~ FREEZE ~>~" };
+            right = kNames[s_fcTime];
+            col   = kColGold;
+            break;
+        }
+        case IT_FC_POSE:
+        {
+            static char s_poseValue[40];
+            snprintf(s_poseValue, sizeof(s_poseValue), "~<~ %s ~>~", CarlNXPoseGetName(CarlNXPoseGetSelected()));
+            right = s_poseValue;
+            col   = kColGold;
+            break;
+        }
+        case IT_FC_POSE_HOLD:
+            if (CarlNXPoseGetSelected() == CARLNX_POSE_NONE)
+            {
+                right = "NO POSE";
+                col   = kColDim;
+                dim   = true;
+            }
+            else
+                right = CarlNXPoseIsHeld() ? "HOLD" : "LOOP";
+            break;
         case IT_FC_SPEED:
         {
             static const char *const kNames[3] = { "~<~ SLOW ~>~", "~<~ NORMAL ~>~", "~<~ FAST ~>~" };
@@ -4493,7 +4901,7 @@ static void DrawCarlNXDebugMenuImpl()
 // Freecam with the menu closed: its buttons, for a few seconds, and the last message. Then nothing: a clean picture
 static void DrawFreecamHintImpl()
 {
-    if (!s_fcActive)
+    if (!s_fcActive || s_fcClean)
         return;
     const DWORD nowMs = GetTickCount();
     const bool hasStatus = s_statusMsg[0] != '\0' && (Int32)(s_statusUntilMs - nowMs) > 0;
@@ -4508,11 +4916,23 @@ static void DrawFreecamHintImpl()
     RwRenderStateSet(rwRENDERSTATEDESTBLEND, (void *)rwBLENDINVSRCALPHA);
     RwRenderStateSet(rwRENDERSTATETEXTURERASTER, NULL);
 
+    static const char *const kCameraLines[] = {
+        "CAMERA   L STICK MOVE   R STICK LOOK   ZR UP   ZL DOWN   R FAST   L SLOW",
+        "D-PAD LEFT/RIGHT CJ POSE   D-PAD UP/DOWN ZOOM   X WORLD SPEED",
+        "L + LEFT/RIGHT TURN CJ   L + UP/DOWN POSE FRAME   R + LEFT/RIGHT ROLL",
+        "R + UP HOLD/LOOP POSE   R + DOWN RESET ZOOM   A TELEPORT CJ HERE",
+        "MINUS CONTROL CJ   Y CLEAN HUD   B EXIT   L3 + R3 MENU",
+    };
+    const char *tripodLine = s_fcTrack ? "CONTROL CJ   MINUS BACK TO CAMERA   R3 TRACK CJ: ON   L3 + R3 MENU"
+                                       : "CONTROL CJ   MINUS BACK TO CAMERA   R3 TRACK CJ: OFF   L3 + R3 MENU";
+    const int   lineCount = s_fcTripod ? 1 : (int)(sizeof(kCameraLines) / sizeof(kCameraLines[0]));
+    const float kLineH    = 13.0f;
     const float x = 14.0f;
     const float w = 440.0f;
     const float bottom = 436.0f;
+    const float top = hasHint ? bottom - 4.0f - kLineH * lineCount : bottom - 4.0f;
     if (hasHint)
-        DbgRect(x - 6.0f, bottom - 30.0f, x + w, bottom, CRGBA(8, 12, 16, 170));
+        DbgRect(x - 6.0f, top, x + w, bottom, CRGBA(8, 12, 16, 170));
 
     CFont::SetBackground(false, false);
     CFont::SetProportional(true);
@@ -4522,13 +4942,12 @@ static void DrawFreecamHintImpl()
     CFont::SetRightJustifyWrap(0.0f);
     if (hasHint)
     {
-        DbgText(x, bottom - 27.0f, "FREECAM   L STICK MOVE   R STICK LOOK   ZR UP   ZL DOWN   R FAST   L SLOW",
-                CRGBA(210, 225, 230, 240), 0.24f, 0.46f, false, false);
-        DbgText(x, bottom - 14.0f, "A TELEPORT CJ HERE   X FREEZE WORLD   Y HIDE HUD   B EXIT   L3 + R3 MENU",
-                CRGBA(210, 225, 230, 240), 0.24f, 0.46f, false, false);
+        for (int i = 0; i < lineCount; i++)
+            DbgText(x, top + 3.0f + kLineH * i, s_fcTripod ? tripodLine : kCameraLines[i], CRGBA(210, 225, 230, 240),
+                    0.24f, 0.46f, false, false);
     }
     if (hasStatus)
-        DbgText(x, bottom - 44.0f, s_statusMsg,
+        DbgText(x, top - 14.0f, s_statusMsg,
                 s_statusIsError ? CRGBA(255, 110, 100, 255) : CRGBA(110, 240, 130, 255), 0.27f, 0.50f, false, false);
     CFont::SetEdge(0);
     CFont::RenderFontBuffer();
@@ -4582,12 +5001,44 @@ void CarlNXDebugMenuDraw()
 
 bool CarlNXFreecamHidesHud()
 {
-    return s_fcActive && s_fcHideHud;
+    return s_fcActive && (s_fcHideHud || s_fcClean);
 }
 
 void CarlNXFreecamDrawHint()
 {
     DrawFreecamHintImpl();
+}
+
+// the camera's, the save's, the restart's and the player's questions: Camera.cpp, PCSave.cpp, Game.cpp, PlayerPed.cpp,
+// stuntjump.cpp and ControllerConfig.cpp
+bool CarlNXFreecamIsActive()
+{
+    return s_fcActive;
+}
+
+bool CarlNXFreecamGetFov(float *pFov)
+{
+    if (!s_fcActive)
+        return false;
+    *pFov = s_fcFov;
+    return true;
+}
+
+// a pad button (1: the first) that is Freecam's own while the rest of the pad is CJ's
+bool CarlNXFreecamOwnsJoyButton(int button)
+{
+    return s_fcActive && s_fcTripod && (button == JOYBUTTON_NINE || button == JOYBUTTON_ELEVEN);  // MINUS, R3
+}
+
+// Before a save is written and before the world goes: time, camera, pose and pad as if Freecam had never been on, and
+// the benchmark over
+void CarlNXFreecamEnd(const char *reason, bool restoreCamera)
+{
+    CarlNXBenchmarkEnd(reason, restoreCamera);
+    CarlNXBenchmarkSettle();
+    CarlNXPoseStop(FindPlayerPed());
+    StopFreecam(reason, restoreCamera);
+    SyncActiveCheatMask();
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -4828,6 +5279,11 @@ extern "C" void CarlNXDebugMenuTickCheats(void)
     if (!g_carlNXActiveCheatMask)
         return;
 
+    if (CTimer::m_UserPause)
+    {
+        CarlNXBenchmarkEnd("the pause menu", true);
+        StopFreecam("the pause menu", true);
+    }
     if (CTimer::m_UserPause || CTimer::m_CodePause)
         return;
 
@@ -4856,6 +5312,7 @@ extern "C" void CarlNXDebugMenuTickCheats(void)
     TickRealClock();
     TickMissionFade();
     TickFreecam(pPed);
+    TickBenchmark();
     if (!g_carlNXDebugMenuOpen)
         StartPendingMission(pPed);
 }

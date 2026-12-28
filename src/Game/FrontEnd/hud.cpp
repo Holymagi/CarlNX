@@ -1812,6 +1812,7 @@ void CHud::DrawBustedWastedMessage()
 
 #ifdef __SWITCH__
 bool CarlNXFreecamHidesHud();  // CarlNXDebugMenu.cpp: Freecam runs with its Hide HUD on
+bool CarlNXBenchmarkIsActive();  // CarlNXBenchmark.cpp: it draws a screen of its own
 #endif
 
 void CHud::Draw()
@@ -1821,7 +1822,7 @@ void CHud::Draw()
         return;
 
 #ifdef __SWITCH__
-    if (CarlNXFreecamHidesHud())
+    if (CarlNXFreecamHidesHud() || CarlNXBenchmarkIsActive())
         return;
 #endif
 
@@ -2113,6 +2114,7 @@ const char *CarlNXTelemetryFpsText();
 bool        CarlNXTelemetryGetMem(double *outFreeMB, double *outUsedMB, double *outTotalMB);
 void        CarlNXDebugMenuDraw();
 void        CarlNXFreecamDrawHint();
+void        CarlNXBenchmarkDraw();
 
 // what the streaming holds in memory, for carlnx.log: CStreaming::ms_memoryUsed (private) is this sum, kept up to date
 // as resources load and go. Only for the line every 10 s: it goes through the whole table
@@ -2177,8 +2179,8 @@ void CHud::DrawAfterFade()
     {
 #ifdef __SWITCH__
         CarlNXHudEnsurePrefs();
-        // a Freecam picture has neither; the FPS are still counted, for the telemetry line
-        const bool cleanPicture  = CarlNXFreecamHidesHud() && !g_carlNXDebugMenuOpen;
+        // a Freecam picture and the benchmark have neither; the FPS are still counted, for the telemetry line
+        const bool cleanPicture  = (CarlNXFreecamHidesHud() && !g_carlNXDebugMenuOpen) || CarlNXBenchmarkIsActive();
         const bool drawWatermark = CarlNXHudShowWatermark() && !cleanPicture;
         const bool drawFps       = CarlNXHudShowFps() && !cleanPicture;
         if (CarlNXHudShowFps() || g_carlNXDebugMenuOpen)
@@ -2219,7 +2221,7 @@ void CHud::DrawAfterFade()
 #ifdef GTASA_NRO_VERSION_STR
                 CFont::PrintString(SCALE_HUD_X(14.0f), SCALE_HUD_Y(10.0f), (char *)"CARLNX v" GTASA_NRO_VERSION_STR " ~r~BETA");
 #else
-                CFont::PrintString(SCALE_HUD_X(14.0f), SCALE_HUD_Y(10.0f), (char *)"CARLNX v0.4.1 ~r~BETA");
+                CFont::PrintString(SCALE_HUD_X(14.0f), SCALE_HUD_Y(10.0f), (char *)"CARLNX v0.9.0 ~r~BETA");
 #endif
             }
             if (drawFps)
@@ -2333,6 +2335,13 @@ void CHud::DrawAfterFade()
         return;
 
 #ifdef __SWITCH__
+    if (CarlNXBenchmarkIsActive())
+    {
+        CFont::RenderFontBuffer();
+        if (!FrontEndMenuManager.m_field5c)
+            CarlNXBenchmarkDraw();
+        return;
+    }
     if (CarlNXFreecamHidesHud())
     {
         CFont::RenderFontBuffer();

@@ -13,6 +13,10 @@
 // InitUserDirectories, not in Android: PC calls it where Android calls CFileMgr::SetDirMyDocuments
 #include "../win/osw.h"
 
+#ifdef __SWITCH__
+void CarlNXFreecamEnd(const char *reason, bool restoreCamera);  // CarlNXDebugMenu.cpp
+#endif
+
 C_PcSave PcSaveHelper;
 // in .bss here, where Android initialises it to "GTASAsf"
 char DefaultPCSaveFileName[MAX_PATH];
@@ -34,6 +38,8 @@ Int8 C_PcSave::SaveSlot(int8 SlotNum)
 {
 #ifdef __SWITCH__
     PortSwitchLog("[Save] SaveSlot(%d) started", (int)(SlotNum + 1));
+    // the save holds the time scale and the camera's settings: none of Freecam's may be among them
+    CarlNXFreecamEnd("a save is written", true);
 #endif
     CGenericGameStorage::MakeValidSaveName(SlotNum);
     PcSaveHelper.ErrorCode = NO_ERR_SUCCESS;

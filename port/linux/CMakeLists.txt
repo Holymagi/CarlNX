@@ -247,7 +247,7 @@ target_link_options(gtasa_port_flags INTERFACE ${GTASA_ARCH_OPTIONS})
 if(DEFINED ENV{DEVKITPRO})
   set(GTASA_NRO_TITLE "CarlNX - GTA San Andreas" CACHE STRING "The Switch homebrew's title (nacp)")
   set(GTASA_NRO_AUTHOR "Holymagi" CACHE STRING "The Switch homebrew's author (nacp)")
-  set(GTASA_NRO_VERSION "0.4.1" CACHE STRING "The Switch homebrew's version (nacp)")
+  set(GTASA_NRO_VERSION "0.9.0" CACHE STRING "The Switch homebrew's version (nacp)")
   set(GTASA_NRO_ICON "${ROOT}/port/switch/icon.jpg" CACHE FILEPATH "The Switch homebrew's icon (256x256 jpg)")
   option(CARLNX_EAX_WATERMARK "Embed CarlNX custom EAX intro watermark splash screen (Switch)" OFF)
   target_include_directories(gtasa_port_flags SYSTEM INTERFACE "$ENV{DEVKITPRO}/portlibs/switch/include"
@@ -624,10 +624,30 @@ if(DEFINED ENV{DEVKITPRO})
       VERBATIM)
     list(APPEND SWITCH_SPLASH_GENERATED_HDRS "${SWITCH_SPLASH_EAX_HDR}")
   endif()
+  # the Controller Setup screen's two pictures (platform/switch_controller_sprites.cpp)
+  set(SWITCH_CONTROLLER_HDRS "")
+  foreach(controller Handheld Pro)
+    string(TOLOWER ${controller} controller_lower)
+    set(controller_png "${CMAKE_CURRENT_SOURCE_DIR}/assets/controller_setup/switch_${controller_lower}.png")
+    set(controller_hdr "${SWITCH_SPLASH_GEN_DIR}/controller_${controller_lower}_png.h")
+    add_custom_command(OUTPUT "${controller_hdr}"
+      COMMAND ${Python3_EXECUTABLE} "${CMAKE_CURRENT_SOURCE_DIR}/tools/embed_splash.py"
+              "${controller_png}" "${controller_hdr}" kController${controller}Png
+      DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/tools/embed_splash.py" "${controller_png}"
+      COMMENT "Embedding the Controller Setup picture switch_${controller_lower}.png"
+      VERBATIM)
+    list(APPEND SWITCH_CONTROLLER_HDRS "${controller_hdr}")
+  endforeach()
+  # against the port's own libpng and zlib, with their build's options (gtasa_thirdparty), not portlibs'
+  set_property(SOURCE platform/switch_controller_sprites.cpp APPEND PROPERTY INCLUDE_DIRECTORIES
+               ${THIRDPARTY_OUT}/libpng-1.0.12 ${THIRDPARTY_OUT}/zlib-1.1.3)
+  set_property(SOURCE platform/switch_controller_sprites.cpp APPEND PROPERTY COMPILE_DEFINITIONS
+               PNG_USER_MEM_SUPPORTED PNG_NO_STDIO PNG_NO_PROGRESSIVE_READ PNG_NO_WRITE_tIME)
   list(APPEND PLATFORM_SOURCES platform/switch_boot.c platform/switch_diag.c platform/switch_saltynx.c
        platform/switch_upload_pool.c
        platform/switch_splash_jpeg.cpp
-       ${SWITCH_SPLASH_GENERATED_HDRS})
+       platform/switch_controller_sprites.cpp
+       ${SWITCH_SPLASH_GENERATED_HDRS} ${SWITCH_CONTROLLER_HDRS})
 endif()
 add_library(gtasa_platform OBJECT ${PLATFORM_SOURCES})
 if(DEFINED ENV{DEVKITPRO})

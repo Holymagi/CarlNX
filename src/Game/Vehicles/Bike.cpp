@@ -1923,7 +1923,7 @@ void CBike::ProcessControl()
                 uint8 nFreq = MIN(150.0f, fTempMoveSpeed / m_fMass * fSurfaceShakePad * 400000.0f + 40.0f);
                 uint16 nLength = 5000.0f * CTimer::GetTimeStep() / nFreq;
 #ifdef __SWITCH__
-                PortSwitchRumbleHint(5);
+                PortSwitchRumbleHint(6);  // SWITCH_RUMBLE_SURFACE
 #endif
                 CPad::GetPad(0)->StartShake(nLength, nFreq, 0);
             }

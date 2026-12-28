@@ -1295,6 +1295,44 @@ extern "C" int CarlNXGyroAimTurn(float fov, float *outBeta, float *outAlpha)
     return yaw != 0.0f || pitch != 0.0f;
 }
 
+// ---- the Controller Setup screen (v0.9.0; settings.ini's ControllerType, CameraSensitivity,
+// AimSensitivity and VibrationStrength) ----
+static int s_switchControllerType = 0;  // 0 AUTO, 1 JOY-CON, 2 PRO CONTROLLER: what the menus show, not what's read
+static int s_switchCameraSensitivityPct = 100;
+static int s_switchAimSensitivityPct = 100;
+static int s_switchVibrationStrengthPct = 75;
+
+static int ClampSwitchSensitivity(int pct)
+{
+    return pct < 50 ? 50 : pct > 200 ? 200 : pct;
+}
+
+extern "C" int CarlNXGetSwitchControllerType(void) { return s_switchControllerType; }
+extern "C" void CarlNXSetSwitchControllerType(int type) { s_switchControllerType = type >= 0 && type <= 2 ? type : 0; }
+
+// the controller the menus show: with AUTO, the one in use now
+extern "C" int CarlNXSwitchShowsProController(void)
+{
+    if (s_switchControllerType == 0)
+        return PortSwitchIsProController();
+    return s_switchControllerType == 2 ? 1 : 0;
+}
+
+// The right stick's turn of the camera on foot and in vehicles, and of the aiming and scope cameras (Camera.cpp). At
+// 100% they are the game's own
+extern "C" int CarlNXGetSwitchCameraSensitivityPercent(void) { return s_switchCameraSensitivityPct; }
+extern "C" void CarlNXSetSwitchCameraSensitivityPercent(int pct) { s_switchCameraSensitivityPct = ClampSwitchSensitivity(pct); }
+extern "C" int CarlNXGetSwitchAimSensitivityPercent(void) { return s_switchAimSensitivityPct; }
+extern "C" void CarlNXSetSwitchAimSensitivityPercent(int pct) { s_switchAimSensitivityPct = ClampSwitchSensitivity(pct); }
+
+// 50, 75 or 100: LOW, NORMAL, STRONG
+extern "C" int CarlNXGetSwitchVibrationStrengthPercent(void) { return s_switchVibrationStrengthPct; }
+extern "C" void CarlNXSetSwitchVibrationStrengthPercent(int pct)
+{
+    s_switchVibrationStrengthPct = pct < 63 ? 50 : pct < 88 ? 75 : 100;
+    PortSwitchRumbleSetStrength(s_switchVibrationStrengthPct);
+}
+
 static void RescaleSwitchStickRadial2D(float rawX, float rawY, float dzInner, float dzOuter,
                                        float curveWeight, float *outX, float *outY)
 {
@@ -2517,6 +2555,16 @@ int main(int argc, char **argv)
         int savedDeadzone = 14;
         if (PortSettingsGetInt(SETTINGS_SECTION, "StickDeadzone", &savedDeadzone))
             CarlNXSetSwitchStickDeadzonePercent(savedDeadzone);
+        int savedValue = 0;
+        if (PortSettingsGetInt(SETTINGS_SECTION, "ControllerType", &savedValue))
+            CarlNXSetSwitchControllerType(savedValue);
+        if (PortSettingsGetInt(SETTINGS_SECTION, "CameraSensitivity", &savedValue))
+            CarlNXSetSwitchCameraSensitivityPercent(savedValue);
+        if (PortSettingsGetInt(SETTINGS_SECTION, "AimSensitivity", &savedValue))
+            CarlNXSetSwitchAimSensitivityPercent(savedValue);
+        if (!PortSettingsGetInt(SETTINGS_SECTION, "VibrationStrength", &savedValue))
+            savedValue = CarlNXGetSwitchVibrationStrengthPercent();
+        CarlNXSetSwitchVibrationStrengthPercent(savedValue);
 
         static const char *const mapNames[2][2] = {{"ButtonMapModernFoot", "ButtonMapModernCar"},
                                                    {"ButtonMapPS2Foot", "ButtonMapPS2Car"}};

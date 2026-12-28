@@ -313,7 +313,8 @@ void LogSettingsAudit()
 {
     static const char *const names[] = {"Renderer", "FrameLimit", "FXAA", "ControllerLayout", "StickDeadzone",
                                         "GyroAim", "GyroSensitivity", "GyroInvertY",
-                                        "Vibration", "ShowFPS", "ShowWatermark", "DbgActionLog", "SaltyNXOverlay",
+                                        "ControllerType", "CameraSensitivity", "AimSensitivity",
+                                        "Vibration", "VibrationStrength", "ShowFPS", "ShowWatermark", "DbgActionLog", "SaltyNXOverlay",
                                         "WalkmanEnabled", "WalkmanStation", "ButtonMapModernFoot",
                                         "ButtonMapModernCar", "ButtonMapPS2Foot", "ButtonMapPS2Car",
                                         "StreamingBudgetMB"};
@@ -491,6 +492,26 @@ extern "C" bool PortSwitchLogDue(unsigned count)
     while (count >= 10 && count % 10 == 0)
         count /= 10;
     return count == 1;
+}
+
+// a report the player asked for (the benchmark's), added to the end of a file in the port's own folder, the one above
+// PortUserDirectory's. One short write on the main thread, never while something is measured. 1 when it is written
+extern "C" int PortSwitchAppendReport(const char *name, const char *text)
+{
+    std::string path = PortUserDirectory();
+    const size_t slash = path.rfind('/');
+    if (slash != std::string::npos)
+        path.erase(slash);
+    path += "/";
+    path += name;
+    FILE *file = fopen(path.c_str(), "ab");
+    if (!file) {
+        PortSwitchLogWarn("[FS] %s: can't be opened (errno=%d)", name, errno);
+        return 0;
+    }
+    const size_t size = strlen(text);
+    const bool written = fwrite(text, 1, size, file) == size;
+    return fclose(file) == 0 && written ? 1 : 0;
 }
 
 // CPool::New with no slot left (Templates/Pool.h). `type` is New's signature, which names the pool's class
