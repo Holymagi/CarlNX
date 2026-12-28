@@ -590,11 +590,14 @@ class ModPackage:
         try:
             with open(os.path.join(root, self.MANIFEST_NAME), "r", encoding="utf-8-sig") as f:
                 data = json.load(f)
-            if data["schema_version"] != 1:
+            if data["schema_version"] not in (1, 2):
                 raise ValueError(f"schema_version {data['schema_version']}")
             self.version = str(data["version"])
+            # Skema 2: satu paket untuk beberapa versi CarlNX, jadi tidak terikat ke satu gta_sa.nro. Loader sendiri yang
+            # menolak symbols dari build lain, lalu game berjalan tanpa mod
             self.game_hashes = {
-                name: self._checked_hash(data["game"][name]) for name in ("gta_sa.nro", "gta_sa.elf.symbols.txt")
+                name: self._checked_hash(data["game"][name]) if data["schema_version"] == 1 else None
+                for name in ("gta_sa.nro", "gta_sa.elf.symbols.txt")
             }
             self.files = {self._checked_path(e["path"]): self._checked_hash(e["sha256"]) for e in data["files"]}
             if self.LOADER_PATH not in self.files or not any(p in self.files for p in self.PLUGIN_FOLDERS):
@@ -619,7 +622,8 @@ class ModPackage:
 
     def verify_game(self, nro_path: Optional[str], symbols_path: Optional[str]) -> None:
         for name, path in (("gta_sa.nro", nro_path), ("gta_sa.elf.symbols.txt", symbols_path)):
-            if not path or not os.path.isfile(path) or sha256_file(path) != self.game_hashes[name]:
+            expected = self.game_hashes[name]
+            if not path or not os.path.isfile(path) or (expected and sha256_file(path) != expected):
                 raise ModPackageError("mods_wrong_game", version=self.version, name=name)
 
     def plan_copy(self, target_dir: str) -> Tuple[List[Tuple[str, str]], List[str]]:
