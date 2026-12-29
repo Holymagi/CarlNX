@@ -22,6 +22,9 @@
 #include "../OSWrapper/OS_BASE/OS/OSSystem.h"
 #include "fxaa_glsl.h"
 #include "renderer_glue.h"
+#ifdef __SWITCH__
+#include "upscale_glsl.h"
+#endif
 
 // EGL's, which RQES2State asks for an extension's function: SDL's context gives it
 #if defined(_WIN32)
@@ -666,6 +669,233 @@ bool BlitThroughRamp(GLuint source, int x, int y, int width, int height, GLenum 
 }
 
 }  // namespace
+
+#ifdef __SWITCH__
+// ---- the Debug Menu's upscaler (CarlNX v0.9.1) ----
+//
+// The scene is drawn again through a shader once all of it is in the back buffer and before the HUD, menus and text
+// are (rwmbr_os.cpp's PortSceneEnd), which so stay as they are. Nothing is made until a mode is chosen; what one made
+// is freed when the mode changes or goes OFF, and takes the back buffer's size again when that changes.
+
+namespace {
+
+// The GL state the render queue keeps, saved here and put back at the end of the scope; in between, a draw writes all
+// of its target's colour and leaves its alpha
+class KeptState
+{
+public:
+    KeptState()
+    {
+        glGetIntegerv(GL_ACTIVE_TEXTURE, &active);
+        glActiveTexture(GL_TEXTURE0);
+        glGetIntegerv(GL_TEXTURE_BINDING_2D, &texture);
+        glGetIntegerv(GL_CURRENT_PROGRAM, &program);
+        glGetIntegerv(GL_ARRAY_BUFFER_BINDING, &buffer);
+        for (int i = 0; i < NUM_CAPS; i++) {
+            enabledCaps[i] = glIsEnabled(caps[i]);
+            glDisable(caps[i]);
+        }
+        glGetBooleanv(GL_COLOR_WRITEMASK, colourMask);
+        glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_FALSE);
+        glGetIntegerv(GL_MAX_VERTEX_ATTRIBS, &numAttributes);
+        if (numAttributes > MAX_ATTRIBUTES)
+            numAttributes = MAX_ATTRIBUTES;
+        for (int i = 0; i < numAttributes; i++) {
+            glGetVertexAttribiv(i, GL_VERTEX_ATTRIB_ARRAY_ENABLED, &enabledAttributes[i]);
+            if (enabledAttributes[i])
+                glDisableVertexAttribArray(i);
+        }
+        glGetVertexAttribiv(0, GL_VERTEX_ATTRIB_ARRAY_SIZE, &size0);
+        glGetVertexAttribiv(0, GL_VERTEX_ATTRIB_ARRAY_TYPE, &type0);
+        glGetVertexAttribiv(0, GL_VERTEX_ATTRIB_ARRAY_NORMALIZED, &normalized0);
+        glGetVertexAttribiv(0, GL_VERTEX_ATTRIB_ARRAY_STRIDE, &stride0);
+        glGetVertexAttribiv(0, GL_VERTEX_ATTRIB_ARRAY_BUFFER_BINDING, &buffer0);
+        glGetVertexAttribPointerv(0, GL_VERTEX_ATTRIB_ARRAY_POINTER, &pointer0);
+    }
+    ~KeptState()
+    {
+        glDisableVertexAttribArray(0);
+        glBindBuffer(GL_ARRAY_BUFFER, buffer0);
+        glVertexAttribPointer(0, size0, type0, normalized0, stride0, pointer0);
+        for (int i = 0; i < numAttributes; i++)
+            if (enabledAttributes[i])
+                glEnableVertexAttribArray(i);
+        glBindBuffer(GL_ARRAY_BUFFER, buffer);
+        glUseProgram(program);
+        glActiveTexture(GL_TEXTURE0);
+        glBindTexture(GL_TEXTURE_2D, texture);
+        glActiveTexture(active);
+        for (int i = 0; i < NUM_CAPS; i++)
+            if (enabledCaps[i])
+                glEnable(caps[i]);
+        glColorMask(colourMask[0], colourMask[1], colourMask[2], colourMask[3]);
+    }
+
+private:
+    enum { NUM_CAPS = 5, MAX_ATTRIBUTES = 32 };
+    static const GLenum caps[NUM_CAPS];
+    GLint active, texture, program, buffer, numAttributes, enabledAttributes[MAX_ATTRIBUTES];
+    GLint size0, type0, normalized0, stride0, buffer0;
+    void *pointer0;
+    GLboolean enabledCaps[NUM_CAPS], colourMask[4];
+
+    KeptState(const KeptState &);
+    KeptState &operator=(const KeptState &);
+};
+
+const GLenum KeptState::caps[NUM_CAPS] = {GL_BLEND, GL_DEPTH_TEST, GL_CULL_FACE, GL_STENCIL_TEST, GL_SCISSOR_TEST};
+
+int upscalerMode = UPSCALER_OFF;    // what the rest is for
+int upscalerBroken = UPSCALER_OFF;  // the mode that couldn't be made, until another is chosen
+int upscalerWidth, upscalerHeight;  // the back buffer's when upscalerScene was made
+GLuint upscalerProgram, upscalerQuad;
+GLuint upscalerScene, upscalerFramebuffer;  // the scene copied out of the back buffer, for the shader to read
+GLint upscalerTexel;                        // the program's u_texel
+
+GLuint MakeUpscalerShader(GLenum type, const char *source)
+{
+    GLuint shader = glCreateShader(type);
+    glShaderSource(shader, 1, &source, NULL);
+    glCompileShader(shader);
+    GLint compiled = 0;
+    glGetShaderiv(shader, GL_COMPILE_STATUS, &compiled);
+    if (!compiled) {
+        char log[512] = "";
+        glGetShaderInfoLog(shader, sizeof(log), NULL, log);
+        PortSwitchLogError("[Upscaler] a shader doesn't compile: %s", log);
+    }
+    return shader;
+}
+
+GLuint MakeUpscalerProgram(const char *fragmentSource)
+{
+    GLuint vertex = MakeUpscalerShader(GL_VERTEX_SHADER, UPSCALE_VERTEX_GLSL);
+    GLuint fragment = MakeUpscalerShader(GL_FRAGMENT_SHADER, fragmentSource);
+    GLuint program = glCreateProgram();
+    glAttachShader(program, vertex);
+    glAttachShader(program, fragment);
+    glLinkProgram(program);
+    glDeleteShader(vertex);
+    glDeleteShader(fragment);
+    GLint linked = 0;
+    glGetProgramiv(program, GL_LINK_STATUS, &linked);
+    if (!linked) {
+        glDeleteProgram(program);
+        return 0;
+    }
+    glUseProgram(program);
+    glUniform1i(glGetUniformLocation(program, "u_image"), 0);
+    return program;
+}
+
+// a texture to draw into and read, at a size; made on the first call
+bool SizeUpscalerTexture(GLuint *texture, GLuint *framebuffer, int width, int height)
+{
+    if (!*texture) {
+        glGenTextures(1, texture);
+        glGenFramebuffers(1, framebuffer);
+    }
+    glBindTexture(GL_TEXTURE_2D, *texture);
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, width, height, 0, GL_RGBA, GL_UNSIGNED_BYTE, NULL);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+    glBindFramebuffer(GL_FRAMEBUFFER, *framebuffer);
+    glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, *texture, 0);
+    return glCheckFramebufferStatus(GL_FRAMEBUFFER) == GL_FRAMEBUFFER_COMPLETE;
+}
+
+void FreeUpscaler()
+{
+    if (upscalerMode == UPSCALER_OFF)
+        return;
+    // 0, for what wasn't made, is ignored
+    glDeleteProgram(upscalerProgram);
+    glDeleteBuffers(1, &upscalerQuad);
+    glDeleteFramebuffers(1, &upscalerFramebuffer);
+    glDeleteTextures(1, &upscalerScene);
+    upscalerProgram = upscalerQuad = upscalerFramebuffer = upscalerScene = 0;
+    upscalerWidth = upscalerHeight = 0;
+    upscalerMode = UPSCALER_OFF;
+}
+
+// a mode's program and textures at the back buffer's size, if they aren't there; within a KeptState
+bool MakeUpscaler(int mode)
+{
+    if (mode != upscalerMode) {
+        FreeUpscaler();
+        upscalerMode = mode;
+        upscalerProgram = MakeUpscalerProgram(UPSCALE_CAS_GLSL);
+        if (!upscalerProgram)
+            return false;
+        upscalerTexel = glGetUniformLocation(upscalerProgram, "u_texel");
+        static const GLfloat quad[] = {-1.0f, -1.0f, 1.0f, -1.0f, -1.0f, 1.0f, 1.0f, 1.0f};
+        glGenBuffers(1, &upscalerQuad);
+        glBindBuffer(GL_ARRAY_BUFFER, upscalerQuad);
+        glBufferData(GL_ARRAY_BUFFER, sizeof(quad), quad, GL_STATIC_DRAW);
+    }
+    if (upscalerWidth == backWidth && upscalerHeight == backHeight)
+        return true;
+    while (glGetError() != GL_NO_ERROR) {
+    }
+    if (!SizeUpscalerTexture(&upscalerScene, &upscalerFramebuffer, backWidth, backHeight) ||
+        glGetError() != GL_NO_ERROR) {
+        PortSwitchLogError("[Upscaler] no texture of %dx%d", backWidth, backHeight);
+        return false;
+    }
+    upscalerWidth = backWidth;
+    upscalerHeight = backHeight;
+    PortSwitchLogInfo("[Upscaler] %s: %dx%d", PortUpscalerName(mode), backWidth, backHeight);
+    return true;
+}
+
+// the whole of a framebuffer, width x height, drawn with a program from a texture; within a KeptState
+void DrawUpscalerPass(GLuint framebuffer, int width, int height, GLuint program, GLuint texture)
+{
+    glBindFramebuffer(GL_FRAMEBUFFER, framebuffer);
+    glViewport(0, 0, width, height);
+    glUseProgram(program);
+    glBindTexture(GL_TEXTURE_2D, texture);
+    glBindBuffer(GL_ARRAY_BUFFER, upscalerQuad);
+    glVertexAttribPointer(0, 2, GL_FLOAT, GL_FALSE, 0, 0);
+    glEnableVertexAttribArray(0);
+    glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
+}
+
+}  // namespace
+
+// on the GL thread, for rqSceneEnd. The back buffer is bound after it, with its whole size as the viewport
+void PortRendererSceneEnd(int mode)
+{
+    if (mode != upscalerBroken)
+        upscalerBroken = UPSCALER_OFF;
+    if (mode == UPSCALER_OFF) {
+        FreeUpscaler();
+        return;
+    }
+    if (mode == upscalerBroken || !backFramebuffer)
+        return;
+
+    KeptState kept;
+    if (MakeUpscaler(mode)) {
+        glBindFramebuffer(GL_READ_FRAMEBUFFER, ReadableBackBuffer());
+        glBindFramebuffer(GL_DRAW_FRAMEBUFFER, upscalerFramebuffer);
+        blitFramebuffer(0, 0, backWidth, backHeight, 0, 0, backWidth, backHeight, GL_COLOR_BUFFER_BIT, GL_NEAREST);
+        glUseProgram(upscalerProgram);
+        glUniform2f(upscalerTexel, 1.0f / backWidth, 1.0f / backHeight);
+        DrawUpscalerPass(backFramebuffer, backWidth, backHeight, upscalerProgram, upscalerScene);
+    } else {
+        PortSwitchLogError("[Upscaler] %s can't run here: OFF", PortUpscalerName(mode));
+        FreeUpscaler();
+        upscalerBroken = mode;
+        PortUpscalerFailed();
+        glBindFramebuffer(GL_FRAMEBUFFER, backFramebuffer);
+        glViewport(0, 0, backWidth, backHeight);
+    }
+}
+#endif
+
 void OS_ScreenSwapBuffers()
 {
     static int frame;

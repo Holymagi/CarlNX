@@ -24,6 +24,7 @@ typedef struct
     bool        rumble;        // the motors' handles were had
     int         overlay;       // PortSwitchSaltyNXState's
     int         shaders;       // built in
+    const char *upscaler;      // PortUpscalerSavedName's
 } PcbUnitInfo;
 
 typedef enum
@@ -42,5 +43,6 @@ int PortSwitchNeededFile(int index, const char **outName);
 int PortSwitchFileIsThere(const char *name);
 // osw_linux.cpp
 int PortSwitchBuiltInShaderCount(void);
+const char *PortUpscalerSavedName(void);  // the Debug Menu's upscaler as settings.ini has it, "OFF" by default
 // switch_saltynx.c: 1 its block is in use, 0 not running or turned off, -1 still trying
 int PortSwitchSaltyNXState(void);

@@ -50,10 +50,14 @@ void PortSwitchQueryClocks(int *outCpuMHz, int *outGpuMHz, int *outMemMHz);
 int  PortSwitchAppendReport(const char *name, const char *text);
 unsigned PortSwitchAwayCount(void);
 void PortSwitchKeepShaderList(void);  // osw_linux.cpp
+int  PortUpscalerMode();  // rwmbr_os.cpp
+const char *PortUpscalerName(int mode);
 }
 #define BENCH_LOG PortSwitchLogInfo
+#define BENCH_UPSCALER PortUpscalerName(PortUpscalerMode())
 #else
 #define BENCH_LOG BenchLogLine
+#define BENCH_UPSCALER "OFF"
 static void BenchLogLine(const char *format, ...)
 {
     va_list args;
@@ -1249,8 +1253,9 @@ void WriteReport()
            (int)now.wYear, (int)now.wMonth, (int)now.wDay, (int)now.wHour, (int)now.wMinute, (int)now.wSecond);
     Append(report, sizeof(report), "Device: %s\r\n", s_deviceLine);
     Append(report, sizeof(report), "Clocks: %s\r\n", clocks);
-    Append(report, sizeof(report), "Widescreen: %s\r\nFrame Limiter: %s\r\nStreaming budget: %.0f MB\r\n",
-           GetWideScreenText(), limiter, GetRamBudgetMB());
+    Append(report, sizeof(report),
+           "Widescreen: %s\r\nFrame Limiter: %s\r\nUpscaler: %s\r\nStreaming budget: %.0f MB\r\n",
+           GetWideScreenText(), limiter, BENCH_UPSCALER, GetRamBudgetMB());
     Append(report, sizeof(report), "%-14s %8s %8s %8s %8s %8s %8s %8s %8s\r\n", "Pass", "Avg FPS", "1% Low", "Min",
            "Max", "Avg ms", "RAM MB", "Load ms", "Frames");
     for (int i = 0; i <= kPassCount; i++)
@@ -1286,8 +1291,8 @@ void WriteReport()
 #endif
     Append(report, sizeof(report), "\r\n");
 
-    BENCH_LOG("[Benchmark] device=\"%s\" clocks=\"%s\" widescreen=%s frame_limiter=%s budget=%.0fMB", s_deviceLine,
-              clocks, GetWideScreenText(), limiter, GetRamBudgetMB());
+    BENCH_LOG("[Benchmark] device=\"%s\" clocks=\"%s\" widescreen=%s frame_limiter=%s upscaler=\"%s\" budget=%.0fMB",
+              s_deviceLine, clocks, GetWideScreenText(), limiter, BENCH_UPSCALER, GetRamBudgetMB());
     for (int i = 0; i <= kPassCount; i++)
     {
         const Stats &row = s_results[i];
@@ -1629,7 +1634,8 @@ void DrawResults()
     snprintf(text, sizeof(text), "Clocks: %s", other);
     Print(320.0f, 80.0f, text, soft, 0.34f, 0.64f, ALIGN_CENTRE, 590.0f);
     GetLimiterText(other, sizeof(other));
-    snprintf(text, sizeof(text), "Widescreen: %s   -   Frame Limiter: %s", GetWideScreenText(), other);
+    snprintf(text, sizeof(text), "Widescreen: %s   -   Frame Limiter: %s   -   Upscaler: %s", GetWideScreenText(),
+             other, BENCH_UPSCALER);
     Print(320.0f, 96.0f, text, soft, 0.34f, 0.64f, ALIGN_CENTRE, 590.0f);
 
     static const char *const kColumns[7] = { "AVG FPS", "1% LOW", "MIN", "MAX", "AVG MS", "RAM MB", "LOAD MS" };

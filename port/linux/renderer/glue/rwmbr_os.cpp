@@ -553,6 +553,54 @@ void PortRendererSetFxaa(bool on)
 
 bool PortRendererFxaa() { return __atomic_load_n(&fxaa, __ATOMIC_SEQ_CST); }
 
+#ifdef __SWITCH__
+// ---- the Debug Menu's upscaler (CarlNX v0.9.1) ----
+//
+// CarlNXDebugMenu.cpp sets the mode from settings.ini's DbgUpscaler and its own row. While it's OFF, nothing is queued.
+
+namespace {
+const char *const upscalerNames[UPSCALER_COUNT] = {"OFF", "AMD CAS"};
+int upscaler = UPSCALER_OFF;  // the game's thread has it
+bool upscalerRan;             // the GL thread may have made something for it
+int upscalerFailed;           // set by the GL thread
+}  // namespace
+
+extern "C" const char *PortUpscalerName(int mode)
+{
+    return upscalerNames[mode > UPSCALER_OFF && mode < UPSCALER_COUNT ? mode : UPSCALER_OFF];
+}
+
+extern "C" int PortUpscalerMode() { return upscaler; }
+
+// any other number, such as another version's, is OFF
+extern "C" void PortUpscalerSetMode(int mode)
+{
+    upscaler = mode > UPSCALER_OFF && mode < UPSCALER_COUNT ? mode : UPSCALER_OFF;
+}
+
+// the mode before or after a mode, for the menu's row
+extern "C" int PortUpscalerNext(int mode, int direction)
+{
+    return (mode + UPSCALER_COUNT + (direction < 0 ? -1 : 1)) % UPSCALER_COUNT;
+}
+
+void PortUpscalerFailed() { __atomic_store_n(&upscalerFailed, 1, __ATOMIC_SEQ_CST); }
+
+// the game's (Main.cpp's Idle): the scene is all drawn, and the HUD comes next. The first frame that is OFF again still
+// queues the pass, which then frees what it had
+extern "C" void PortSceneEnd()
+{
+    if (upscaler == UPSCALER_OFF && !upscalerRan)
+        return;
+    if (__atomic_exchange_n(&upscalerFailed, 0, __ATOMIC_SEQ_CST))
+        upscaler = UPSCALER_OFF;
+    renderQueue->QueueCommand(rqSceneEnd);
+    renderQueue->QueueData(&upscaler, sizeof(upscaler));
+    renderQueue->ApplyQueued();
+    upscalerRan = upscaler != UPSCALER_OFF;
+}
+#endif
+
 // ---- OS_BASE/OS/OSDebug ----
 
 void OS_DebugBreak() {}

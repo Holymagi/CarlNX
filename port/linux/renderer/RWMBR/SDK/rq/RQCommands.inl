@@ -88,3 +88,6 @@ RQCOMMAND(rqShutdown, 0)
 RQCOMMAND(rqCleanup, 0)
 // PC: the port's own
 RQCOMMAND(rqTextureFromBackBuffer, sizeof(void *) + 32)
+#ifdef __SWITCH__
+RQCOMMAND(rqSceneEnd, 4)
+#endif

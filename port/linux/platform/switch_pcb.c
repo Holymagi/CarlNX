@@ -453,7 +453,7 @@ static BootLine *CheckUnit(const PcbUnitInfo *unit)
     AddLine(14, 0, "AUDIO OUTPUT CHECK", text, R_FAILED(rc));
     AddLine(15, 0, "SALTYNX OVERLAY", unit->overlay > 0 ? "OK" : unit->overlay < 0 ? "WAITING" : "OFF",
             unit->overlay == 0);
-    AddLine(16, 0, "DEBUG UPSCALER", "OFF", true);
+    AddLine(16, 0, "DEBUG UPSCALER", unit->upscaler, strcmp(unit->upscaler, "OFF") == 0);
     AddLine(17, 1, "HD RUMBLE CHECK", unit->rumble ? "OK" : "NOT FOUND", !unit->rumble);
     AddLine(18, 1, "SAVE COMPAT CHECK", "PC v1.0", false);
     return AddLine(20, 0, "BOOT WAIT TIMER", "", false);

@@ -59,6 +59,16 @@ unsigned PortRendererSamples();
 void PortRendererSetFxaa(bool on);
 bool PortRendererFxaa();
 
+#ifdef __SWITCH__
+// CarlNX v0.9.1: the Debug Menu's upscaler. rwmbr_os.cpp has the mode chosen and PortSceneEnd, which the game calls
+// between the scene and the HUD; rwmbr_gl.cpp's PortRendererSceneEnd is its pass, on the GL thread. A mode that can't
+// run is reported with PortUpscalerFailed, and is OFF from the next frame on
+enum { UPSCALER_OFF, UPSCALER_CAS, UPSCALER_COUNT };
+extern "C" const char *PortUpscalerName(int mode);
+void PortUpscalerFailed();
+void PortRendererSceneEnd(int mode);
+#endif
+
 // render_null.cpp's D3D9 device: PC's gamma ramp (CGamma::setGamma's), 256 16-bit entries a channel as D3DGAMMARAMP
 // has them, applied from the next swap on as the back buffer goes to the window (docs/linux-port.md#gamma)
 void PortRendererSetGammaRamp(const unsigned short *red, const unsigned short *green, const unsigned short *blue);

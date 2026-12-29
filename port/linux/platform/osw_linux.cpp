@@ -2194,6 +2194,15 @@ extern "C" int PortSwitchBuiltInShaderCount(void)
     return (int)(sizeof(kBuiltInShaders) / sizeof(kBuiltInShaders[0]));
 }
 
+// the boot check's (switch_pcb.c), long before the Debug Menu reads the setting
+extern "C" const char *PortUpscalerName(int mode);  // renderer/glue/rwmbr_os.cpp
+extern "C" const char *PortUpscalerSavedName(void)
+{
+    char saved[16];
+    return PortUpscalerName(
+        PortSettingsGetString(SETTINGS_SECTION, "DbgUpscaler", saved, sizeof(saved)) ? atoi(saved) : 0);
+}
+
 static bool switchShadersRead;  // the list was looked for: before that, writing one would lose it
 static int switchShadersSaved;   // how many the file has
 

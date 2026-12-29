@@ -1624,6 +1624,7 @@ void PortSwitchBootSplashGL(void *sdlWindow)
     unit.titleMode = PortSwitchQuitsToHome() != 0;
     unit.overlay   = PortSwitchSaltyNXState();
     unit.shaders   = PortSwitchBuiltInShaderCount();
+    unit.upscaler  = PortUpscalerSavedName();
     unit.rumble    = false;
     for (int i = VIB_TARGET_HANDHELD; i < NUM_VIB_TARGETS; i++)
         unit.rumble = unit.rumble || g_vib[i].ok;

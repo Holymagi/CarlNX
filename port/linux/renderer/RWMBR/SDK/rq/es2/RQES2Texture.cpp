@@ -1116,6 +1116,19 @@ void RQ_Command_rqTextureFromBackBuffer(char *&qData)
     glBindFramebuffer(GL_FRAMEBUFFER, currentTarget ? currentTarget->frameBuffer : ES2RenderTarget::backBuffer);
 }
 
+#ifdef __SWITCH__
+// CarlNX: the Debug Menu's upscaler (glue/rwmbr_gl.cpp), which leaves the back buffer bound
+void RQ_Command_rqSceneEnd(char *&qData)
+{
+    PortRendererSceneEnd(RQ_PopFromQueue<int>(qData));
+    if (currentTarget)
+    {
+        glBindFramebuffer(GL_FRAMEBUFFER, currentTarget->frameBuffer);
+        glViewport(0, 0, currentTarget->GetWidth(), currentTarget->GetHeight());
+    }
+}
+#endif
+
 void RQ_Command_rqTargetViewport(char *&qData)
 {
     int x = RQ_PopFromQueue<int>(qData);

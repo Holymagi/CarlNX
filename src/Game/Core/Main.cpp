@@ -916,6 +916,8 @@ void FrontendIdle()
 #ifdef __SWITCH__
 // CarlNX: the Switch long-frame tracer's phase marks (port/linux/platform/osw_linux.cpp)
 extern "C" void PortSwitchFrameMark(int phase);
+// CarlNX v0.9.1: the Debug Menu's upscaler (port/linux/renderer/glue/rwmbr_os.cpp), nothing while it's OFF
+extern "C" void PortSceneEnd();
 #endif
 
 void Idle(void *param)
@@ -1001,6 +1003,10 @@ void Idle(void *param)
             TheCamera.SetMotionBlurAlpha(150);
 
         TheCamera.RenderMotionBlur();
+
+#ifdef __SWITCH__
+        PortSceneEnd();
+#endif
 
         Render2dStuff();
     }
