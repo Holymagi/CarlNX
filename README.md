@@ -20,6 +20,9 @@
   <a href="https://github.com/Holymagi/GantonLauncher/releases">
     <img src="https://img.shields.io/badge/OTA%20Updater-GantonLauncher-0070D1?style=for-the-badge&logo=nintendoswitch&logoColor=white" alt="GantonLauncher">
   </a>
+  <a href="readme-dump.md">
+    <img src="https://img.shields.io/badge/Guide-Dump%20GTA%20SA%20PC%20v1.0-2EA44F?style=for-the-badge&logo=readthedocs&logoColor=white" alt="How to Dump GTA SA PC v1.0">
+  </a>
   <a href="LICENSE">
     <img src="https://img.shields.io/badge/License-GPL--3.0--or--later-orange?style=for-the-badge&logo=gnu" alt="GPL-3.0-or-later">
   </a>
@@ -34,8 +37,9 @@
 </p>
 
 <p>
+  <a href="readme-dump.md">Dump Guide</a> •
   <a href="#-download--setup">Download & Setup</a> •
-  <a href="#-current-status-v090-rc">Status</a> •
+  <a href="#-current-status-v091-beta">Status</a> •
   <a href="#-architecture--building-from-source">Build from Source</a> •
   <a href="#-mod-support-faq">Mod FAQ</a> •
   <a href="#-antivirus-notice--sha-256-checksums">SHA-256</a> •
@@ -117,10 +121,17 @@
 
 ## 🚀 Download & Setup
 
+> [!TIP]
+> **New to dumping GTA: San Andreas PC files?** Follow our step-by-step beginner guide covering **Retail DVD / CD**, **Steam**, and **Rockstar Games Launcher (RGL)**:
+>
+> [![How to Dump GTA SA PC v1.0](https://img.shields.io/badge/Beginner%20Guide-How%20to%20Dump%20GTA%20SA%20PC%20v1.0%20(DVD%20%7C%20Steam%20%7C%20RGL)-2EA44F?style=for-the-badge&logo=readthedocs&logoColor=white)](readme-dump.md)
+>
+> Also available in: [🇬🇧 English](readme-dump.md) • [🇮🇩 Bahasa Indonesia](readme-dump_ID.md) • [🇨🇳 中文](readme-dump_ZH.md) • [🇷🇺 Русский](readme-dump_RU.md)
+
 ### Requirements
 - Nintendo Switch running **Atmosphere CFW**
 - Original **GTA: San Andreas PC v1.0** game files (including all 16 `audio/streams` files, `>= 2.4 GB`)
-  - *Have a licensed 1.01, 2.0 DVD, Steam, or Rockstar Games Launcher PC copy?* Use the open-source patch-based [**Jetpack Downgrader**](https://github.com/Zalexanninev15/Jetpack-Downgrader/releases) (also linked inside the installer).
+  - *Have a licensed 1.01, 2.0 DVD, Steam, or Rockstar Games Launcher PC copy?* Follow [**`readme-dump.md`**](readme-dump.md) using the open-source patch-based [**Jetpack Downgrader**](https://github.com/Zalexanninev15/Jetpack-Downgrader/releases) (also linked inside the installer).
 - **Recommended Storage:** **A2-rated microSD** formatted as **FAT32** for optimal random-read streaming speed and HorizonOS stability.
 - *(Optional)* **SaltyNX ≥ 0.7.0** + Status Monitor Overlay / Ultrahand for live FPS & resolution telemetry (set `SaltyNXOverlay=1` in `settings.ini`).
 - Official releases distribute **`.nro` only** (firmware-independent, no keygen lock). For a HOME Menu shortcut, follow [`docs/nro-to-nsp-forwarder.md`](docs/nro-to-nsp-forwarder.md).
@@ -135,7 +146,7 @@
 > **Linux (x86-64):** [`tools/installer/build_linux.sh`](tools/installer/build_linux.sh) builds the same installer as an `.AppImage` and a `.tar.gz` (needs `podman` or `docker`).
 1. Download **`CarlNX_v0.8.1_BETA.zip`** from the [`v0.8.1` release](https://github.com/Holymagi/CarlNX/releases) and extract **`CarlNX_Installer_v0.8.1_win64.zip`** (keep `_internal/` alongside `CarlNX_Installer.exe`).
 2. Run **`CarlNX_Installer.exe`** (live **EN / ID** toggle), select your clean **GTA: San Andreas PC v1.0** folder and target `sdmc:/switch/CarlNX/` folder (optionally add MP3 User Tracks).
-   - *Note:* The installer patches the copied `models/txd/loadscs.txd` on your SD card with the CarlNX intro watermark, anti-scam notice, and Community QR (your original PC files are never modified).
+  - *Note:* The installer patches the copied `models/txd/loadscs.txd` on your SD card with the CarlNX intro watermark, anti-scam notice, and Community QR (your original PC files are never modified).
 3. Download **`gta_sa.nro`** from [**`v0.9.1 BETA`**](https://github.com/Holymagi/CarlNX/releases/tag/v0.9.1) and overwrite `sdmc:/switch/CarlNX/gta_sa.nro`.
 4. Launch **CarlNX** via **Title Takeover**!
 
@@ -344,4 +355,3 @@ All original source code and tooling in this repository are free software licens
 This license does **not** cover, and grants no rights to:
 - **Grand Theft Auto: San Andreas**: All original game executables, data, audio, and assets belong to Rockstar Games and Take-Two Interactive. Zero copyrighted game data files or ROMs are included in this repository — **strictly BYOA**.
 - **Third-party libraries, tools & assets**: Libraries in `thirdparty/` and `port/linux/movie/` (`zlib`, `libpng`, `libjpeg`, `dr_mp3`, `pl_mpeg`, etc.), `devkitPro`/`libnx`, `OpenAL Soft`, **Kenney** Switch input icons (`CC0`), and externally linked tools (such as **Jetpack Downgrader**) remain under their respective licenses.
-
