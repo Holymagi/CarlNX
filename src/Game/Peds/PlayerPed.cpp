@@ -695,6 +695,10 @@ void __stdcall EmptyPlayerPedFunction(int unused) // real name unknown: an empty
 {
 }
 
+#ifdef __SWITCH__
+bool CarlNXFreecamIsActive();  // CarlNXDebugMenu.cpp
+#endif
+
 void CPlayerPed::SetRealMoveAnim()
 {
     CAnimBlendAssociation *pWalk = RpAnimBlendClumpGetAssociation((RpClump *)m_pRwObject, ANIM_STD_WALK);
@@ -1008,7 +1012,12 @@ void CPlayerPed::SetRealMoveAnim()
 
     if (pSprint)
     {
+#ifdef __SWITCH__
+        // Freecam's tripod is a fixed camera too, but CJ is the player's there
+        if (TheCamera.Cams[TheCamera.ActiveCam].Mode == CCam::MODE_FIXED && !CarlNXFreecamIsActive())
+#else
         if (TheCamera.Cams[TheCamera.ActiveCam].Mode == CCam::MODE_FIXED)
+#endif
             pSprint->SetSpeed(0.7f);
         else
             pSprint->SetSpeed(CMaths::Max(1.0f, GetButtonSprintResults(SPRINT_ON_FOOT)));

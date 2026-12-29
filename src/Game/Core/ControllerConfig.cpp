@@ -120,6 +120,20 @@ extern "C" void CarlNXButtonMapReset(int layout, int context)
     memset(s_switchButtonMap[layout][context], 0, sizeof(s_switchButtonMap[layout][context]));
 }
 
+// whether the player has remapped any of a preset's buttons, on foot or in a vehicle
+extern "C" int CarlNXButtonMapIsCustom(int layout)
+{
+    for (int context = 0; context < CARLNX_NUM_CONTEXTS; context++)
+    {
+        for (int b = JOYBUTTON_ONE; b <= JOYBUTTON_SIXTEEN; b++)
+        {
+            if (SwitchMapButton(layout, context, b) != b)
+                return 1;
+        }
+    }
+    return 0;
+}
+
 // settings.ini's text for a map: "default", or the preset's button for each of the 16 buttons in order
 extern "C" void CarlNXButtonMapFormat(int layout, int context, char *out, int size)
 {
@@ -1351,6 +1365,10 @@ void CControllerConfigManager::UpdateJoyInConfigMenus_ButtonDown(RwInt32 ButtonP
     }
 }
 
+#ifdef __SWITCH__
+bool CarlNXFreecamOwnsJoyButton(int button);  // CarlNXDebugMenu.cpp
+#endif
+
 void CControllerConfigManager::AffectControllerStateOn_ButtonDown(RwInt32 ButtonPress, eControllerType ControllerType)
 {
     bool CanUpdate = true;
@@ -1364,6 +1382,10 @@ void CControllerConfigManager::AffectControllerStateOn_ButtonDown(RwInt32 Button
     {
         if (ButtonPress == NO_JOYBUTTONS)
             CanUpdate = false;
+#ifdef __SWITCH__
+        if (CarlNXFreecamOwnsJoyButton(ButtonPress))
+            CanUpdate = false;  // whatever the player has on it
+#endif
     }
     if (ControllerType == MOUSE)
     {

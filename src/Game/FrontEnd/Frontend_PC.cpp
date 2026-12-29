@@ -489,9 +489,7 @@ static void SetFxaaSetting(bool8 on) { WriteRegistryString("FXAA", on ? "1" : "0
 
 #ifdef __SWITCH__
 extern "C" {
-void PortSwitchRumbleTrigger(int profile, float intensity, int durationMs);
-void PortSwitchRumbleUpdate(int allowVibration);
-void PortSwitchRumbleStop(void);
+void PortSwitchRumblePreview(void);
 int  CarlNXGetSwitchControlLayout(void);
 void CarlNXSetSwitchControlLayout(int layout);
 int  CarlNXGetSwitchStickDeadzonePercent(void);
@@ -509,6 +507,15 @@ int  CarlNXGetButtonForActionInContext(int action, int context);
 int  CarlNXButtonMapAssign(int context, int action, int physical);
 void CarlNXButtonMapReset(int layout, int context);
 void CarlNXButtonMapFormat(int layout, int context, char *out, int size);
+int  CarlNXGetSwitchControllerType(void);
+void CarlNXSetSwitchControllerType(int type);
+int  CarlNXSwitchShowsProController(void);
+int  CarlNXGetSwitchCameraSensitivityPercent(void);
+void CarlNXSetSwitchCameraSensitivityPercent(int pct);
+int  CarlNXGetSwitchAimSensitivityPercent(void);
+void CarlNXSetSwitchAimSensitivityPercent(int pct);
+int  CarlNXGetSwitchVibrationStrengthPercent(void);
+void CarlNXSetSwitchVibrationStrengthPercent(int pct);
 void PortSwitchLogInfo(const char *format, ...) __attribute__((format(printf, 1, 2)));
 }
 
@@ -656,6 +663,47 @@ static void CycleSwitchGyroSensitivity(int step)
     SaveSwitchGyroSettings(CarlNXGetSwitchGyroAim(), pct, CarlNXGetSwitchGyroInvertY());
 }
 
+// ---- the Controller Setup screen's settings (v0.9.0), in settings.ini only too ----
+static void SaveSwitchControllerSetting(const char *name, int value)
+{
+    char buf[16];
+    sprintf(buf, "%d", value);
+    WriteRegistryString(name, buf);
+    PortSwitchLogInfo("[Controls] %s=%s", name, buf);
+}
+
+static void SetSwitchControllerSettings(int type, int cameraSensitivity, int aimSensitivity, int vibrationStrength)
+{
+    CarlNXSetSwitchControllerType(type);
+    CarlNXSetSwitchCameraSensitivityPercent(cameraSensitivity);
+    CarlNXSetSwitchAimSensitivityPercent(aimSensitivity);
+    CarlNXSetSwitchVibrationStrengthPercent(vibrationStrength);
+    SaveSwitchControllerSetting("ControllerType", CarlNXGetSwitchControllerType());
+    SaveSwitchControllerSetting("CameraSensitivity", CarlNXGetSwitchCameraSensitivityPercent());
+    SaveSwitchControllerSetting("AimSensitivity", CarlNXGetSwitchAimSensitivityPercent());
+    SaveSwitchControllerSetting("VibrationStrength", CarlNXGetSwitchVibrationStrengthPercent());
+}
+
+// 50 to 200% by 10, round again past either end
+static int GetNextSwitchSensitivity(int pct, int step)
+{
+    pct = (pct + 5) / 10 * 10 + (step < 0 ? -10 : 10);
+    return pct > 200 ? 50 : pct < 50 ? 200 : pct;
+}
+
+// How far below an option's y a tap picks it: MENU_OPTION_HOVER_HEIGHT, less where the next option is nearer
+static int GetSwitchOptionHoverHeight(int screen, int option)
+{
+    int height = MENU_OPTION_HOVER_HEIGHT;
+    if (option + 1 < NUM_MENU_ENTRIES && aScreens[screen].m_aEntries[option + 1].m_nAction != MENUOPT_NONE)
+    {
+        const int gap = aScreens[screen].m_aEntries[option + 1].m_nY - aScreens[screen].m_aEntries[option].m_nY;
+        if (gap > 0 && gap < height)
+            height = gap;
+    }
+    return height;
+}
+
 bool8 GetSwitchVibrationSetting()
 {
     char value[16];
@@ -763,14 +811,59 @@ bool8 CMenuManager::ProcessPCMenuOptions(int8 LeftRight, bool8 EnterMenuOption)
         else
         {
             // Short tactile confirmation pulse when toggled ON in the menu
-            PortSwitchRumbleTrigger(0, 0.45f, 90);
-            PortSwitchRumbleUpdate(1);
+            PortSwitchRumblePreview();
         }
         break;
     case MENUOPT_SWITCH_CONTROL_LAYOUT:
         ApplyAndSaveSwitchControlLayout(CarlNXGetSwitchControlLayout() == 0 ? 1 : 0);
         SaveSettings();
         break;
+    case MENUOPT_SWITCH_CONTROLLER_TYPE:
+        m_ControlMethod = CONTROL_METHOD_JOYPAD;
+        CCamera::m_bUseMouse3rdPerson = false;
+        CarlNXSetSwitchControllerType((CarlNXGetSwitchControllerType() + (LeftRight < 0 ? 2 : 1)) % 3);
+        SaveSwitchControllerSetting("ControllerType", CarlNXGetSwitchControllerType());
+        break;
+    case MENUOPT_SWITCH_CAMERA_SENSITIVITY:
+        CarlNXSetSwitchCameraSensitivityPercent(
+            GetNextSwitchSensitivity(CarlNXGetSwitchCameraSensitivityPercent(), LeftRight));
+        SaveSwitchControllerSetting("CameraSensitivity", CarlNXGetSwitchCameraSensitivityPercent());
+        break;
+    case MENUOPT_SWITCH_AIM_SENSITIVITY:
+        CarlNXSetSwitchAimSensitivityPercent(
+            GetNextSwitchSensitivity(CarlNXGetSwitchAimSensitivityPercent(), LeftRight));
+        SaveSwitchControllerSetting("AimSensitivity", CarlNXGetSwitchAimSensitivityPercent());
+        break;
+    case MENUOPT_SWITCH_SWAP_STICK_AXES:
+    {
+        // OFF, LEFT, RIGHT, BOTH: gta_sa.set's two settings, as PC has them
+        int swap = (m_PrefsJoyLeftAxisInvert ? 1 : 0) + (m_PrefsJoyRightAxisInvert ? 2 : 0);
+        swap = (swap + (LeftRight < 0 ? 3 : 1)) % 4;
+        m_PrefsJoyLeftAxisInvert  = (swap & 1) != 0;
+        m_PrefsJoyRightAxisInvert = (swap & 2) != 0;
+        SaveSettings();
+        break;
+    }
+    case MENUOPT_SWITCH_INVERT_LEFT_STICK:
+    {
+        // OFF, X, Y, BOTH: gta_sa.set's two settings, as PC has them
+        int invert = (m_PrefsJoyLeftXInvert ? 1 : 0) + (m_PrefsJoyLeftYInvert ? 2 : 0);
+        invert = (invert + (LeftRight < 0 ? 3 : 1)) % 4;
+        m_PrefsJoyLeftXInvert = (invert & 1) != 0;
+        m_PrefsJoyLeftYInvert = (invert & 2) != 0;
+        SaveSettings();
+        break;
+    }
+    case MENUOPT_SWITCH_VIBRATION_STRENGTH:
+    {
+        // LOW 50%, NORMAL 75%, STRONG 100%, each with a pulse to feel it by
+        int strength = CarlNXGetSwitchVibrationStrengthPercent() + (LeftRight < 0 ? -25 : 25);
+        CarlNXSetSwitchVibrationStrengthPercent(strength > 100 ? 50 : strength < 50 ? 100 : strength);
+        SaveSwitchControllerSetting("VibrationStrength", CarlNXGetSwitchVibrationStrengthPercent());
+        if (m_PrefsUseVibration)
+            PortSwitchRumblePreview();
+        break;
+    }
     case MENUOPT_SWITCH_GYRO_AIM:
         SaveSwitchGyroSettings(!CarlNXGetSwitchGyroAim(), CarlNXGetSwitchGyroSensitivityPercent(),
                                CarlNXGetSwitchGyroInvertY());
@@ -941,6 +1034,7 @@ bool8 CMenuManager::ProcessPCMenuOptions(int8 LeftRight, bool8 EnterMenuOption)
             CarlNXSetSwitchStickDeadzonePercent(14);
             WriteRegistryString("StickDeadzone", "14");
             SetSwitchVibrationSetting(true);
+            SetSwitchControllerSettings(0, 100, 100, 75);
             ResetAllSwitchButtonMaps();
 #endif
             ControlsManager.ReinitControls();
@@ -955,10 +1049,14 @@ bool8 CMenuManager::ProcessPCMenuOptions(int8 LeftRight, bool8 EnterMenuOption)
         SetHelperText(HELPER_DEFAULTS);
         break;
     case MENUOPT_JUMP_MOUSEJOYPAD:
+#ifdef __SWITCH__
+        SwitchToNewScreen(SCR_CONTROLLER_JOYPADSETTINGS);
+#else
         if (m_ControlMethod == CONTROL_METHOD_JOYPAD)
             SwitchToNewScreen(SCR_CONTROLLER_JOYPADSETTINGS);
         else
             SwitchToNewScreen(SCR_CONTROLLER_MOUSESETTINGS);
+#endif
         break;
     case MENUOPT_JUMP_CONTROLS_FOOT:
         RedefiningControls = REDEFINE_FOOT;
@@ -2812,10 +2910,25 @@ void CMenuManager::DrawControllerSetupScreen()
     CFont::SetColor(HudColour.GetRGBA(HUD_COLOUR_LIGHTBLUE));
     CFont::SetOrientation(FO_RIGHT);
 
+#ifdef __SWITCH__
+    {
+        // the controller in use for PC's "Joypad", narrower where the screen's name (below, on the left) is a long one
+        char *pName = (char *)(CarlNXSwitchShowsProController() ? "Pro Controller" : "Joy-Con");
+        const float titleWidth =
+            CFont::GetStringWidth(TheText.Get(RedefiningControls == REDEFINE_FOOT ? "FET_CFT" : "FET_CCR"), true, false);
+        const float room  = RsGlobal.screenWidth - StretchX(48.0f + 48.0f + 16.0f) - titleWidth;
+        const float width = CFont::GetStringWidth(pName, true, false);
+        if (width > room)
+            CFont::SetScale(StretchSizeX(0.9f) * (room > width * 0.5f ? room / width : 0.5f), StretchY(1.7f));
+        CFont::PrintString(RsGlobal.screenWidth - StretchX(48.0f), StretchY(11.0f), pName);
+        CFont::SetScale(StretchSizeX(0.9f), StretchY(1.7f));
+    }
+#else
     if (m_ControlMethod == CONTROL_METHOD_MOUSE_KEYBOARD)
         CFont::PrintString(RsGlobal.screenWidth - StretchX(48.0f), StretchY(11.0f), TheText.Get("FET_SCN"));
     else
         CFont::PrintString(RsGlobal.screenWidth - StretchX(48.0f), StretchY(11.0f), TheText.Get("FET_CCN"));
+#endif
 
     CFont::SetOrientation(FO_LEFT);
 
@@ -2970,7 +3083,12 @@ void CMenuManager::UserInput()
                 TheText.Get(aScreens[CurrentScreen].m_aEntries[OptionLoop].m_szName), true, false);
 
             if (MousePosY > StretchY(aScreens[CurrentScreen].m_aEntries[OptionLoop].m_nY) &&
+#ifdef __SWITCH__
+                MousePosY < StretchY(aScreens[CurrentScreen].m_aEntries[OptionLoop].m_nY +
+                                     GetSwitchOptionHoverHeight(CurrentScreen, OptionLoop)))
+#else
                 MousePosY < StretchY(aScreens[CurrentScreen].m_aEntries[OptionLoop].m_nY + MENU_OPTION_HOVER_HEIGHT))
+#endif
             {
                 static Int32 oldScreen = CurrentScreen;
 

@@ -790,6 +790,19 @@ void CTaskSimpleFight::SetPlayerMoveAnim(CPlayerPed *pPlayerPed)
     m_nNextCommand = MCOMMAND_IDLE;
 }
 
+#ifdef __SWITCH__
+extern "C" void CarlNXPlayerRumble(int profile, float intensity);  // Pad.cpp
+
+// the controller's kick for a blow of the player's that lands, harder with something in the hand
+static void RumbleForBlow(CPed *pPed, float scale)
+{
+    if (pPed != FindPlayerPed())
+        return;
+    const float intensity = pPed->GetWeapon()->GetWeaponType() == WEAPONTYPE_UNARMED ? 0.45f : 0.9f;
+    CarlNXPlayerRumble(7, intensity * scale);  // platform.h's SWITCH_RUMBLE_MELEE
+}
+#endif
+
 CPed *CTaskSimpleFight::FightHitPed(CPed *pPed, CPed *pHitPed, CVector &vecHitPoint, CVector &vecDelta,
                                     int16 nColPieceType)
 {
@@ -801,6 +814,9 @@ CPed *CTaskSimpleFight::FightHitPed(CPed *pPed, CPed *pHitPed, CVector &vecHitPo
         pHitPed->GetPedIntelligence()->GetTaskFighting()->BeHitWhileBlocking(pHitPed, pPed, m_nComboSet,
                                                                              m_nCurrentMove))
     {
+#ifdef __SWITCH__
+        RumbleForBlow(pPed, 0.5f);  // blocked
+#endif
         tMeleeComboSet &currentCombo = m_aComboData[m_nComboSet - MCOMBO_UNARMED_1];
         pPed->m_PedAudioEntity.AddAudioEvent(currentCombo.aAltHitSound[m_nCurrentMove], -FIGHT_BLOCKED_HIT_VOLUME_DROP,
                                              1.0f, pHitPed, 0, 0, 0);
@@ -818,6 +834,9 @@ CPed *CTaskSimpleFight::FightHitPed(CPed *pPed, CPed *pHitPed, CVector &vecHitPo
     // stores and its frame (cl records how a function in the file uses each pointer or reference parameter)
     CVector vecStrikePos = vecHitPoint + vecDelta;
     m_nContinueStrike = -1;
+#ifdef __SWITCH__
+    RumbleForBlow(pPed, 1.0f);
+#endif
 
     int nDirn = CPedGeometryAnalyser::ComputePedShotSide(*pHitPed, pPed->GetPosition());
     bool bHitPed = CWeapon::GenerateDamageEvent(pHitPed, pPed, pPed->GetWeapon()->GetWeaponType(), nStrikeDamage,
@@ -902,6 +921,9 @@ void CTaskSimpleFight::FightHitCar(CPed *pPed, CVehicle *pHitCar, CVector &vecHi
     float HealthBefore = pHitCar->m_nHealth, HealthAfter;
     float fStrikeDamage = GetStrikeDamage(pPed);
     eWeaponType weaponType = pPed->GetWeapon()->GetWeaponType();
+#ifdef __SWITCH__
+    RumbleForBlow(pPed, 1.0f);
+#endif
     if (weaponType == WEAPONTYPE_CHAINSAW)
     {
         CVector vecMoveSpeed(0.0f, 0.0f, 0.0f);
@@ -967,6 +989,9 @@ void CTaskSimpleFight::FightHitObj(CPed *pPed, CObject *pHitObj, CVector &vecHit
 {
     CVector vecNormal = vecDelta;
     float fStrikeDamage = GetStrikeDamage(pPed);
+#ifdef __SWITCH__
+    RumbleForBlow(pPed, 1.0f);
+#endif
     if (pHitObj->m_nCollisionDamageEffect >= D_EFFECT_BREAKABLE)
     {
         pHitObj->ObjectDamage(fStrikeDamage * FIGHT_OBJECT_DAMAGE_MULT, &vecHitPoint, &vecNormal, pPed,

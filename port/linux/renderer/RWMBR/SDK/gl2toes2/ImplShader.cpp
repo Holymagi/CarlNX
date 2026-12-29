@@ -505,6 +505,41 @@ void emu_ShaderListCompile(GLuint *buffer, GLuint count)
         emu_InternalDisableBlend();
 }
 
+// CarlNX v0.9.1: makes the shader of these flags ahead of its first draw, and draws a triangle of no area with it, as
+// the driver finishes a shader when it's drawn with. True if it wasn't there yet. emu_ShaderListCompile above does the
+// same for a list, but leaves its blend functions behind and its last shader selected; here neither changes
+bool emu_ShaderPrewarm(GLuint flags)
+{
+    if (!ShaderClosetInitialized)
+        InitializeShaderCloset();
+
+    const unsigned int bucket = flags & 0xff;
+    for (EmuShader *shader = EmuShader::ShaderCloset[bucket]; shader; shader = shader->nextShader)
+    {
+        if (shader->programFlags == flags)
+            return false;
+    }
+
+    RQShader *selected = EmuShader::curSelectedShader;
+    EmuShader *shader = new EmuShader(flags);
+    shader->nextShader = EmuShader::ShaderCloset[bucket];
+    EmuShader::ShaderCloset[bucket] = shader;
+    shader->Select(true);
+    emu_glBegin(GL_TRIANGLE_STRIP);
+    for (int i = 0; i < 3; i++)
+    {
+        emu_glVertex3f(0.0f, 0.0f, 0.0f);
+        emu_glTexCoord2f(0.0f, 0.0f);
+    }
+    emu_glEndInternal();
+    renderQueue->Finish();
+
+    // Select took the matrices' and lights' changes for this shader: the next draw selects its own anew, with all of it
+    EmuShader::curSelectedShader = selected;
+    curAssignedShader = NULL;
+    return true;
+}
+
 void emu_ShutdownShaders()
 {
     for (int i = 0; i < 256; i++)

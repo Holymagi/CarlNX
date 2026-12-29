@@ -17,6 +17,10 @@
 #include "../Text/messages.h"
 #include "../Text/text.h"
 
+#ifdef __SWITCH__
+bool CarlNXFreecamIsActive();  // CarlNXDebugMenu.cpp: its camera stays, a stunt jump doesn't take it
+#endif
+
 int32 CStuntJumpManager::m_iNumCompleted;
 int32 CStuntJumpManager::m_iNumJumps;
 CStuntJumpManager::JumpState CStuntJumpManager::m_jumpState;
@@ -123,8 +127,13 @@ void CStuntJumpManager::Update()
                     }
 
                     CTimer::SetTimeScale(STUNTJUMP_TIME_SCALE);
-                    TheCamera.SetCamPositionForFixedMode(mp_Active->m_vecCamera, CVector(0.0f, 0.0f, 0.0f));
-                    TheCamera.TakeControl(pVehicle, CCam::MODE_FIXED, CCamera::TRANS_JUMP_CUT, 1);
+#ifdef __SWITCH__
+                    if (!CarlNXFreecamIsActive())
+#endif
+                    {
+                        TheCamera.SetCamPositionForFixedMode(mp_Active->m_vecCamera, CVector(0.0f, 0.0f, 0.0f));
+                        TheCamera.TakeControl(pVehicle, CCam::MODE_FIXED, CCamera::TRANS_JUMP_CUT, 1);
+                    }
                 }
             }
         }
@@ -186,7 +195,10 @@ void CStuntJumpManager::Update()
             return;
 
         CTimer::SetTimeScale(1.0f);
-        TheCamera.RestoreWithJumpCut();
+#ifdef __SWITCH__
+        if (!CarlNXFreecamIsActive())
+#endif
+            TheCamera.RestoreWithJumpCut();
 
         if (m_bHitReward && !mp_Active->m_bPassed)
         {

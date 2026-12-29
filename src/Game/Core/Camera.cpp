@@ -115,6 +115,7 @@ extern float gCurDistForCam;
 #define SWITCH_GYRO_ACTIVE_TURN 0.002f  // rad a time step (about 6 degrees a second)
 
 extern "C" int CarlNXGyroAimTurn(float fov, float *outBeta, float *outAlpha);  // osw_linux.cpp
+bool CarlNXFreecamGetFov(float *pFov);  // CarlNXDebugMenu.cpp: the zoom, while Freecam is on
 
 // The gyro's turn this frame, for the aim cameras only (Process_AimWeapon, Process_M16_1stPerson and Process_Rocket). It
 // isn't added to CPad's sticks, which the follow cameras and the lock-on read as well
@@ -123,6 +124,19 @@ static bool GetSwitchGyroAimTurn(float fFov, float *pBeta, float *pAlpha)
     if (CPad::GetPad(0)->DisablePlayerControls)
         return false;
     return CarlNXGyroAimTurn(fFov, pBeta, pAlpha) != 0;
+}
+
+extern "C" int CarlNXGetSwitchCameraSensitivityPercent(void);  // osw_linux.cpp
+extern "C" int CarlNXGetSwitchAimSensitivityPercent(void);
+
+// The menu's CAMERA SENSITIVITY and AIM SENSITIVITY, on the turn a camera makes of the stick. The stick itself stays as
+// it is: the lock-on's break, the drivers' tasks and the scripts test it too
+static void ScaleSwitchStickTurn(int percent, float *pBeta, float *pAlpha)
+{
+    if (percent == 100)
+        return;
+    *pBeta *= percent * 0.01f;
+    *pAlpha *= percent * 0.01f;
 }
 #endif
 
@@ -2009,6 +2023,9 @@ void CCam::Process_1rstPersonPedOnPC(const CVector &ThisCamsTarget, float Target
                                   CTimer::GetTimeStep();
                 StickAlphaOffset = (fStickY * fStickY * CAM_LOOK_STICK_Y_SQ_SCALE) * (1.0f / 14.0f * (FOV / CAM_LOOK_RATE_FOV)) * Y_Sign *
                                    CTimer::GetTimeStep();
+#ifdef __SWITCH__
+                ScaleSwitchStickTurn(CarlNXGetSwitchCameraSensitivityPercent(), &StickBetaOffset, &StickAlphaOffset);
+#endif
             }
 
             Beta += StickBetaOffset;
@@ -2767,6 +2784,9 @@ void CCam::Process_M16_1stPerson(const CVector &ThisCamsTarget, float TargetOrie
                 StickBetaOffset = fSensitivityX * ((FOV * 0.0125f) * 0.0571428575f) * fSignX;
                 StickAlphaOffset = fSensitivityY * ((FOV * 0.0125f) * 0.0714285746f) * fSignY;
             }
+#ifdef __SWITCH__
+            ScaleSwitchStickTurn(CarlNXGetSwitchAimSensitivityPercent(), &StickBetaOffset, &StickAlphaOffset);
+#endif
 
 
             static float M16_1STPERSON_STICK_RATE_UP = 0.8f;
@@ -3141,6 +3161,9 @@ void CCam::Process_Rocket(const CVector &ThisCamsTarget, float TargetOrientation
                               CTimer::GetTimeStep() * fSignX;
             StickAlphaOffset = (fStickY * fStickY * CAM_LOOK_STICK_Y_SQ_SCALE) * ((FOV / CAM_LOOK_RATE_FOV) * 0.0714285746f) *
                                CTimer::GetTimeStep() * fSignY;
+#ifdef __SWITCH__
+            ScaleSwitchStickTurn(CarlNXGetSwitchAimSensitivityPercent(), &StickBetaOffset, &StickAlphaOffset);
+#endif
         }
 
         Beta += StickBetaOffset;
@@ -9073,6 +9096,11 @@ void CCam::Process_Fixed(const CVector &ThisCamsTarget, float TargetOrientation,
     {
         FOV = TheCamera.m_fFovForTrain;
     }
+#ifdef __SWITCH__
+    float fFreecamFov;
+    if (CarlNXFreecamGetFov(&fFreecamFov))
+        FOV = fFreecamFov;
+#endif
 
     float fCamWaterLevel = 0.0f;
     if (CWaterLevel::GetWaterLevel(Source.x, Source.y, Source.z, &fCamWaterLevel, true, NULL))
@@ -11339,6 +11367,9 @@ void CCam::Process_AimWeapon(const CVector &ThisCamsTarget, float TargetOrientat
         // by them times its time step; with even frames that's PC's turn, and at 25 fps nothing changes
         StickBetaOffset = ((5.0f / 70.0f) * (FOV * 0.0125f)) * CMaths::Abs(fStickX) * fStickX * AIMWEAPON_STICK_SENS * AIMWEAPON_STICK_SENS;
         StickAlphaOffset = ((FOV * 0.0125f) * (3.0f / 70.0f)) * CMaths::Abs(fStickY) * fStickY * AIMWEAPON_STICK_SENS * AIMWEAPON_STICK_SENS;
+#ifdef __SWITCH__
+        ScaleSwitchStickTurn(CarlNXGetSwitchAimSensitivityPercent(), &StickBetaOffset, &StickAlphaOffset);
+#endif
 
         if (CMaths::Abs(fStickX) < 2.0f && CMaths::Abs(fStickY) < 2.0f)
             fRate = AIM_WEAPON_STICK_RATE_UP;
@@ -11973,6 +12004,9 @@ void CCam::Process_FollowPed_SA(const CVector &ThisCamsTarget, float TargetOrien
                       ((FOV / CAM_LOOK_RATE_FOV) * 0.0714285746f);
     StickAlphaOffset = AIMWEAPON_STICK_SENS * AIMWEAPON_STICK_SENS * CMaths::Abs(StickAlphaOffset) *
                        StickAlphaOffset * ((FOV / CAM_LOOK_RATE_FOV) * 0.042857144f);
+#ifdef __SWITCH__
+    ScaleSwitchStickTurn(CarlNXGetSwitchCameraSensitivityPercent(), &StickBetaOffset, &StickAlphaOffset);
+#endif
 
     if (pPed->GetPedIntelligence()->GetTaskClimb())
     {
@@ -12511,6 +12545,9 @@ void CCam::Process_FollowCar_SA(const CVector &ThisCamsTarget, float TargetOrien
     float fFOVScale = FOV / CAM_LOOK_RATE_FOV;
     StickBetaOffset = CMaths::Abs(StickBetaOffset) * (fFOVScale / 14.0f) * StickBetaOffset * AIMWEAPON_STICK_SENS * AIMWEAPON_STICK_SENS;
     StickAlphaOffset = CMaths::Abs(StickAlphaOffset) * (fFOVScale * (0.6f / 14.0f)) * StickAlphaOffset * AIMWEAPON_STICK_SENS * AIMWEAPON_STICK_SENS;
+#ifdef __SWITCH__
+    ScaleSwitchStickTurn(CarlNXGetSwitchCameraSensitivityPercent(), &StickBetaOffset, &StickAlphaOffset);
+#endif
 
     bool bFixAlphaAngle = true;
     // Accepted as readable (maintainer, 2026-11-24; was FAKEMATCH #3324).

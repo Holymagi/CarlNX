@@ -1095,6 +1095,23 @@ CPedDamageResponseCalculator::~CPedDamageResponseCalculator()
 {
 }
 
+#ifdef __SWITCH__
+extern "C" void CarlNXPlayerRumble(int profile, float intensity);  // Pad.cpp
+
+// The controller's kick for what hurts the player. Fire and water hurt every frame: they'd be a drone, and don't kick
+static void RumbleForDamage(eWeaponType weaponUsed, float lost)
+{
+    static uint32 LastTime = 0;
+    if (weaponUsed == WEAPONTYPE_DROWNING || weaponUsed == WEAPONTYPE_FLAMETHROWER || weaponUsed == WEAPONTYPE_MOLOTOV)
+        return;
+    if (CTimer::GetTimeInMilliseconds() - LastTime < 120)
+        return;
+    LastTime = CTimer::GetTimeInMilliseconds();
+    const float intensity = lost / 30.0f;
+    CarlNXPlayerRumble(7, intensity < 0.2f ? 0.2f : intensity > 1.0f ? 1.0f : intensity);  // SWITCH_RUMBLE_MELEE
+}
+#endif
+
 void CPedDamageResponseCalculator::ComputeDamageResponse(CPed *pVictim, CPedDamageResponse &damageResponse,
                                                          const bool bTriggerPainAudio)
 {
@@ -1122,6 +1139,10 @@ void CPedDamageResponseCalculator::ComputeDamageResponse(CPed *pVictim, CPedDama
     }
     if (damageResponse.m_fHealthLost + damageResponse.m_fArmourLost > 0.0f)
     {
+#ifdef __SWITCH__
+        if (pVictim == FindPlayerPed())
+            RumbleForDamage(m_eWeaponUsed, damageResponse.m_fHealthLost + damageResponse.m_fArmourLost);
+#endif
         if (IsBleedingWeapon(pVictim))
             pVictim->BleedingFrames = DAMAGE_BLEEDING_FRAMES;
         if (pVictim == FindPlayerPed())

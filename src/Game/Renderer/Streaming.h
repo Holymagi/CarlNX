@@ -316,6 +316,9 @@ private:
     static bool ms_disableStreaming;
 public:
     static CStreamingInfo ms_aInfoForModel[NUM_RESOURCE_IDS];
+#if defined(__SWITCH__) || defined(CARLNX_FEATURE_COMMON)
+    static int32 CarlNXGetMemoryUsed() { return ms_memoryUsed; }  // CarlNXBenchmark.cpp's
+#endif
 private:
     static uint32 ms_imageOffsets[NUM_STREAMING_IMAGES];
     static uint32 ms_imageSizes[NUM_STREAMING_IMAGES];

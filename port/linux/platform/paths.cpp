@@ -204,19 +204,35 @@ std::string BundleFolder()
 #ifdef __SWITCH__
 // An incomplete copy of the PC files used to stop at a black screen: CText::Load, called before there's a window, never
 // ends without american.gxt. One file or more of each folder the game needs; audio isn't here, as the game runs without
+static const char *const kNeededFiles[] = {"models/gta3.img",   "models/gta_int.img",   "models/player.img",
+                                           "data/gta.dat",      "data/default.dat",     "data/script/main.scm",
+                                           "text/american.gxt", "anim/ped.ifp"};
+
+extern "C" int PortSwitchFileIsThere(const char *name)
+{
+    struct stat info;
+    return stat(ResolvePath(name).c_str(), &info) == 0 && !S_ISDIR(info.st_mode) && info.st_size > 0;
+}
+
+// for the start's error screen (switch_pcb.c). 1: there, 0: missing or empty, -1: no more of them
+extern "C" int PortSwitchNeededFile(int index, const char **outName)
+{
+    if (index < 0 || index >= (int)(sizeof(kNeededFiles) / sizeof(kNeededFiles[0])))
+        return -1;
+    *outName = kNeededFiles[index];
+    return PortSwitchFileIsThere(kNeededFiles[index]);
+}
+
 std::string PortSwitchMissingFiles()
 {
-    static const char *const names[] = {"models/gta3.img",   "models/gta_int.img",   "models/player.img",
-                                        "data/gta.dat",      "data/default.dat",     "data/script/main.scm",
-                                        "text/american.gxt", "anim/ped.ifp"};
     std::string missing;
-    for (unsigned i = 0; i < sizeof(names) / sizeof(names[0]); i++) {
-        struct stat info;
-        if (stat(ResolvePath(names[i]).c_str(), &info) == 0 && !S_ISDIR(info.st_mode) && info.st_size > 0)
+    const char *name;
+    for (int i = 0, there; (there = PortSwitchNeededFile(i, &name)) >= 0; i++) {
+        if (there)
             continue;
         if (!missing.empty())
             missing += ", ";
-        missing += names[i];
+        missing += name;
     }
     return missing;
 }

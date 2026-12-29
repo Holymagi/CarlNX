@@ -4,12 +4,13 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <sys/stat.h>
 #include <unistd.h>
 #include <malloc.h>
 #include <math.h>
 #include <time.h>
 #include <switch.h>
+
+#include "switch_pcb.h"
 
 // Naikkan transfermem nvdrv dari default 8MB ke 16MB untuk cegah crash Mesa/Nouveau saat streaming/teleport
 u32 __nx_nv_transfermem_size = 0x1000000;
@@ -18,22 +19,26 @@ u32 __nx_nv_transfermem_size = 0x1000000;
 #ifdef GTASA_NRO_VERSION
 #define GTASA_NRO_VERSION_STR GTASA_NRO_VERSION
 #else
-#define GTASA_NRO_VERSION_STR "0.4.1"
+#define GTASA_NRO_VERSION_STR "0.9.0"
 #endif
 #endif
 
 extern void PortSwitchLog(const char *format, ...);
 extern void PortSwitchLogInfo(const char *format, ...);
-extern void PortSwitchDiagCaptureStderr(void);
 extern unsigned char *PortSwitchDecodeSplashRGBA(int splashId, int *outWidth, int *outHeight);
 extern void PortSwitchFreeSplashRGBA(unsigned char *pixels);
 
 static SDL_Window *g_switchMainWindow = NULL;
 
 // ============================================================================
-// Nintendo Switch HD Rumble Subsystem (libnx HidVibrationDeviceHandle)
+// Nintendo Switch HD Rumble Subsystem (libnx HidVibrationDeviceHandle), v0.9.0. Main thread only
+//
+// Two pulses may play at once, one of each kind (a shot and an explosion), over the engine's and a passing train's
+// steady layers. Each frame the louder of them has each band of each side, and one hidSendVibrationValues sends the
+// result, only when it changed
 // ============================================================================
 
+// platform.h's PortSwitchRumbleProfile
 enum
 {
     SWITCH_RUMBLE_GENERIC      = 0,
@@ -42,7 +47,58 @@ enum
     SWITCH_RUMBLE_EXPLOSION    = 3,
     SWITCH_RUMBLE_COLLISION    = 4,
     SWITCH_RUMBLE_OFFROAD      = 5,
+    SWITCH_RUMBLE_SURFACE      = 6,
+    SWITCH_RUMBLE_MELEE        = 7,
+    SWITCH_RUMBLE_PREVIEW      = 8,
+    NUM_RUMBLE_PROFILES
 };
+
+enum
+{
+    PULSE_KICK  = 0,  // shots, blows
+    PULSE_THUMP = 1,  // explosions, crashes, the road
+    NUM_PULSES
+};
+
+typedef struct
+{
+    float lowFreq, lowFreqEnd;  // Hz, at the pulse's start and end
+    float lowAmp;               // at intensity 1, 100% strength
+    float highFreq;
+    float highAmp;
+    float floor;                // what's left of the amplitudes at intensity 0
+    int   minMs, maxMs;         // the length at intensity 0 and 1 (the generic one's is the caller's, between them)
+    int   attackMs;             // to full, from RUMBLE_ATTACK_START; 0 at once
+    int   pulse;
+} RumbleProfile;
+
+// ---- all of the tuning on hardware is here ----
+static const RumbleProfile kRumbleProfiles[NUM_RUMBLE_PROFILES] = {
+    //  low Hz           amp    high Hz amp    floor   ms        attack
+    { 130.0f, 130.0f, 0.55f, 260.0f, 0.35f, 0.25f,  50, 450,  0, PULSE_KICK  },  // GENERIC
+    { 150.0f, 150.0f, 0.25f, 310.0f, 0.55f, 0.50f,  55,  70,  0, PULSE_KICK  },  // WEAPON_LIGHT
+    { 125.0f, 125.0f, 0.70f, 250.0f, 0.65f, 0.50f, 130, 180,  0, PULSE_KICK  },  // WEAPON_HEAVY
+    {  90.0f,  75.0f, 0.95f, 190.0f, 0.45f, 0.10f, 350, 500, 25, PULSE_THUMP },  // EXPLOSION
+    {  95.0f,  95.0f, 0.80f, 210.0f, 0.40f, 0.15f, 150, 280,  0, PULSE_THUMP },  // COLLISION
+    {  90.0f,  90.0f, 0.15f, 190.0f, 0.05f, 0.25f,  45, 110,  0, PULSE_THUMP },  // OFFROAD: a kerb, a landing
+    {  85.0f,  85.0f, 0.06f, 190.0f, 0.01f, 0.25f,  60,  60,  0, PULSE_THUMP },  // SURFACE: again every frame on it
+    { 140.0f, 140.0f, 0.40f, 270.0f, 0.50f, 0.30f,  70, 110,  0, PULSE_KICK  },  // MELEE
+    { 150.0f, 150.0f, 0.45f, 300.0f, 0.60f, 1.00f,  80,  80,  0, PULSE_KICK  },  // PREVIEW: the menu's test
+};
+
+#define RUMBLE_ATTACK_START   0.6f
+#define RUMBLE_ENGINE_MAX     0.06f    // the engine's low band, with its high band half of that at most
+#define RUMBLE_TRAIN_LOW_AMP  0.35f
+#define RUMBLE_TRAIN_LOW_HZ   80.0f
+#define RUMBLE_TRAIN_HIGH_AMP 0.12f
+#define RUMBLE_TRAIN_HIGH_HZ  185.0f
+#define RUMBLE_STEADY_MS      80.0f    // the steady layers take about this long to follow a change
+#define RUMBLE_PAN_CUT        0.35f    // what the far side loses with the source right at one side
+#define RUMBLE_CAP_KNEE       0.5f     // the controllers' limits leave what's under it alone
+#define RUMBLE_SILENT         0.004f
+#define RUMBLE_MIN_SEND_MS    8        // UpdatePads may run twice in a frame
+#define RUMBLE_REFRESH_MS     250      // an unchanged value is sent again
+#define RUMBLE_GAP_MS         1000     // no update for longer: the game was away, or loading
 
 enum
 {
@@ -52,37 +108,59 @@ enum
     VIB_TARGET_JOY_DUAL  = 3,
     VIB_TARGET_JOY_LEFT  = 4,
     VIB_TARGET_JOY_RIGHT = 5,
+    NUM_VIB_TARGETS
 };
 
-static bool g_vibInited    = false;
-static bool g_okHandheld   = false;
-static bool g_okFullKey    = false;
-static bool g_okJoyDual    = false;
-static bool g_okJoyLeft    = false;
-static bool g_okJoyRight   = false;
+typedef struct
+{
+    const char              *name;
+    HidNpadIdType            id;
+    HidNpadStyleTag          style;
+    int                      count;  // of handles: left and right, or a Joy-Con on its own
+    float                    cap;    // the most it gets: a Joy-Con's rail rattles above
+    bool                     ok;
+    HidVibrationDeviceHandle handles[2];
+} RumbleTarget;
 
-static HidVibrationDeviceHandle g_vibHandheld[2];
-static HidVibrationDeviceHandle g_vibFullKey[2];
-static HidVibrationDeviceHandle g_vibJoyDual[2];
-static HidVibrationDeviceHandle g_vibJoyLeft[1];
-static HidVibrationDeviceHandle g_vibJoyRight[1];
+static RumbleTarget g_vib[NUM_VIB_TARGETS] = {
+    { "none",                HidNpadIdType_No1,      (HidNpadStyleTag)0,           0, 0.0f,  false, {{0}} },
+    { "handheld",            HidNpadIdType_Handheld, HidNpadStyleTag_NpadHandheld, 2, 0.78f, false, {{0}} },
+    { "Pro Controller",      HidNpadIdType_No1,      HidNpadStyleTag_NpadFullKey,  2, 0.95f, false, {{0}} },
+    { "dual Joy-Con",        HidNpadIdType_No1,      HidNpadStyleTag_NpadJoyDual,  2, 0.85f, false, {{0}} },
+    { "left Joy-Con alone",  HidNpadIdType_No1,      HidNpadStyleTag_NpadJoyLeft,  1, 0.85f, false, {{0}} },
+    { "right Joy-Con alone", HidNpadIdType_No1,      HidNpadStyleTag_NpadJoyRight, 1, 0.85f, false, {{0}} },
+};
 
-static int  g_activeTarget = VIB_TARGET_NONE;
-static bool g_isVibrating  = false;
-static int  g_nextHint     = SWITCH_RUMBLE_GENERIC;
+typedef struct
+{
+    int      profile;
+    float    intensity;   // 0: none
+    float    pan;         // -1 left to 1 right
+    int      durationMs;
+    bool     started;     // startMs is set by the first update that sends it, so that none misses its peak
+    uint64_t startMs;
+} RumblePulse;
 
-static int      g_impProfile = SWITCH_RUMBLE_GENERIC;
-static float    g_impIntensity = 0.0f;
-static uint64_t g_impStartMs = 0;
-static uint64_t g_impEndMs   = 0;
+static const HidVibrationValue kNeutral = { 0.0f, 160.0f, 0.0f, 320.0f };
 
-static float g_contLowAmp   = 0.0f;
-static float g_contLowFreq  = 160.0f;
-static float g_contHighAmp  = 0.0f;
-static float g_contHighFreq = 320.0f;
+static bool        g_vibInited    = false;
+static int         g_activeTarget = VIB_TARGET_NONE;
+static int         g_nextHint     = SWITCH_RUMBLE_GENERIC;
+static float       g_strength     = 0.75f;
+static RumblePulse g_pulses[NUM_PULSES];
 
-static HidVibrationValue g_lastSentVal = { 0.0f, 160.0f, 0.0f, 320.0f };
-static uint64_t          g_lastSendMs  = 0;
+// the steady layers: what this frame asks for, and what they are at
+static HidVibrationValue g_engineWanted = { 0.0f, 80.0f, 0.0f, 190.0f };
+static HidVibrationValue g_engine       = { 0.0f, 80.0f, 0.0f, 190.0f };
+static float             g_trainWanted = 0.0f, g_trainWantedPan = 0.0f;
+static float             g_train = 0.0f, g_trainPan = 0.0f;
+
+static bool              g_isVibrating = false;  // the last value sent isn't neutral
+static bool              g_zeroAgain   = false;  // neutral is sent a second time, and then nothing more
+static HidVibrationValue g_lastSent[2];
+static uint64_t          g_lastSendMs   = 0;
+static uint64_t          g_lastUpdateMs = 0;
+static bool              g_wasAway      = false;  // OnAppletMessage: the next update starts from nothing
 
 static uint64_t GetMonotonicMs(void)
 {
@@ -98,57 +176,56 @@ static float ClampF(float v, float lo, float hi)
     return v;
 }
 
-static void SendToTarget(int target, const HidVibrationValue *val)
+static void SendToTarget(int target, const HidVibrationValue *leftRight)
 {
-    HidVibrationValue pair[2];
-    pair[0] = *val;
-    pair[1] = *val;
-
-    switch (target) {
-    case VIB_TARGET_HANDHELD:
-        if (g_okHandheld)
-            hidSendVibrationValues(g_vibHandheld, pair, 2);
-        break;
-    case VIB_TARGET_FULLKEY:
-        if (g_okFullKey)
-            hidSendVibrationValues(g_vibFullKey, pair, 2);
-        break;
-    case VIB_TARGET_JOY_DUAL:
-        if (g_okJoyDual)
-            hidSendVibrationValues(g_vibJoyDual, pair, 2);
-        break;
-    case VIB_TARGET_JOY_LEFT:
-        if (g_okJoyLeft)
-            hidSendVibrationValues(g_vibJoyLeft, pair, 1);
-        break;
-    case VIB_TARGET_JOY_RIGHT:
-        if (g_okJoyRight)
-            hidSendVibrationValues(g_vibJoyRight, pair, 1);
-        break;
-    default:
-        break;
-    }
+    if (target != VIB_TARGET_NONE && g_vib[target].ok)
+        hidSendVibrationValues(g_vib[target].handles, leftRight, g_vib[target].count);
 }
 
+static void SendNeutral(int target)
+{
+    HidVibrationValue pair[2];
+    pair[0] = pair[1] = kNeutral;
+    SendToTarget(target, pair);
+}
+
+static void InitTarget(int target)
+{
+    RumbleTarget *t = &g_vib[target];
+    if (target != VIB_TARGET_NONE)
+        t->ok = R_SUCCEEDED(hidInitializeVibrationDevices(t->handles, t->count, t->id, t->style));
+}
+
+// Asked every frame: the styles are read from the shared memory, with no call to the system
 static int SelectActiveVibTarget(void)
 {
-    u32 sNo1 = hidGetNpadStyleSet(HidNpadIdType_No1);
-    u32 sHh  = hidGetNpadStyleSet(HidNpadIdType_Handheld);
+    const u32 sNo1 = hidGetNpadStyleSet(HidNpadIdType_No1);
+    const u32 sHh  = hidGetNpadStyleSet(HidNpadIdType_Handheld);
 
     // Wireless / USB Player 1 takes priority when connected (Docked, Tabletop, or ProCon in Handheld)
-    if ((sNo1 & HidNpadStyleTag_NpadFullKey) && g_okFullKey)
+    if (sNo1 & HidNpadStyleTag_NpadFullKey)
         return VIB_TARGET_FULLKEY;
-    if ((sNo1 & HidNpadStyleTag_NpadJoyDual) && g_okJoyDual)
+    if (sNo1 & HidNpadStyleTag_NpadJoyDual)
         return VIB_TARGET_JOY_DUAL;
-    if ((sHh & HidNpadStyleTag_NpadHandheld) && g_okHandheld)
+    if (sHh & HidNpadStyleTag_NpadHandheld)
         return VIB_TARGET_HANDHELD;
-    if ((sNo1 & HidNpadStyleTag_NpadJoyLeft) && g_okJoyLeft)
+    if (sNo1 & HidNpadStyleTag_NpadJoyLeft)
         return VIB_TARGET_JOY_LEFT;
-    if ((sNo1 & HidNpadStyleTag_NpadJoyRight) && g_okJoyRight)
+    if (sNo1 & HidNpadStyleTag_NpadJoyRight)
         return VIB_TARGET_JOY_RIGHT;
-    if (appletGetOperationMode() == AppletOperationMode_Handheld && g_okHandheld)
-        return VIB_TARGET_HANDHELD;
     return VIB_TARGET_NONE;
+}
+
+static void ClearRumble(bool keepPreview)
+{
+    for (int i = 0; i < NUM_PULSES; i++) {
+        if (!keepPreview || g_pulses[i].profile != SWITCH_RUMBLE_PREVIEW)
+            g_pulses[i].intensity = 0.0f;
+    }
+    g_engineWanted.amp_low = g_engineWanted.amp_high = 0.0f;
+    g_engine.amp_low = g_engine.amp_high = 0.0f;
+    g_trainWanted = g_train = 0.0f;
+    g_nextHint = SWITCH_RUMBLE_GENERIC;
 }
 
 void PortSwitchRumbleInit(void)
@@ -157,28 +234,19 @@ void PortSwitchRumbleInit(void)
         return;
     g_vibInited = true;
 
-    Result rcHh = hidInitializeVibrationDevices(g_vibHandheld, 2, HidNpadIdType_Handheld, HidNpadStyleTag_NpadHandheld);
-    Result rcFk = hidInitializeVibrationDevices(g_vibFullKey,  2, HidNpadIdType_No1,      HidNpadStyleTag_NpadFullKey);
-    Result rcJd = hidInitializeVibrationDevices(g_vibJoyDual,  2, HidNpadIdType_No1,      HidNpadStyleTag_NpadJoyDual);
-    Result rcJl = hidInitializeVibrationDevices(g_vibJoyLeft,  1, HidNpadIdType_No1,      HidNpadStyleTag_NpadJoyLeft);
-    Result rcJr = hidInitializeVibrationDevices(g_vibJoyRight, 1, HidNpadIdType_No1,      HidNpadStyleTag_NpadJoyRight);
+    for (int i = VIB_TARGET_HANDHELD; i < NUM_VIB_TARGETS; i++) {
+        InitTarget(i);
+        SendNeutral(i);
+    }
 
-    g_okHandheld = R_SUCCEEDED(rcHh);
-    g_okFullKey  = R_SUCCEEDED(rcFk);
-    g_okJoyDual  = R_SUCCEEDED(rcJd);
-    g_okJoyLeft  = R_SUCCEEDED(rcJl);
-    g_okJoyRight = R_SUCCEEDED(rcJr);
-
-    HidVibrationValue neutral = { 0.0f, 160.0f, 0.0f, 320.0f };
-    SendToTarget(VIB_TARGET_HANDHELD,  &neutral);
-    SendToTarget(VIB_TARGET_FULLKEY,   &neutral);
-    SendToTarget(VIB_TARGET_JOY_DUAL,  &neutral);
-    SendToTarget(VIB_TARGET_JOY_LEFT,  &neutral);
-    SendToTarget(VIB_TARGET_JOY_RIGHT, &neutral);
-
+    bool permitted = true;
+    const bool known = R_SUCCEEDED(hidIsVibrationPermitted(&permitted));
     PortSwitchLog("[HDRumble] Initialized handles: handheld=%d fullkey=%d joydual=%d joyL=%d joyR=%d",
-                  g_okHandheld ? 1 : 0, g_okFullKey ? 1 : 0, g_okJoyDual ? 1 : 0,
-                  g_okJoyLeft ? 1 : 0, g_okJoyRight ? 1 : 0);
+                  g_vib[VIB_TARGET_HANDHELD].ok ? 1 : 0, g_vib[VIB_TARGET_FULLKEY].ok ? 1 : 0,
+                  g_vib[VIB_TARGET_JOY_DUAL].ok ? 1 : 0, g_vib[VIB_TARGET_JOY_LEFT].ok ? 1 : 0,
+                  g_vib[VIB_TARGET_JOY_RIGHT].ok ? 1 : 0);
+    if (known && !permitted)
+        PortSwitchLogInfo("[HDRumble] Controller vibration is off in the console's System Settings");
 }
 
 void PortSwitchRumbleHint(int profile)
@@ -186,30 +254,57 @@ void PortSwitchRumbleHint(int profile)
     g_nextHint = profile;
 }
 
+// Silent at once. Nothing is sent when it was silent already, so it may be called as often as wanted
 void PortSwitchRumbleStop(void)
 {
-    g_impIntensity = 0.0f;
-    g_impEndMs     = 0;
-    g_contLowAmp   = 0.0f;
-    g_contHighAmp  = 0.0f;
-    g_nextHint     = SWITCH_RUMBLE_GENERIC;
-
-    if (!g_vibInited)
-        return;
-
-    HidVibrationValue neutral = { 0.0f, 160.0f, 0.0f, 320.0f };
-    if (g_isVibrating || g_activeTarget != VIB_TARGET_NONE) {
-        SendToTarget(VIB_TARGET_HANDHELD,  &neutral);
-        SendToTarget(VIB_TARGET_FULLKEY,   &neutral);
-        SendToTarget(VIB_TARGET_JOY_DUAL,  &neutral);
-        SendToTarget(VIB_TARGET_JOY_LEFT,  &neutral);
-        SendToTarget(VIB_TARGET_JOY_RIGHT, &neutral);
+    ClearRumble(false);
+    if (g_vibInited && (g_isVibrating || g_zeroAgain)) {
+        SendNeutral(g_activeTarget);
+        g_zeroAgain   = g_isVibrating;
+        g_isVibrating = false;
     }
-    g_lastSentVal = neutral;
-    g_isVibrating = false;
 }
 
-void PortSwitchRumbleTrigger(int profile, float intensity, int durationMs)
+// Silent while the main thread is about to load for a while: what still has time left goes on with the next update
+void PortSwitchRumbleMute(void)
+{
+    if (g_isVibrating) {
+        SendNeutral(g_activeTarget);
+        g_isVibrating = false;
+        g_zeroAgain   = true;
+    }
+}
+
+// Back from the HOME menu or sleep, or after a long gap: every controller is silenced, whatever was sent before, and
+// the next update sets up the handles of the one that's there now
+static void ResetRumble(void)
+{
+    ClearRumble(false);
+    if (g_vibInited) {
+        for (int i = VIB_TARGET_HANDHELD; i < NUM_VIB_TARGETS; i++)
+            SendNeutral(i);
+    }
+    g_isVibrating  = false;
+    g_zeroAgain    = false;
+    g_activeTarget = VIB_TARGET_NONE;
+}
+
+// VIBRATION STRENGTH: everything's share of its amplitude
+void PortSwitchRumbleSetStrength(int percent)
+{
+    g_strength = ClampF(percent * 0.01f, 0.0f, 1.0f);
+}
+
+static float PulseTimeLeft(const RumblePulse *pulse, uint64_t now)
+{
+    if (pulse->intensity <= 0.0f)
+        return 0.0f;
+    if (!pulse->started)
+        return 1.0f;
+    return ClampF(1.0f - (float)(now - pulse->startMs) / (float)pulse->durationMs, 0.0f, 1.0f);
+}
+
+void PortSwitchRumbleTriggerPan(int profile, float intensity, int durationMs, float pan)
 {
     if (!g_vibInited)
         PortSwitchRumbleInit();
@@ -217,200 +312,211 @@ void PortSwitchRumbleTrigger(int profile, float intensity, int durationMs)
     if (profile < 0)
         profile = g_nextHint;
     g_nextHint = SWITCH_RUMBLE_GENERIC;
+    if (profile < 0 || profile >= NUM_RUMBLE_PROFILES || intensity <= 0.001f || durationMs <= 0)
+        return;
 
-    if (intensity <= 0.001f || durationMs <= 0) {
-        g_impIntensity = 0.0f;
-        g_impEndMs = 0;
+    const RumbleProfile *p = &kRumbleProfiles[profile];
+    RumblePulse *pulse = &g_pulses[p->pulse];
+    intensity = ClampF(intensity, 0.0f, 1.0f);
+
+    // A shot always starts over, for its own kick each time. Anything else gives way to a pulse of its kind that's
+    // still the stronger one
+    if (profile != SWITCH_RUMBLE_WEAPON_LIGHT && profile != SWITCH_RUMBLE_WEAPON_HEAVY &&
+        profile != SWITCH_RUMBLE_PREVIEW) {
+        const RumbleProfile *q = &kRumbleProfiles[pulse->profile];
+        const float left  = PulseTimeLeft(pulse, GetMonotonicMs());
+        const float now   = (q->lowAmp + q->highAmp) * (q->floor + (1.0f - q->floor) * pulse->intensity) * left * left;
+        const float wants = (p->lowAmp + p->highAmp) * (p->floor + (1.0f - p->floor) * intensity);
+        if (left > 0.0f && wants < now)
+            return;
+    }
+
+    if (profile != SWITCH_RUMBLE_GENERIC)
+        durationMs = p->minMs + (int)((float)(p->maxMs - p->minMs) * intensity);
+    else if (durationMs < p->minMs)
+        durationMs = p->minMs;
+    else if (durationMs > p->maxMs)
+        durationMs = p->maxMs;
+
+    pulse->profile    = profile;
+    pulse->intensity  = intensity;
+    pulse->pan        = ClampF(pan, -1.0f, 1.0f);
+    pulse->durationMs = durationMs;
+    pulse->started    = false;
+}
+
+void PortSwitchRumbleTrigger(int profile, float intensity, int durationMs)
+{
+    PortSwitchRumbleTriggerPan(profile, intensity, durationMs, 0.0f);
+}
+
+// The menu's test of VIBRATION and VIBRATION STRENGTH, the one pulse that plays outside the game
+void PortSwitchRumblePreview(void)
+{
+    PortSwitchRumbleTriggerPan(SWITCH_RUMBLE_PREVIEW, 1.0f, 1, 0.0f);
+}
+
+// The player's engine, for the next update only: with no call the layer fades to nothing
+void PortSwitchRumbleSetContinuous(float lowAmp, float lowFreq, float highAmp, float highFreq)
+{
+    g_engineWanted.amp_low   = ClampF(lowAmp, 0.0f, RUMBLE_ENGINE_MAX);
+    g_engineWanted.freq_low  = ClampF(lowFreq, 75.0f, 110.0f);
+    g_engineWanted.amp_high  = ClampF(highAmp, 0.0f, RUMBLE_ENGINE_MAX * 0.5f);
+    g_engineWanted.freq_high = ClampF(highFreq, 160.0f, 320.0f);
+}
+
+// A train nearby, for the next update only: of all its carriages, the nearest one's
+void PortSwitchRumbleFeedTrain(float amount, float pan)
+{
+    if (amount > g_trainWanted) {
+        g_trainWanted    = ClampF(amount, 0.0f, 1.0f);
+        g_trainWantedPan = ClampF(pan, -1.0f, 1.0f);
+    }
+}
+
+// the louder one has the band
+static void MixInto(HidVibrationValue *side, float gain, float lowAmp, float lowFreq, float highAmp, float highFreq)
+{
+    if (lowAmp * gain > side->amp_low) {
+        side->amp_low  = lowAmp * gain;
+        side->freq_low = lowFreq;
+    }
+    if (highAmp * gain > side->amp_high) {
+        side->amp_high  = highAmp * gain;
+        side->freq_high = highFreq;
+    }
+}
+
+static void MixBothSides(HidVibrationValue *leftRight, float pan, float lowAmp, float lowFreq, float highAmp,
+                         float highFreq)
+{
+    MixInto(&leftRight[0], 1.0f - RUMBLE_PAN_CUT * ClampF(pan, 0.0f, 1.0f), lowAmp, lowFreq, highAmp, highFreq);
+    MixInto(&leftRight[1], 1.0f - RUMBLE_PAN_CUT * ClampF(-pan, 0.0f, 1.0f), lowAmp, lowFreq, highAmp, highFreq);
+}
+
+static void MixPulse(HidVibrationValue *leftRight, RumblePulse *pulse, uint64_t now)
+{
+    if (pulse->intensity <= 0.0f)
+        return;
+    if (!pulse->started) {
+        pulse->started = true;
+        pulse->startMs = now;
+    }
+    const float left = PulseTimeLeft(pulse, now);
+    if (left <= 0.0f) {
+        pulse->intensity = 0.0f;
         return;
     }
 
-    intensity = ClampF(intensity, 0.05f, 1.0f);
-
-    // Clamp per-profile duration so rapid gunshots stay crisp while heavy impacts resonate cleanly
-    switch (profile) {
-    case SWITCH_RUMBLE_WEAPON_LIGHT:
-        if (durationMs < 40) durationMs = 40;
-        if (durationMs > 85) durationMs = 85;
-        break;
-    case SWITCH_RUMBLE_WEAPON_HEAVY:
-        if (durationMs < 130) durationMs = 130;
-        if (durationMs > 210) durationMs = 210;
-        break;
-    case SWITCH_RUMBLE_EXPLOSION:
-        if (durationMs < 240) durationMs = 240;
-        if (durationMs > 380) durationMs = 380;
-        break;
-    case SWITCH_RUMBLE_COLLISION:
-        if (durationMs < 95)  durationMs = 95;
-        if (durationMs > 260) durationMs = 260;
-        break;
-    case SWITCH_RUMBLE_OFFROAD:
-        if (durationMs < 45)  durationMs = 45;
-        if (durationMs > 110) durationMs = 110;
-        break;
-    default:
-        if (durationMs < 50)  durationMs = 50;
-        if (durationMs > 300) durationMs = 300;
-        break;
-    }
-
-    uint64_t now = GetMonotonicMs();
-
-    // Let fresh weapon shots re-trigger immediately for crisp per-bullet cadence; otherwise keep stronger impulse
-    bool isWeapon = (profile == SWITCH_RUMBLE_WEAPON_LIGHT || profile == SWITCH_RUMBLE_WEAPON_HEAVY);
-    if (now < g_impEndMs && !isWeapon) {
-        float rem = (float)(g_impEndMs - now) / (float)(g_impEndMs > g_impStartMs ? (g_impEndMs - g_impStartMs) : 1);
-        float curEff = g_impIntensity * ClampF(rem, 0.0f, 1.0f);
-        // Do not let subtle off-road bumps override an active explosion or crash thud
-        if (profile == SWITCH_RUMBLE_OFFROAD && g_impProfile != SWITCH_RUMBLE_OFFROAD && curEff > 0.12f)
-            return;
-        if (intensity < curEff * 0.85f)
-            return;
-    }
-
-    g_impProfile   = profile;
-    g_impIntensity = intensity;
-    g_impStartMs   = now;
-    g_impEndMs     = now + (uint64_t)durationMs;
+    const RumbleProfile *p = &kRumbleProfiles[pulse->profile];
+    float level = p->floor + (1.0f - p->floor) * pulse->intensity;
+    if (p->attackMs > 0)
+        level *= RUMBLE_ATTACK_START +
+                 (1.0f - RUMBLE_ATTACK_START) * ClampF((float)(now - pulse->startMs) / (float)p->attackMs, 0.0f, 1.0f);
+    // the high band falls off fast, for the snap; the low one holds a little and ends as softly as it can
+    MixBothSides(leftRight, pulse->pan, p->lowAmp * level * left * left * (3.0f - 2.0f * left),
+                 p->lowFreqEnd + (p->lowFreq - p->lowFreqEnd) * left, p->highAmp * level * left * left, p->highFreq);
 }
 
-void PortSwitchRumbleSetContinuous(float lowAmp, float lowFreq, float highAmp, float highFreq)
+static float Follow(float from, float to, float step)
 {
-    g_contLowAmp   = ClampF(lowAmp, 0.0f, 0.35f);
-    g_contLowFreq  = ClampF(lowFreq, 45.0f, 220.0f);
-    g_contHighAmp  = ClampF(highAmp, 0.0f, 0.25f);
-    g_contHighFreq = ClampF(highFreq, 160.0f, 500.0f);
+    from += (to - from) * step;
+    return to <= 0.0f && from < RUMBLE_SILENT ? 0.0f : from;
 }
 
+static float CapAmp(float amp, float cap)
+{
+    amp *= g_strength;
+    if (amp > RUMBLE_CAP_KNEE)
+        amp = RUMBLE_CAP_KNEE + (amp - RUMBLE_CAP_KNEE) * (cap - RUMBLE_CAP_KNEE) / (1.0f - RUMBLE_CAP_KNEE);
+    return ClampF(amp, 0.0f, cap);
+}
+
+static bool ValueChanged(const HidVibrationValue *a, const HidVibrationValue *b)
+{
+    return fabsf(a->amp_low - b->amp_low) > 0.004f || fabsf(a->amp_high - b->amp_high) > 0.004f ||
+           fabsf(a->freq_low - b->freq_low) > 2.0f || fabsf(a->freq_high - b->freq_high) > 2.0f;
+}
+
+// Once a frame, from CPad::UpdatePads. Without allowVibration (a menu, a cutscene, away) only the menu's test plays
 void PortSwitchRumbleUpdate(int allowVibration)
 {
     if (!g_vibInited)
         PortSwitchRumbleInit();
 
-    if (!allowVibration) {
-        if (g_isVibrating || g_impEndMs != 0 || g_contLowAmp > 0.0f || g_contHighAmp > 0.0f)
-            PortSwitchRumbleStop();
-        return;
-    }
+    const uint64_t now = GetMonotonicMs();
+    if (g_wasAway || (g_lastUpdateMs != 0 && now - g_lastUpdateMs > RUMBLE_GAP_MS))
+        ResetRumble();
+    const float step = ClampF((float)(now - g_lastUpdateMs) / RUMBLE_STEADY_MS, 0.0f, 1.0f);
+    g_wasAway      = false;
+    g_lastUpdateMs = now;
 
-    uint64_t now = GetMonotonicMs();
-    static uint64_t s_lastTargetCheckMs = 0;
-    int target = g_activeTarget;
-    if (target == VIB_TARGET_NONE || (now - s_lastTargetCheckMs) >= 250) {
-        target = SelectActiveVibTarget();
-        s_lastTargetCheckMs = now;
-    }
+    // another controller, or the same one again: the old one is silenced, and the new one's handles are set up anew
+    const int target = SelectActiveVibTarget();
     if (target != g_activeTarget) {
-        if (g_activeTarget != VIB_TARGET_NONE) {
-            HidVibrationValue neutral = { 0.0f, 160.0f, 0.0f, 320.0f };
-            SendToTarget(g_activeTarget, &neutral);
-        }
+        SendNeutral(g_activeTarget);
+        ClearRumble(false);
+        InitTarget(target);
+        SendNeutral(target);
+        PortSwitchLogInfo("[HDRumble] Controller: %s -> %s%s", g_vib[g_activeTarget].name, g_vib[target].name,
+                          target != VIB_TARGET_NONE && !g_vib[target].ok ? " (no vibration handle)" : "");
         g_activeTarget = target;
+        g_isVibrating  = false;
+        g_zeroAgain    = false;
     }
 
+    if (!allowVibration)
+        ClearRumble(true);
     if (target == VIB_TARGET_NONE)
         return;
 
-    float impLowAmp = 0.0f, impLowFreq = 160.0f;
-    float impHighAmp = 0.0f, impHighFreq = 320.0f;
+    g_engine.amp_low   = Follow(g_engine.amp_low, g_engineWanted.amp_low, step);
+    g_engine.amp_high  = Follow(g_engine.amp_high, g_engineWanted.amp_high, step);
+    g_engine.freq_low  = Follow(g_engine.freq_low, g_engineWanted.freq_low, step);
+    g_engine.freq_high = g_engineWanted.freq_high;
+    g_train            = Follow(g_train, g_trainWanted, step);
+    g_trainPan         = g_trainPan + (g_trainWantedPan - g_trainPan) * step;
+    g_engineWanted.amp_low = g_engineWanted.amp_high = 0.0f;
+    g_trainWanted = 0.0f;
 
-    if (now < g_impEndMs && g_impEndMs > g_impStartMs && g_impIntensity > 0.0f) {
-        float env = (float)(g_impEndMs - now) / (float)(g_impEndMs - g_impStartMs);
-        env = ClampF(env, 0.0f, 1.0f);
-        float fastEnv = env * env;
-        float s = g_impIntensity;
+    HidVibrationValue out[2];
+    out[0] = out[1] = kNeutral;
+    MixBothSides(out, 0.0f, g_engine.amp_low, g_engine.freq_low, g_engine.amp_high, g_engine.freq_high);
+    MixBothSides(out, g_trainPan, RUMBLE_TRAIN_LOW_AMP * g_train, RUMBLE_TRAIN_LOW_HZ, RUMBLE_TRAIN_HIGH_AMP * g_train,
+                 RUMBLE_TRAIN_HIGH_HZ);
+    for (int i = 0; i < NUM_PULSES; i++)
+        MixPulse(out, &g_pulses[i], now);
 
-        switch (g_impProfile) {
-        case SWITCH_RUMBLE_WEAPON_LIGHT:
-            // Sharp high-frequency snap + tight mid-low kick per shot
-            impLowFreq  = 170.0f;
-            impLowAmp   = (0.20f + 0.26f * s) * fastEnv;
-            impHighFreq = 340.0f + 40.0f * s;
-            impHighAmp  = (0.42f + 0.38f * s) * fastEnv;
-            break;
-        case SWITCH_RUMBLE_WEAPON_HEAVY:
-            // Punchy shotgun / sniper / launcher low-frequency recoil + crisp initial crack
-            impLowFreq  = 105.0f;
-            impLowAmp   = (0.55f + 0.32f * s) * env;
-            impHighFreq = 235.0f;
-            impHighAmp  = (0.42f + 0.30f * s) * fastEnv;
-            break;
-        case SWITCH_RUMBLE_EXPLOSION:
-            // Deep sub-resonant boom sweeping slightly downward as blast settles
-            impLowFreq  = 68.0f + 22.0f * env;
-            impLowAmp   = 0.90f * s * env;
-            impHighFreq = 185.0f;
-            impHighAmp  = 0.48f * s * fastEnv;
-            break;
-        case SWITCH_RUMBLE_COLLISION:
-            // Heavy low-frequency impact thud scaled by crash intensity
-            impLowFreq  = 86.0f + 26.0f * s;
-            impLowAmp   = (0.26f + 0.62f * s) * env;
-            impHighFreq = 205.0f;
-            impHighAmp  = (0.14f + 0.36f * s) * fastEnv;
-            break;
-        case SWITCH_RUMBLE_OFFROAD:
-            // Tactile low-frequency suspension & rough terrain rumble
-            impLowFreq  = 68.0f + 42.0f * s;
-            impLowAmp   = (0.06f + 0.22f * s) * env;
-            impHighFreq = 190.0f;
-            impHighAmp  = (0.02f + 0.07f * s) * fastEnv;
-            break;
-        default:
-            impLowFreq  = 130.0f;
-            impLowAmp   = (0.18f + 0.56f * s) * env;
-            impHighFreq = 260.0f;
-            impHighAmp  = (0.14f + 0.38f * s) * env;
-            break;
-        }
-    } else {
-        g_impEndMs = 0;
-        g_impIntensity = 0.0f;
+    bool active = false;
+    for (int i = 0; i < 2; i++) {
+        out[i].amp_low  = CapAmp(out[i].amp_low, g_vib[target].cap);
+        out[i].amp_high = CapAmp(out[i].amp_high, g_vib[target].cap);
+        if (out[i].amp_low > RUMBLE_SILENT || out[i].amp_high > RUMBLE_SILENT)
+            active = true;
     }
 
-    // Mix transient impulse with continuous vehicle engine / off-road layer
-    HidVibrationValue out;
-    if (impLowAmp >= g_contLowAmp) {
-        out.amp_low  = ClampF(impLowAmp, 0.0f, 0.92f);
-        out.freq_low = impLowAmp > 0.004f ? impLowFreq : 160.0f;
-    } else {
-        out.amp_low  = ClampF(g_contLowAmp, 0.0f, 0.92f);
-        out.freq_low = g_contLowFreq;
-    }
-
-    if (impHighAmp >= g_contHighAmp) {
-        out.amp_high  = ClampF(impHighAmp, 0.0f, 0.88f);
-        out.freq_high = impHighAmp > 0.004f ? impHighFreq : 320.0f;
-    } else {
-        out.amp_high  = ClampF(g_contHighAmp, 0.0f, 0.88f);
-        out.freq_high = g_contHighFreq;
-    }
-
-    // Clear continuous state for next frame (re-fed every active gameplay frame by CPad::Update)
-    g_contLowAmp  = 0.0f;
-    g_contHighAmp = 0.0f;
-
-    bool activeNow = (out.amp_low > 0.004f || out.amp_high > 0.004f);
-    if (!activeNow) {
-        if (g_isVibrating) {
-            HidVibrationValue neutral = { 0.0f, 160.0f, 0.0f, 320.0f };
-            SendToTarget(target, &neutral);
-            g_lastSentVal = neutral;
+    if (!active) {
+        if (g_isVibrating || g_zeroAgain) {
+            SendNeutral(target);
+            g_zeroAgain   = g_isVibrating;
             g_isVibrating = false;
-            g_lastSendMs  = now;
         }
         return;
     }
 
-    float dLow  = fabsf(out.amp_low  - g_lastSentVal.amp_low);
-    float dHigh = fabsf(out.amp_high - g_lastSentVal.amp_high);
-    float dFLow = fabsf(out.freq_low - g_lastSentVal.freq_low);
-    if (!g_isVibrating || ((now - g_lastSendMs) >= 50 && (dLow > 0.012f || dHigh > 0.012f || dFLow > 4.0f || (now - g_lastSendMs) >= 100))) {
-        SendToTarget(target, &out);
-        g_lastSentVal = out;
-        g_isVibrating = true;
-        g_lastSendMs  = now;
+    if (g_isVibrating) {
+        const uint64_t since = now - g_lastSendMs;
+        if (since < RUMBLE_MIN_SEND_MS)
+            return;
+        if (since < RUMBLE_REFRESH_MS && !ValueChanged(&out[0], &g_lastSent[0]) && !ValueChanged(&out[1], &g_lastSent[1]))
+            return;
     }
+    SendToTarget(target, out);
+    g_lastSent[0] = out[0];
+    g_lastSent[1] = out[1];
+    g_lastSendMs  = now;
+    g_isVibrating = true;
+    g_zeroAgain   = false;
 }
 
 // ============================================================================
@@ -487,6 +593,21 @@ static int SelectGyroTarget(void)
     if (hidGetNpadStyleSet(HidNpadIdType_Handheld) & HidNpadStyleTag_NpadHandheld)
         return GYRO_TARGET_HANDHELD;
     return GYRO_TARGET_NONE;
+}
+
+// Whether the player's controller is a Pro Controller now, for the Controller Setup screen, which asks each frame (the
+// styles are read from the shared memory, with no call to the system). SelectGyroTarget's order; a Joy-Con on its own is
+// a Joy-Con too. With none connected, as for a moment when one is changed for another, it's still the last one
+int PortSwitchIsProController(void)
+{
+    static int s_isPro = 0;
+    const u32 sNo1 = hidGetNpadStyleSet(HidNpadIdType_No1);
+    if (sNo1 & HidNpadStyleTag_NpadFullKey)
+        s_isPro = 1;
+    else if ((sNo1 & (HidNpadStyleTag_NpadJoyDual | HidNpadStyleTag_NpadJoyLeft | HidNpadStyleTag_NpadJoyRight)) ||
+             (hidGetNpadStyleSet(HidNpadIdType_Handheld) & HidNpadStyleTag_NpadHandheld))
+        s_isPro = 0;
+    return s_isPro;
 }
 
 static void GyroForgetMotion(void)
@@ -912,6 +1033,25 @@ static void WipeBytes(void *data, size_t size)
         *bytes++ = 0;
 }
 
+// v0.9.0: the benchmark's name for it, without the chip's brackets, and what PortSwitchLogFingerprint found at the start
+static const char *g_deviceName = "Nintendo Switch";
+static char g_deviceFirmware[0x19] = "";
+static int  g_deviceIsEmulator = 0;
+
+static const char *DeviceName(SetSysProductModel model)
+{
+    switch (model)
+    {
+    case SetSysProductModel_Nx:
+    case SetSysProductModel_Copper: return "Switch V1 Erista";
+    case SetSysProductModel_Iowa:
+    case SetSysProductModel_Calcio: return "Switch V2 Mariko";
+    case SetSysProductModel_Hoag:   return "Switch Lite";
+    case SetSysProductModel_Aula:   return "Switch OLED";
+    default:                        return "Nintendo Switch";
+    }
+}
+
 static const char *ProductModelName(SetSysProductModel model)
 {
     switch (model)
@@ -978,9 +1118,15 @@ void PortSwitchLogFingerprint(void)
         SetSysProductModel model = SetSysProductModel_Invalid;
         SetSysSerialNumber serial;
         if (R_SUCCEEDED(setsysGetFirmwareVersion(&firmware)))
+        {
             snprintf(firmwareText, sizeof(firmwareText), "%u.%u.%u", firmware.major, firmware.minor, firmware.micro);
+            snprintf(g_deviceFirmware, sizeof(g_deviceFirmware), "%s", firmwareText);
+        }
         if (R_SUCCEEDED(setsysGetProductModel(&model)))
+        {
             modelText = ProductModelName(model);
+            g_deviceName = DeviceName(model);
+        }
         memset(&serial, 0, sizeof(serial));
         if (R_SUCCEEDED(setsysGetSerialNumber(&serial)))
             serialText = ClassifySerial(serial.number, sizeof(serial.number));
@@ -1035,11 +1181,45 @@ void PortSwitchLogFingerprint(void)
         env = "unknown";
         verdict = "UNKNOWN (no Exosphere)";
     }
+    // an emulator says it is whatever model it's set to: the benchmark's result must not pass for that console's
+    g_deviceIsEmulator = strcmp(env, "emulator") == 0;
+    if (g_deviceIsEmulator)
+        g_deviceName = "Switch Emulator";
 
     // GantonLauncher's device_report.cpp reads env= and clocks= from this line
     PortSwitchLogInfo("[Boot] env=%s hos=%s model=%s ams=%s storage=%s serial=%s clocks=cpu:%d/gpu:%d/emc:%d MHz", env,
                       firmwareText, modelText, atmosphereText, storage, serialText, cpuMHz, gpuMHz, emcMHz);
     PortSwitchLogInfo("[Boot] Environment: %s", verdict);
+}
+
+// The benchmark's (CarlNXBenchmark.cpp). The device and the firmware ("" when not known) were read once, at the start.
+// Returns 1 on an emulator
+int PortSwitchGetDevice(const char **outName, const char **outFirmware)
+{
+    *outName = g_deviceName;
+    *outFirmware = g_deviceFirmware;
+    return g_deviceIsEmulator;
+}
+
+int PortSwitchIsDocked(void)
+{
+    return appletGetOperationMode() == AppletOperationMode_Console ? 1 : 0;
+}
+
+// CPU, GPU and memory clocks in MHz, only ever read; -1 for one that can't be, and for all of them on an emulator
+void PortSwitchQueryClocks(int *outCpuMHz, int *outGpuMHz, int *outMemMHz)
+{
+    *outCpuMHz = *outGpuMHz = *outMemMHz = -1;
+    if (g_deviceIsEmulator)
+        return;
+    PortSwitchQueryHwInfo(outCpuMHz, outGpuMHz, NULL, NULL);
+    *outMemMHz = QueryEmcMHz();
+    if (*outCpuMHz <= 0)
+        *outCpuMHz = -1;
+    if (*outGpuMHz <= 0)
+        *outGpuMHz = -1;
+    if (*outMemMHz <= 0)
+        *outMemMHz = -1;
 }
 
 // Compact 8x8 ASCII bitmap font (32..126), MSB = left pixel
@@ -1175,7 +1355,44 @@ static GLuint CompileShader(GLenum type, const char *src)
     return s;
 }
 
-static void PresentSplash(SDL_Window *window, GLuint prog, GLuint tex, const unsigned int *fb)
+static GLuint MakeSplashProgram(void)
+{
+    const char *vsrc =
+        "attribute vec2 a_pos;"
+        "attribute vec2 a_uv;"
+        "varying vec2 v_uv;"
+        "void main() { v_uv = a_uv; gl_Position = vec4(a_pos, 0.0, 1.0); }";
+    const char *fsrc =
+        "precision mediump float;"
+        "uniform sampler2D u_tex;"
+        "varying vec2 v_uv;"
+        "void main() { gl_FragColor = texture2D(u_tex, v_uv); }";
+
+    GLuint vs = CompileShader(GL_VERTEX_SHADER, vsrc);
+    GLuint fs = CompileShader(GL_FRAGMENT_SHADER, fsrc);
+    GLuint prog = glCreateProgram();
+    glAttachShader(prog, vs);
+    glAttachShader(prog, fs);
+    glLinkProgram(prog);
+    glDeleteShader(vs);
+    glDeleteShader(fs);
+    return prog;
+}
+
+static GLuint MakeSplashTexture(int width, int height, GLint filter)
+{
+    GLuint tex = 0;
+    glGenTextures(1, &tex);
+    glBindTexture(GL_TEXTURE_2D, tex);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, filter);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, filter);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, width, height, 0, GL_RGBA, GL_UNSIGNED_BYTE, NULL);
+    return tex;
+}
+
+static void PresentSplash(SDL_Window *window, GLuint prog, GLuint tex, const unsigned int *fb, int width, int height)
 {
     int vw = 1280, vh = 720;
     if (appletGetOperationMode() != AppletOperationMode_Handheld) {
@@ -1195,7 +1412,7 @@ static void PresentSplash(SDL_Window *window, GLuint prog, GLuint tex, const uns
 
     glActiveTexture(GL_TEXTURE0);
     glBindTexture(GL_TEXTURE_2D, tex);
-    glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, FB_W, FB_H, GL_RGBA, GL_UNSIGNED_BYTE, fb);
+    glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, width, height, GL_RGBA, GL_UNSIGNED_BYTE, fb);
 
     static const GLfloat kQuad[] = {
         -1.0f, -1.0f, 0.0f, 1.0f,
@@ -1237,120 +1454,6 @@ static bool WaitOrSkipA(int totalMs)
     return false;
 }
 
-void PortSwitchBootSplashGL(void *sdlWindow)
-{
-    PortSwitchRumbleStop();
-
-    SDL_Window *window = (SDL_Window *)sdlWindow;
-    if (!window)
-        return;
-    g_switchMainWindow = window;
-
-    unsigned int *fb = (unsigned int *)calloc(FB_W * FB_H, sizeof(unsigned int));
-    if (!fb)
-        return;
-    // Opaque black background (ABGR little-endian: 0xFF000000)
-    for (int i = 0; i < FB_W * FB_H; i++)
-        fb[i] = 0xFF000000u;
-
-    const char *vsrc =
-        "attribute vec2 a_pos;"
-        "attribute vec2 a_uv;"
-        "varying vec2 v_uv;"
-        "void main() { v_uv = a_uv; gl_Position = vec4(a_pos, 0.0, 1.0); }";
-    const char *fsrc =
-        "precision mediump float;"
-        "uniform sampler2D u_tex;"
-        "varying vec2 v_uv;"
-        "void main() { gl_FragColor = texture2D(u_tex, v_uv); }";
-
-    GLuint vs = CompileShader(GL_VERTEX_SHADER, vsrc);
-    GLuint fs = CompileShader(GL_FRAGMENT_SHADER, fsrc);
-    GLuint prog = glCreateProgram();
-    glAttachShader(prog, vs);
-    glAttachShader(prog, fs);
-    glLinkProgram(prog);
-    glDeleteShader(vs);
-    glDeleteShader(fs);
-
-    GLuint tex = 0;
-    glGenTextures(1, &tex);
-    glBindTexture(GL_TEXTURE_2D, tex);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
-    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, FB_W, FB_H, 0, GL_RGBA, GL_UNSIGNED_BYTE, fb);
-
-    // Colors in ABGR (little-endian RGBA)
-    const unsigned int kWhite  = 0xFFFFFFFFu;
-    const unsigned int kCyan   = 0xFFFFFF55u;
-    const unsigned int kRed    = 0xFF4444FFu;
-    const unsigned int kYellow = 0xFF55FFFFu;
-    const unsigned int kGreen  = 0xFF55FF55u;
-    const unsigned int kGray   = 0xFF999999u;
-
-    const int x = 24;
-    int y = 24;
-
-    DrawText(fb, x, y, "================================================", kCyan); y += 12;
-    DrawText(fb, x, y, "  CarlNX v" GTASA_NRO_VERSION_STR " BETA - GTA San Andreas (Nintendo Switch)", kWhite); y += 12;
-    DrawText(fb, x, y, "  By Holymagi | BETA TEST BUILD", kCyan); y += 12;
-    DrawText(fb, x, y, "================================================", kCyan); y += 22;
-
-    DrawText(fb, x, y, "[WARNING] DO NOT LEAK OR SELL THIS BUILD!", kRed); y += 14;
-    DrawText(fb, x, y, "CarlNX v" GTASA_NRO_VERSION_STR " Beta - OpenAL Audio, User Tracks MP3 & HD Rumble.", kYellow); y += 20;
-    DrawText(fb, x, y, "(Tekan A untuk langsung lanjut)", kGray); y += 22;
-
-    SDL_ShowWindow(window);
-    PresentSplash(window, prog, tex, fb);
-    bool skipped = WaitOrSkipA(350);
-
-    char line[128];
-    const char *opMode = appletGetOperationMode() == AppletOperationMode_Handheld ? "Handheld (1280x720)" : "Docked (1920x1080)";
-    snprintf(line, sizeof(line), "[INIT] Checking Switch environment & operation mode (%s)...", opMode);
-    DrawText(fb, x, y, line, kWhite); y += 14;
-    PresentSplash(window, prog, tex, fb);
-    if (!skipped)
-        skipped = WaitOrSkipA(350);
-
-    struct stat stImg, stDat;
-    bool hasData = stat("sdmc:/switch/CarlNX/models/gta3.img", &stImg) == 0 &&
-                   stat("sdmc:/switch/CarlNX/data/gta.dat", &stDat) == 0;
-    DrawText(fb, x, y, "[INIT] Mounting SDMC & checking game directory...", kWhite);
-    DrawText(fb, x + 50 * 8, y, hasData ? "OK" : "MISSING", hasData ? kGreen : kRed); y += 14;
-    PresentSplash(window, prog, tex, fb);
-    if (!skipped)
-        skipped = WaitOrSkipA(350);
-
-    DrawText(fb, x, y, "[INIT] Audio & HD Rumble: ", kWhite);
-    DrawText(fb, x + 26 * 8, y, "OpenAL Soft + dr_mp3 + libnx HID ready", kGreen); y += 14;
-    PresentSplash(window, prog, tex, fb);
-    if (!skipped)
-        skipped = WaitOrSkipA(350);
-
-    DrawText(fb, x, y, "[INIT] Preparing SDL2 + OpenGL ES 3.2 (Mesa)...", kWhite); y += 22;
-    PresentSplash(window, prog, tex, fb);
-    if (!skipped)
-        skipped = WaitOrSkipA(350);
-
-    DrawText(fb, x, y, "[BOOT] Launching GTA San Andreas...", kGreen);
-    PresentSplash(window, prog, tex, fb);
-    if (!skipped)
-        WaitOrSkipA(1000);
-
-    // Clear to black before handing off to game renderer
-    glClearColor(0.0f, 0.0f, 0.0f, 1.0f);
-    glClear(GL_COLOR_BUFFER_BIT);
-    SDL_GL_SwapWindow(window);
-
-    glUseProgram(0);
-    glBindTexture(GL_TEXTURE_2D, 0);
-    glDeleteTextures(1, &tex);
-    glDeleteProgram(prog);
-    free(fb);
-}
-
 static void DrawSystemdOk(unsigned int *fb, int x, int y, const char *msg,
                           unsigned int cWhite, unsigned int cGreen, unsigned int cGray)
 {
@@ -1373,8 +1476,18 @@ static void OnAppletMessage(AppletHookType hook, void *param)
     (void)param;
     if (hook == AppletHookType_OnExitRequest)
         g_exitRequested = true;
-    else if (hook == AppletHookType_OnResume)
+    else if (hook == AppletHookType_OnResume) {
         g_awayCount++;
+        // HOME and sleep stop the process without a word: what the motors were sent before is undone here, and once more
+        // by the next update, when the controllers are surely back
+        ResetRumble();
+        g_wasAway = true;
+    } else if (hook == AppletHookType_OnFocusState) {
+        if (appletGetFocusState() == AppletFocusState_InFocus)
+            g_wasAway = true;
+        else
+            PortSwitchRumbleStop();
+    }
 }
 
 void PortSwitchAppletInit(void)
@@ -1468,6 +1581,80 @@ void PortSwitchQuitToHome(void)
     _exit(0);
 }
 
+// ---- CarlNX v0.9.1: the start's text screens (switch_pcb.c), shown with GL in the game's window ----
+
+typedef struct
+{
+    SDL_Window *window;
+    GLuint      prog, tex;
+} BootScreen;
+
+static void BootScreenPresent(void *user, const uint32_t *pixels)
+{
+    BootScreen *screen = (BootScreen *)user;
+    PresentSplash(screen->window, screen->prog, screen->tex, pixels, PCB_W, PCB_H);
+}
+
+// SDL's pump reads the applet's messages (OnAppletMessage). Its events stay queued: a quit is the main loop's to see
+static bool BootScreenPump(void *user)
+{
+    (void)user;
+    SDL_PumpEvents();
+    return !g_exitRequested;
+}
+
+void PortSwitchBootSplashGL(void *sdlWindow)
+{
+    PortSwitchRumbleStop();
+
+    BootScreen screen;
+    screen.window = (SDL_Window *)sdlWindow;
+    if (!screen.window)
+        return;
+    g_switchMainWindow = screen.window;
+
+    screen.prog = MakeSplashProgram();
+    // linear: exact at the panel's 1280x720, and even letters at 1920x1080
+    screen.tex = MakeSplashTexture(PCB_W, PCB_H, GL_LINEAR);
+
+    PcbUnitInfo unit;
+    unit.version   = GTASA_NRO_VERSION_STR;
+    unit.model     = g_deviceName;
+    unit.firmware  = g_deviceFirmware;
+    unit.titleMode = PortSwitchQuitsToHome() != 0;
+    unit.overlay   = PortSwitchSaltyNXState();
+    unit.shaders   = PortSwitchBuiltInShaderCount();
+    unit.upscaler  = PortUpscalerSavedName();
+    unit.rumble    = false;
+    for (int i = VIB_TARGET_HANDHELD; i < NUM_VIB_TARGETS; i++)
+        unit.rumble = unit.rumble || g_vib[i].ok;
+
+    SDL_ShowWindow(screen.window);
+    const PcbHost host = {BootScreenPresent, BootScreenPump, &screen};
+    const uint64_t start = GetMonotonicMs();
+    const PcbBootResult result = PcbRunBoot(&host, &unit);
+    static const char *const kResults[] = {"the countdown ended", "skipped", "left from the test menu",
+                                           "closed from the HOME menu"};
+    PortSwitchLogInfo("[Boot] boot check screen: %s after %llu ms", kResults[result],
+                      (unsigned long long)(GetMonotonicMs() - start));
+
+    // the buttons pressed here aren't for the game: + would be its ESC
+    SDL_FlushEvents(SDL_KEYDOWN, SDL_KEYUP);
+    SDL_FlushEvents(SDL_JOYAXISMOTION, SDL_JOYBUTTONUP);
+    SDL_FlushEvents(SDL_CONTROLLERAXISMOTION, SDL_CONTROLLERBUTTONUP);
+    SDL_FlushEvents(SDL_FINGERDOWN, SDL_FINGERMOTION);
+
+    // Clear to black before handing off to game renderer
+    glClearColor(0.0f, 0.0f, 0.0f, 1.0f);
+    glClear(GL_COLOR_BUFFER_BIT);
+    SDL_GL_SwapWindow(screen.window);
+
+    glUseProgram(0);
+    glBindTexture(GL_TEXTURE_2D, 0);
+    glDeleteTextures(1, &screen.tex);
+    glDeleteProgram(screen.prog);
+}
+
 void PortSwitchShutdownSplashGL(void *sdlWindow)
 {
     PortSwitchRumbleStop();
@@ -1488,34 +1675,8 @@ void PortSwitchShutdownSplashGL(void *sdlWindow)
     for (int i = 0; i < FB_W * FB_H; i++)
         fb[i] = 0xFF000000u;
 
-    const char *vsrc =
-        "attribute vec2 a_pos;"
-        "attribute vec2 a_uv;"
-        "varying vec2 v_uv;"
-        "void main() { v_uv = a_uv; gl_Position = vec4(a_pos, 0.0, 1.0); }";
-    const char *fsrc =
-        "precision mediump float;"
-        "uniform sampler2D u_tex;"
-        "varying vec2 v_uv;"
-        "void main() { gl_FragColor = texture2D(u_tex, v_uv); }";
-
-    GLuint vs = CompileShader(GL_VERTEX_SHADER, vsrc);
-    GLuint fs = CompileShader(GL_FRAGMENT_SHADER, fsrc);
-    GLuint prog = glCreateProgram();
-    glAttachShader(prog, vs);
-    glAttachShader(prog, fs);
-    glLinkProgram(prog);
-    glDeleteShader(vs);
-    glDeleteShader(fs);
-
-    GLuint tex = 0;
-    glGenTextures(1, &tex);
-    glBindTexture(GL_TEXTURE_2D, tex);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
-    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, FB_W, FB_H, 0, GL_RGBA, GL_UNSIGNED_BYTE, fb);
+    GLuint prog = MakeSplashProgram();
+    GLuint tex = MakeSplashTexture(FB_W, FB_H, GL_NEAREST);
 
     const unsigned int kWhite = 0xFFFFFFFFu;
     const unsigned int kGreen = 0xFF55FF55u;
@@ -1531,7 +1692,7 @@ void PortSwitchShutdownSplashGL(void *sdlWindow)
     const int lastMs = toHome ? 250 : 450;
 
     DrawText(fb, x, y, "CarlNX Shutdown Sequence initiated...", kCyan); y += 22;
-    PresentSplash(window, prog, tex, fb);
+    PresentSplash(window, prog, tex, fb, FB_W, FB_H);
     bool skipped = WaitOrSkipA(stepMs);
 
     const char *const kSteps[] = {
@@ -1546,7 +1707,7 @@ void PortSwitchShutdownSplashGL(void *sdlWindow)
     for (int i = 0; i < nSteps; i++) {
         DrawSystemdOk(fb, x, y, kSteps[i], kWhite, kGreen, kGray);
         y += 16;
-        PresentSplash(window, prog, tex, fb);
+        PresentSplash(window, prog, tex, fb, FB_W, FB_H);
         if (!skipped)
             skipped = WaitOrSkipA(i == nSteps - 1 ? lastMs : stepMs);
     }
@@ -1998,50 +2159,6 @@ SDL_AudioDeviceID __wrap_SDL_OpenAudioDevice(const char *device, int iscapture, 
                           desired->freq);
     }
     return __real_SDL_OpenAudioDevice(device, iscapture, desired, obtained, allowedChanges);
-}
-
-// ---- CarlNX v0.8.1: the start's error screen, for an install with files missing ----
-//
-// libnx's text console takes the default window, so this is only for a start that ends here: SDL has no window yet, and
-// main returns after it. The system's error applet would do too, but it writes an error report to the console's log
-void PortSwitchShowMissingFiles(const char *files)
-{
-    PadState pad;
-
-    consoleInit(NULL);
-    printf("\n  \x1b[36;1mCarlNX v" GTASA_NRO_VERSION_STR " BETA\x1b[0m\n\n");
-    if (files && *files) {
-        printf("  \x1b[31;1mGAME FILES MISSING OR EMPTY / FILE GAME HILANG ATAU KOSONG\x1b[0m\n\n");
-        while (*files) {
-            size_t length = strcspn(files, ",");
-            printf("    \x1b[33;1m- %.*s\x1b[0m\n", (int)length, files);
-            files += length;
-            files += strspn(files, ", ");
-        }
-    } else {
-        printf("  \x1b[31;1mGAME FOLDER NOT FOUND / FOLDER GAME TIDAK DITEMUKAN\x1b[0m\n");
-    }
-    printf("\n  The game can't start. Copy these folders from GTA San Andreas\n"
-           "  PC v1.0 again, or run the CarlNX Installer:\n\n"
-           "  Game tidak bisa dimulai. Salin ulang folder berikut dari GTA San\n"
-           "  Andreas PC v1.0, atau jalankan CarlNX Installer:\n\n"
-           "    anim  audio  data  models  text\n"
-           "    -> sdmc:/switch/CarlNX/\n\n"
-           "  Log: sdmc:/switch/CarlNX/user/carlnx.log\n\n"
-           "  \x1b[32;1mPress A or + to exit / Tekan A atau + untuk keluar\x1b[0m\n");
-    consoleUpdate(NULL);
-
-    padConfigureInput(8, HidNpadStyleSet_NpadStandard);
-    padInitializeAny(&pad);
-    padUpdate(&pad);  // the A that started the game may still be down
-    while (appletMainLoop()) {
-        padUpdate(&pad);
-        if (padGetButtonsDown(&pad) & (HidNpadButton_A | HidNpadButton_Plus))
-            break;
-        consoleUpdate(NULL);
-    }
-    consoleExit(NULL);
-    PortSwitchDiagCaptureStderr();  // the console took it
 }
 
 // ---- CarlNX v0.7.0: the system keyboard for a PC cheat code (CarlNXDebugMenu.cpp) ----

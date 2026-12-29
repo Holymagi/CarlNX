@@ -352,6 +352,15 @@ void PortSwitchSaltyNXStop(void)
     ExitHandler();
 }
 
+// The boot screen's (switch_pcb.c): 1 the overlay's block is in use, 0 SaltyNX isn't running or settings.ini has it off,
+// -1 still trying
+int PortSwitchSaltyNXState(void)
+{
+    if (__atomic_load_n(&g_block, __ATOMIC_ACQUIRE))
+        return 1;
+    return __atomic_load_n(&g_enabled, __ATOMIC_RELAXED) ? -1 : 0;
+}
+
 static void TryAttachOrConnect(int isInit)
 {
     if (g_tickFreq == 0)

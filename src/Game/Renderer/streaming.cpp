@@ -1223,6 +1223,7 @@ bool CStreaming::FinishLoadingLargeFile(char *pBuffer, int32 index)
 extern "C" bool PortSwitchLogDue(unsigned count);
 extern "C" void PortSwitchLogError(const char *format, ...);
 extern "C" void PortSwitchBreadcrumb(const char *what, int a, int b);
+extern "C" void PortSwitchRumbleMute(void);  // switch_boot.c: the motors stop while the main thread loads
 #endif
 
 bool CStreaming::ProcessLoadingChannel(int32 ch)
@@ -1661,6 +1662,10 @@ void CStreaming::LoadAllRequestedModels(bool bPriorityRequestsOnly)
         return;
 
     bInsideLoadAll = true;
+#ifdef __SWITCH__
+    if (ms_numModelsRequested > 0)
+        PortSwitchRumbleMute();
+#endif
 
     FlushChannels();
 
@@ -1774,6 +1779,9 @@ void CStreaming::LoadScene(const CVector &posn)
     CVector playerCoors(0.0f, 0.0f, 0.0f);
 
     bLoadingScene = true;
+#ifdef __SWITCH__
+    PortSwitchRumbleMute();
+#endif
 
     if (CWorld::Players[0].pPed)
         playerCoors = FindPlayerCoors();
