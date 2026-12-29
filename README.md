@@ -14,8 +14,8 @@
 </p>
 
 <p>
-  <a href="https://github.com/Holymagi/CarlNX/releases/tag/v.0.9.0">
-    <img src="https://img.shields.io/badge/Release-v0.9.0%20RC-brightgreen?style=for-the-badge&logo=github" alt="v0.9.0 RC">
+  <a href="https://github.com/Holymagi/CarlNX/releases/tag/v0.9.1">
+    <img src="https://img.shields.io/badge/Release-v0.9.1%20BETA-brightgreen?style=for-the-badge&logo=github" alt="v0.9.1 BETA">
   </a>
   <a href="https://github.com/Holymagi/GantonLauncher/releases">
     <img src="https://img.shields.io/badge/OTA%20Updater-GantonLauncher-0070D1?style=for-the-badge&logo=nintendoswitch&logoColor=white" alt="GantonLauncher">
@@ -51,7 +51,7 @@
 > [!WARNING]
 > **Disclaimer, BYOA & Anti-Piracy Policy**
 > - **100% FREE, Non-Commercial & Open-Source (`GPL-3.0-or-later`):** Never pay for CarlNX or redistribute it behind paywalls/shortlinks.
-> - **Strictly BYOA (Bring Your Own Assets):** Zero copyrighted game data files from Rockstar Games / Take-Two Interactive, game executables, `.nsp` packages, or `prod.keys` are included in this repository or in the `v0.9.0 RC` release files. You must supply your own legally obtained **GTA: San Andreas PC v1.0** files.
+> - **Strictly BYOA (Bring Your Own Assets):** Zero copyrighted game data files from Rockstar Games / Take-Two Interactive, game executables, `.nsp` packages, or `prod.keys` are included in this repository or in the `v0.9.1 BETA` release files. You must supply your own legally obtained **GTA: San Andreas PC v1.0** files.
 > - **Support Scope:** Troubleshooting support is only provided for verified clean PC v1.0 installations. Pirated or heavily modded copies are **DWYOR** (Do With Your Own Risk).
 > - *"NX"* refers strictly to **Nintendo Switch** (Nintendo's codename for the console) and is not affiliated with any other group.
 
@@ -60,9 +60,15 @@
 
 ---
 
-## ✨ Highlights (`v0.9.0 RC`)
+## ✨ Highlights (`v0.9.1 BETA`)
 
-### What's New in `v0.9.0 RC`
+### What's New in `v0.9.1 BETA`
+- **Smoother Gameplay:** 85 common shaders are now made behind the loading screen instead of mid-game, and the ones you run into later are remembered for the next start (`user/carlnx_shaders.txt`). Small textures are kept ready in advance, and the 30 FPS lock no longer jumps above 30 after a stutter.
+- **Experimental Upscalers (OFF by default):** `Debug Menu → SETTINGS → Upscaler / Sharpening` offers **SGSR v1** and **FSR 1.0** (3D scene at 67%, then upscaled) and **AMD CAS** (sharpening only). HUD, menus, and text always stay at full resolution. In one benchmark run on a Switch V2 (handheld, game at 1080p, overclocked), SGSR v1 raised Gant Bridge from `42.7` to `60.0 FPS`; places limited by the CPU gain less.
+- **Arcade-Style Boot Check:** Shows your console, firmware, game files, and sound output at every start. It continues after 10 seconds, or press `A` / `+` to skip. `L3 + R3` opens a sound test. If game files are missing, a caution screen lists them and beeps.
+- **Better Benchmark Reports:** Time per frame for the game, render thread, and GPU, what limits the frame rate, each long stutter with its cause, and the upscaler in use.
+
+### From `v0.9.0 RC`
 - **Controller Setup UI & Auto-Detect:** Redesigned visual controller diagrams for **Joy-Con (Handheld / Dual)** and **Pro Controller** with dynamic callouts for both **`MODERN`** and **`PS2 CLASSIC`** layouts. Live **`AUTO`** detection updates diagrams and sub-menu labels (`JOY-CON SETTINGS` / `PRO CON SETTINGS`) on hot-swap, with left-stick inversion consolidated into `INVERT LEFT STICK` (`OFF / X / Y / BOTH`).
 - **Native `libnx` HD Rumble Overhaul:** Upgraded to dual-band (`low` + `high` frequency) HD Rumble with smooth per-frame attack–decay envelopes, per-controller amplitude soft-caps, distinct profiles per weapon/event (light & heavy firearms, melee, collisions, explosions, trains, subtle vehicle engine), **Stereo L/R** directional panning, **`VIBRATION STRENGTH`** (`LOW 50%` / `NORMAL 75%` / `STRONG 100%`) with instant test pulses, and automatic anti-stuck shutoff on Pause, HOME/Sleep, and controller hot-swap.
 - **Freecam Photo & Video Mode:** Includes **Tripod / Control CJ Mode (`MINUS`)** with optional **Track CJ (`R3`)**, **24 vanilla BYOA CJ poses** with frame scrub/freeze (`L + D-pad ↑/↓`) and heading rotation even while frozen (`L + D-pad ←/→`), Zoom/FOV (`D-pad ↑/↓`), camera roll (`R + D-pad ←/→`), **Time Scale** (`1.0x / 0.5x / 0.25x / Freeze`), **Clean HUD (`Y`)**, and full state/save-safety guards (automatically exits before saving so slow-mo never leaks into `GTASAsf*.b`).
@@ -83,7 +89,7 @@
 
 ---
 
-## 📊 Current Status (`v0.9.0 RC`)
+## 📊 Current Status (`v0.9.1 BETA`)
 
 | Component | Status | Details |
 | :--- | :---: | :--- |
@@ -95,12 +101,14 @@
 | **Controls, UI, Gyro & HD Rumble** | ✅ | Visual **Controller Setup UI** with **AUTO** Joy-Con/ProCon detection, **`MODERN` / `PS2 CLASSIC`**, per-mode remapping, optional **Gyro Aiming**, and dual-band **Stereo L/R HD Rumble** (`VIBRATION STRENGTH`) |
 | **Freecam Photo & Video Mode** | ✅ | Tripod / Control CJ (`MINUS`), Track CJ (`R3`), **24 vanilla CJ poses**, frame scrub/freeze, zoom/roll, Time Scale (`1.0x–Freeze`), Clean HUD (`Y`), and save-safety guards |
 | **Benchmark Mode & Telemetry** | ✅ | 5-pass GTA V-style benchmark (`Debug Menu → SETTINGS`), live FPS/RAM bars, read-only Switch model / HOS / CPU-GPU-RAM clock telemetry, auto-saved `carlnx_benchmark.txt` |
+| **Boot Check Screen** | ✅ | Arcade-style check at every start (10 s, `A` / `+` to skip), sound test (`L3 + R3`), and a caution screen with a beep if game files are missing |
+| **Upscaler / Sharpening** | 🧪 | **EXPERIMENTAL**, off by default (`Debug Menu → SETTINGS`): **SGSR v1**, **FSR 1.0**, **AMD CAS**; native-resolution HUD. Tested in Handheld on Switch V2, not in Docked yet |
 | **Handheld Touchscreen** | ✅ | Native C11 `libnx` touch for Pause/Main menus, Map (pan/pinch/waypoint) & Debug Menu; hidden PC cursor; no-op in gameplay & Docked |
 | **Debug, Cheat, Skin & Spawner Menu** | ✅ | Press **`L3 + R3`** — 2-column overlay, native `swkbd` PC cheat input, 17 vehicle cheats + Jetpack, **Quick Spawner** (`46` IDs), **Ped Spawner & Skin Changer** (31 story skins + `RESTORE CJ`), **Mission Selector** (101), **Interiors**, & 35 teleports |
 | **Save / Load & Overwrite** | ✅ | Atomic `sdmc:/` saves — all **8 PC v1.0 slots** (`GTASAsf1..8.b`) & `settings.ini` (100% PC v1.0 compatible) |
 | **SaltyNX / Status Monitor** | ✅ | Live FPS & resolution (`720p`/`1080p`) directly from `gta_sa.nro` (requires SaltyNX ≥ 0.7.0 and `SaltyNXOverlay=1` in `settings.ini`; off by default) |
 | **Diagnostic Logger & Crash Reports** | ✅ | Non-blocking core-2 64 KB logger (`user/carlnx.log`, 5-file rotation), HW/emulator fingerprint, sleep filter & `__libnx_exception_handler` `addr2line` offsets |
-| **PC GUI Installer (`v0.8.1`)** | ✅ | Remains at **`v0.8.1`** (EN/ID Windows `--onedir` `.zip`, PC v1.0 & 16-stream checks, **Tako**, **Jetpack Downgrader**, anti-scam `loadscs.txd` patcher). After installing, replace `gta_sa.nro` with **`v0.9.0 RC`** |
+| **PC GUI Installer (`v0.8.1`)** | ✅ | Remains at **`v0.8.1`** (EN/ID Windows `--onedir` `.zip`, PC v1.0 & 16-stream checks, **Tako**, **Jetpack Downgrader**, anti-scam `loadscs.txd` patcher). After installing, replace `gta_sa.nro` with **`v0.9.1 BETA`** |
 | **OTA Auto-Updater (`GantonLauncher`)** | ✅ | Companion native Switch hub ([`Holymagi/GantonLauncher`](https://github.com/Holymagi/GantonLauncher)) for PC-less, SHA-256 verified `.nro` updates over Wi-Fi |
 | **Manual Mods & GXT** | ✅ | Direct file-replacement mods (`gta3.img`, textures, data, `.gxt`) supported |
 | **CLEO & ModLoader (`CarlNX-Mods`)** | 🧪 | **EXPERIMENTAL**, optional, off by default. Separate [`CarlNX-Mods`](https://github.com/Holymagi/CarlNX-Mods) package (ARM64 ASI Loader `CarlNX-ASI.nro`, sandboxed `CLEO5` & `ModLoader` with **FuraHan**); vanilla `gta_sa.nro` stays clean |
@@ -117,18 +125,18 @@
 - *(Optional)* **SaltyNX ≥ 0.7.0** + Status Monitor Overlay / Ultrahand for live FPS & resolution telemetry (set `SaltyNXOverlay=1` in `settings.ini`).
 - Official releases distribute **`.nro` only** (firmware-independent, no keygen lock). For a HOME Menu shortcut, follow [`docs/nro-to-nsp-forwarder.md`](docs/nro-to-nsp-forwarder.md).
 
-### Option 1: Upgrading Existing Installations (`v0.9.0 RC` — `.nro` Only)
-1. Download **`gta_sa.nro`** from the [**`v0.9.0 RC` GitHub Release**](https://github.com/Holymagi/CarlNX/releases/tag/v.0.9.0).
+### Option 1: Upgrading Existing Installations (`v0.9.1 BETA` — `.nro` Only)
+1. Download **`gta_sa.nro`** from the [**`v0.9.1 BETA` GitHub Release**](https://github.com/Holymagi/CarlNX/releases/tag/v0.9.1).
 2. Copy and overwrite `sdmc:/switch/CarlNX/gta_sa.nro` on your microSD card (your game assets, `settings.ini`, and `GTASAsf1..8.b` saves remain untouched).
 3. Launch **CarlNX** via **Title Takeover** (hold `R` on an installed title).
 
 ### Option 2: First-Time Setup via PC GUI Installer (Windows)
-> The PC GUI Installer remains at **`v0.8.1`** — no installer rebuild was required for `v0.9.0 RC`.
+> The PC GUI Installer remains at **`v0.8.1`** — no installer rebuild was required for `v0.9.1 BETA`.
 > **Linux (x86-64):** [`tools/installer/build_linux.sh`](tools/installer/build_linux.sh) builds the same installer as an `.AppImage` and a `.tar.gz` (needs `podman` or `docker`).
 1. Download **`CarlNX_v0.8.1_BETA.zip`** from the [`v0.8.1` release](https://github.com/Holymagi/CarlNX/releases) and extract **`CarlNX_Installer_v0.8.1_win64.zip`** (keep `_internal/` alongside `CarlNX_Installer.exe`).
 2. Run **`CarlNX_Installer.exe`** (live **EN / ID** toggle), select your clean **GTA: San Andreas PC v1.0** folder and target `sdmc:/switch/CarlNX/` folder (optionally add MP3 User Tracks).
    - *Note:* The installer patches the copied `models/txd/loadscs.txd` on your SD card with the CarlNX intro watermark, anti-scam notice, and Community QR (your original PC files are never modified).
-3. Download **`gta_sa.nro`** from [**`v0.9.0 RC`**](https://github.com/Holymagi/CarlNX/releases/tag/v.0.9.0) and overwrite `sdmc:/switch/CarlNX/gta_sa.nro`.
+3. Download **`gta_sa.nro`** from [**`v0.9.1 BETA`**](https://github.com/Holymagi/CarlNX/releases/tag/v0.9.1) and overwrite `sdmc:/switch/CarlNX/gta_sa.nro`.
 4. Launch **CarlNX** via **Title Takeover**!
 
 ### Option 3: Update Directly on Switch Without a PC (`GantonLauncher`)
@@ -141,7 +149,7 @@ Once your PC v1.0 assets are on your microSD card, update `gta_sa.nro` over Wi-F
 
 ```text
 sdmc:/switch/CarlNX/
-├── gta_sa.nro               # CarlNX v0.9.0 RC homebrew binary
+├── gta_sa.nro               # CarlNX v0.9.1 BETA homebrew binary
 ├── anim/                    # [Required] From PC v1.0
 ├── audio/                   # [Required] CONFIG, SFX, streams from PC v1.0
 ├── data/                    # [Required] From PC v1.0
@@ -156,6 +164,7 @@ sdmc:/switch/CarlNX/
     ├── alsoft.ini           # Auto-created OpenAL Soft config
     ├── settings.ini         # Auto-generated (Controls, Deadzone, HD Rumble, SaltyNX, Walkman, Debug Menu)
     ├── carlnx.log           # Non-blocking runtime diagnostic log (rotation: carlnx.prev.log .. prev4.log)
+    ├── carlnx_shaders.txt   # Auto-saved list of shaders to prepare at the next start
     └── GTASAsf1..8.b        # Savegame slots (PC v1.0 compatible)
 ```
 
@@ -164,6 +173,7 @@ sdmc:/switch/CarlNX/
 ### Quick Controls
 - **`L3 + R3`**: Open / Close 2-column **Debug, Cheat, Skin, Walkman (`AUDIO`), Freecam & Benchmark Menu**
   - **`SETTINGS → Run Benchmark (5 Passes)`**: Launch the standardized 5-pass GTA V-style benchmark (`B` to abort cleanly)
+  - **`SETTINGS → Upscaler / Sharpening`**: `OFF` / `AMD CAS` / `SGSR v1` / `FSR 1.0` (experimental)
   - **`PLAYER → Enter PC Cheat Code (Keyboard)`**: Type official PC v1.0 cheat codes via native Switch `swkbd`
 - **Freecam Photo & Video Mode** *(via Debug Menu → `FREECAM`)*:
   - **`MINUS`**: Toggle **Camera Mode ↔ Control CJ (Tripod)** (`R3` toggles **Track CJ** in Tripod mode)
@@ -180,7 +190,7 @@ sdmc:/switch/CarlNX/
 
 CarlNX preserves upstream desktop compatibility while isolating Nintendo Switch (`#ifdef __SWITCH__`) code into clean platform layers:
 - **Engine & Game Core (`src/Game/`)**: Compiles strictly under `-std=gnu++98` (matching `sa_modern`), including `CarlNXDebugMenu`, `CarlNXWalkman`, `CarlNXTouch`, `CarlNXPose`, and `CarlNXBenchmark`.
-- **HorizonOS C11 Isolation (`port/linux/platform/switch_boot.c`, `switch_saltynx.c`, `switch_diag.c`)**: Isolates `libnx` headers, system/hardware fingerprint & read-only `clkrst`/HOS queries, `__libnx_exception_handler` crash dumps, `swkbd` PC cheat keyboard, `SDL_OpenAudioDevice` `48000 Hz` link-time wrap, dual-band `HidVibrationDeviceHandle` HD Rumble, `hidGetTouchScreenStates()` touchscreen polling, and SaltyNX telemetry behind `extern "C"` hooks to avoid C++98/C11 ABI conflicts.
+- **HorizonOS C11 Isolation (`port/linux/platform/switch_boot.c`, `switch_pcb.c`, `switch_saltynx.c`, `switch_diag.c`)**: Isolates `libnx` headers, system/hardware fingerprint & read-only `clkrst`/HOS queries, `__libnx_exception_handler` crash dumps, `swkbd` PC cheat keyboard, `SDL_OpenAudioDevice` `48000 Hz` link-time wrap, dual-band `HidVibrationDeviceHandle` HD Rumble, `hidGetTouchScreenStates()` touchscreen polling, and SaltyNX telemetry behind `extern "C"` hooks to avoid C++98/C11 ABI conflicts.
 - **Graphics, Streaming, Video & Audio (`port/linux/`)**: SDL2 + Mesa `libdrm_nouveau` OpenGL ES 3.2 (RWMBR with hardened uniform queue reservations & upload buffer pool), `pread` + mutex async `cdstream`, OpenAL Soft 1.21.1 (`ALSOFT_CONF`) + Vorbis + `dr_mp3` User Tracks, and pinned MIT `pl_mpeg` (`port/linux/movie/`).
 - **Open-Source BYOA Tooling (`tools/installer/`)**: Cross-auditable Python (`CustomTkinter` + `Pillow`) `--onedir` installer and RenderWare `.txd` splash patcher (`carlnx_txd_patcher.py`).
 
@@ -199,7 +209,7 @@ cmake -G "Unix Makefiles" -S port/linux -B build/switch \
   -DGTASA_PORT_AUDIO=openal \
   -DGTASA_PORT_USERTRACKS=drmp3 \
   -DCARLNX_BETA_BUILD=ON \
-  -DGTASA_NRO_VERSION=0.9.0
+  -DGTASA_NRO_VERSION=0.9.1
 
 cmake --build build/switch --target gta_sa_nro -j$(nproc)
 ```
@@ -218,10 +228,11 @@ Output binary: `build/switch/gta_sa.nro`. See [`CONTRIBUTING.md`](CONTRIBUTING.m
 
 ## 🛡️ Antivirus Notice & SHA-256 Checksums
 
-### `v0.9.0 RC` Binary (Current Release)
-| File (`v0.9.0 RC`) | Size | SHA-256 |
+### `v0.9.1 BETA` Binary (Current Release)
+| File (`v0.9.1 BETA`) | Size | SHA-256 |
 | :--- | :---: | :--- |
-| `gta_sa.nro` | `12.97 MiB` (`13,597,809` bytes) | `7916723e076c355aeeab843f566482094737d55dfa306334c8baed164d34bf56` |
+| `gta_sa.nro` | `12.99 MiB` (`13,622,385` bytes) | `a7c5e079ae1bdf52c1457d0310355b8328feffe2cad1089a8ac042132bd6cd4d` |
+| `gta_sa.elf.symbols.txt` *(for crash reports & mods, not needed to play)* | `2.80 MiB` (`2,941,059` bytes) | `683779fb757cae584b02fcb9c17a6c95d9517c12c5ffb50eee29f1852a3d197f` |
 
 <details>
 <summary><b>v0.8.1 BETA PC GUI Installer Checksums & Antivirus Notice (Click to expand)</b></summary>
@@ -245,6 +256,7 @@ Output binary: `build/switch/gta_sa.nro`. See [`CONTRIBUTING.md`](CONTRIBUTING.m
 - Occasional short hitches during rapid teleports or driving fast through San Fierro, caused by Mesa/nouveau texture & buffer uploads (reduced by the upload buffer pool, texture reuse, and 128 MB streaming budget).
 - In Freecam Tripod mode, Sniper, RPG, and Camera weapons require first-person view and cannot be fired while tripod-locked; distant world detail naturally drops if CJ moves far from the camera.
 - Blowing up the airliner from the Debug Menu during a flight cutscene can leave the HUD and Start button locked until another activity resets them.
+- The experimental upscalers have not been tested in Docked mode yet, including docking or undocking while one is on. If one causes trouble, set `DbgUpscaler=0` in `settings.ini`.
 - `CarlNX-Mods` is experimental and requires matching release symbols.
 
 ---
@@ -252,15 +264,11 @@ Output binary: `build/switch/gta_sa.nro`. See [`CONTRIBUTING.md`](CONTRIBUTING.m
 ## 🛠️ Roadmap
 
 ### Active & Upcoming
-- **`v0.9.0 RC` (Controller Setup UI, HD Rumble, Freecam Photo/Video & Benchmark Mode)**
-  - [x] **Controller Setup UI & Auto-Detect**: Visual Joy-Con / ProCon diagrams (`MODERN` & `PS2 CLASSIC`) with live hot-swap detection
-  - [x] **Native Dual-Band & Stereo L/R HD Rumble**: Per-event haptic profiles, `VIBRATION STRENGTH`, and anti-stuck shutoff guards
-  - [x] **Freecam Photo & Video Mode**: Tripod / Control CJ, Track CJ, 24 vanilla poses, Time Scale, zoom/roll, and Clean HUD
-  - [x] **Benchmark Mode (5 Passes) & Read-Only Telemetry**: GTA V-style overlay, Switch model/HOS/clock readout, and auto-saved `carlnx_benchmark.txt`
-- **`v0.9.1` *(Discord-Only Pre-Freeze Build)***
-  - [ ] **AMD FSR 1.0 (EASU + RCAS — Optional)**: MIT spatial upscaler (`OFF / QUALITY / BALANCED`) to boost Docked 1080p & Visual FX High performance *(Frame Generation intentionally skipped due to Tegra X1 hardware limits)*
-  - [ ] **PS2 Menu Style (Demo)**: Early preview kept as an optional demo ahead of post-1.0 refinement
-  - [ ] **Hardware Feedback Tuning & Feature Freeze**: Tune HD Rumble/poses/telemetry from `v0.9.0 RC` real-hardware feedback and lock features before `v1.0.0 RC1`
+- **`v0.9.1 BETA` (Smoother Gameplay, Boot Check & Experimental Upscalers) — Last Feature Update Before `v1.0.0`**
+  - [x] **Shader & Texture Preparation**: 85 built-in shaders, a per-player shader list, and a stock of small textures against stutters
+  - [x] **Arcade-Style Boot Check**: Console and game file check, sound test, and missing-file caution screen with a beep
+  - [x] **Experimental Upscalers (OFF by default)**: AMD CAS, SGSR v1, and FSR 1.0 in the Debug Menu *(Frame Generation intentionally skipped due to Tegra X1 hardware limits)*
+  - [x] **Feature Freeze**: Only bug fixes from here to `v1.0.0`
 - **`v1.0.0 RC1 – RC3` (Release Candidates)**
   - [ ] **Full Hardware Stress & QA Sweep**: Long-session testing across Switch V1/V2/Lite/OLED, 100% PC v1.0 save compatibility, storyline missions, minigames, and sleep/wake stability
   - [ ] **Critical Blocker Fixes Only**: Clean stabilization passes without architectural changes
@@ -273,8 +281,9 @@ Output binary: `build/switch/gta_sa.nro`. See [`CONTRIBUTING.md`](CONTRIBUTING.m
   - [ ] **Long-Term Research**: Evaluate **`deko3d`** graphics backend migration, **Opus** User Tracks codec, & expanded `CarlNX-Mods` tooling
 
 <details>
-<summary><b>Completed Releases (v0.2.0 – v0.8.1 BETA)</b></summary>
+<summary><b>Completed Releases (v0.2.0 – v0.9.0 RC)</b></summary>
 
+- [x] **`v0.9.0 RC`**: Controller Setup UI with auto-detect, dual-band & Stereo L/R HD Rumble (`VIBRATION STRENGTH`), Freecam Photo & Video Mode (24 vanilla CJ poses), and 5-pass Benchmark Mode with read-only telemetry
 - [x] **`v0.8.1 BETA`**: Proper 16:9 Widescreen Fix, expanded Debug Menu (101 missions, 31 story skins, interiors, 35 teleports, Freecam), 128 MB streaming & texture reuse, sub-second quit, missing-file screen, 5-file log rotation, and optional `CarlNX-Mods` PC installer support
 - [x] **`v0.8.0 BETA`**: Per-mode On-Foot & Vehicle button remapping, optional `libnx` six-axis Gyro Aiming, Mesa 64 KB texture upload buffer pool, controller disconnect/pause & lifecycle hardening
 - [x] **`v0.7.0 BETA`**: Core-2 non-blocking diagnostic logging + HW/emulator fingerprint + `__libnx_exception_handler` crash offsets, pinned MIT `pl_mpeg` intro video playback (0 dropped frames), Lowrider 30.0 FPS beat-header cache + `48000 Hz` OpenAL wrap + non-blocking radio retuning + Camera Gallery 142–153 ms readback, native `swkbd` PC cheat input + 17 vehicle cheats + `SPAWNER` tab (`46` IDs), and `v0.7.0` public installer (**Tako**, **Jetpack Downgrader**, anti-scam splash)
@@ -311,6 +320,7 @@ We welcome **real-hardware Beta Testers** and **C++ / Switch Homebrew Developers
 - **OpenAL Soft** — Audio playback backend
 - **[pl_mpeg](https://github.com/phoboslab/pl_mpeg) (Dominic Szablewski)** — Single-header MIT MPEG-1/MP2 decoder for boot intro videos
 - **[MasaGratoR](https://github.com/masagrator)** — SaltyNX & Status Monitor Overlay protocol
+- **[AMD FidelityFX](https://github.com/GPUOpen-Effects) CAS & FSR 1.0** (`MIT`) and **[Snapdragon GSR](https://github.com/SnapdragonGameStudios/snapdragon-gsr) (Qualcomm)** (`BSD-3-Clause`) — Shaders of the experimental upscalers ([`docs/third-party.md`](docs/third-party.md))
 - **[Kenney](https://kenney.nl/assets/input-prompts)** — Nintendo Switch input prompt icons (`CC0`)
 - **dr_mp3 (mackron)** — Single-header MP3 decoder for User Tracks
 - **[Jetpack Downgrader](https://github.com/Zalexanninev15/Jetpack-Downgrader/releases)** — Open-source patch-based PC v1.0 downgrader recommended inside the installer (external link, not bundled)

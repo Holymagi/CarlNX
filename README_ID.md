@@ -14,8 +14,8 @@
 </p>
 
 <p>
-  <a href="https://github.com/Holymagi/CarlNX/releases/tag/v.0.9.0">
-    <img src="https://img.shields.io/badge/Rilis-v0.9.0%20RC-brightgreen?style=for-the-badge&logo=github" alt="v0.9.0 RC">
+  <a href="https://github.com/Holymagi/CarlNX/releases/tag/v0.9.1">
+    <img src="https://img.shields.io/badge/Rilis-v0.9.1%20BETA-brightgreen?style=for-the-badge&logo=github" alt="v0.9.1 BETA">
   </a>
   <a href="https://github.com/Holymagi/GantonLauncher/releases">
     <img src="https://img.shields.io/badge/OTA%20Updater-GantonLauncher-0070D1?style=for-the-badge&logo=nintendoswitch&logoColor=white" alt="GantonLauncher">
@@ -51,7 +51,7 @@
 > [!WARNING]
 > **Disclaimer, Kebijakan BYOA & Anti-Pembajakan**
 > - **100% GRATIS, Non-Komersial & Open-Source (`GPL-3.0-or-later`):** Jangan pernah membayar untuk CarlNX atau menyebarkannya di balik paywall/shortlink.
-> - **Strictly BYOA (Bring Your Own Assets):** Nol file data game berhak cipta milik Rockstar Games / Take-Two Interactive, executable game, paket `.nsp`, atau `prod.keys` yang disertakan dalam repositori ini maupun rilis `v0.9.0 RC`. Anda wajib menyediakan file **GTA: San Andreas PC v1.0** legal milik sendiri.
+> - **Strictly BYOA (Bring Your Own Assets):** Nol file data game berhak cipta milik Rockstar Games / Take-Two Interactive, executable game, paket `.nsp`, atau `prod.keys` yang disertakan dalam repositori ini maupun rilis `v0.9.1 BETA`. Anda wajib menyediakan file **GTA: San Andreas PC v1.0** legal milik sendiri.
 > - **Batas Dukungan:** Bantuan troubleshooting hanya diberikan untuk instalasi PC v1.0 bersih yang terverifikasi. Salinan bajakan atau mod berat adalah **DWYOR** (Do With Your Own Risk).
 > - *"NX"* merujuk khusus pada **Nintendo Switch** (kode nama konsol Nintendo) dan tidak berafiliasi dengan grup lain mana pun.
 
@@ -60,9 +60,15 @@
 
 ---
 
-## ✨ Sorotan Utama (`v0.9.0 RC`)
+## ✨ Sorotan Utama (`v0.9.1 BETA`)
 
-### Yang Baru di `v0.9.0 RC`
+### Yang Baru di `v0.9.1 BETA`
+- **Permainan Lebih Mulus:** 85 shader umum kini disiapkan di balik layar loading, bukan di tengah permainan. Shader lain yang Anda temui akan diingat untuk start berikutnya (`user/carlnx_shaders.txt`). Tekstur kecil disiapkan lebih awal, dan kunci 30 FPS tidak lagi melonjak di atas 30 setelah patah-patah.
+- **Upscaler Eksperimental (default OFF):** `Debug Menu → SETTINGS → Upscaler / Sharpening` menyediakan **SGSR v1** dan **FSR 1.0** (adegan 3D digambar di 67%, lalu diperbesar) serta **AMD CAS** (hanya penajaman). HUD, menu, dan teks selalu di resolusi penuh. Dalam satu kali benchmark di Switch V2 (handheld, game di 1080p, overclock), SGSR v1 menaikkan Gant Bridge dari `42,7` ke `60,0 FPS`; lokasi yang dibatasi CPU naik lebih sedikit.
+- **Boot Check ala Mesin Arcade:** Menampilkan konsol, firmware, file game, dan output suara di setiap start. Lanjut otomatis setelah 10 detik, atau tekan `A` / `+` untuk melewati. `L3 + R3` membuka tes suara. Jika ada file game yang hilang, layar peringatan menampilkan daftarnya disertai bunyi beep.
+- **Laporan Benchmark Lebih Lengkap:** Waktu per frame untuk game, render thread, dan GPU, apa yang membatasi frame rate, penyebab tiap jeda panjang, dan upscaler yang dipakai.
+
+### Dari `v0.9.0 RC`
 - **UI Controller Setup & Auto-Detect:** Diagram visual kontroler untuk **Joy-Con (Handheld / Dual)** dan **Pro Controller** dengan penanda tombol dinamis untuk preset **`MODERN`** dan **`PS2 CLASSIC`**. Deteksi **`AUTO`** otomatis mengubah diagram dan label sub-menu (`JOY-CON SETTINGS` / `PRO CON SETTINGS`) saat ganti kontroler, plus penyederhanaan inversi stik kiri lewat `INVERT LEFT STICK` (`OFF / X / Y / BOTH`).
 - **Pembaruan Native `libnx` HD Rumble:** Ditingkatkan ke HD Rumble *dual-band* (frekuensi rendah + tinggi) dengan kurva *attack–decay* halus per frame, *soft-cap* amplitudo per jenis kontroler, profil getaran berbeda tiap senjata/kejadian (senjata ringan & berat, pukulan, tabrakan, ledakan, kereta, getaran mesin halus), efek arah **Stereo L/R**, opsi **`VIBRATION STRENGTH`** (`LOW 50%` / `NORMAL 75%` / `STRONG 100%`) dengan uji getar instan, dan pemutus anti-nyangkut otomatis saat Pause, HOME/Sleep, atau ganti kontroler.
 - **Freecam Photo & Video Mode:** Dilengkapi **Mode Tripod / Kontrol CJ (`MINUS`)** dengan opsi **Track CJ (`R3`)**, **24 pose vanilla BYOA untuk CJ** lengkap dengan geser/tahan frame animasi (`L + D-pad ↑/↓`) serta putar arah hadap CJ meski dunia sedang Freeze (`L + D-pad ←/→`), Zoom/FOV (`D-pad ↑/↓`), kemiringan kamera/Roll (`R + D-pad ←/→`), **Time Scale** (`1.0x / 0.5x / 0.25x / Freeze`), **Clean HUD (`Y`)**, dan proteksi save (otomatis menutup Freecam sebelum menyimpan agar slow-mo tidak pernah bocor ke `GTASAsf*.b`).
@@ -83,7 +89,7 @@
 
 ---
 
-## 📊 Status Saat Ini (`v0.9.0 RC`)
+## 📊 Status Saat Ini (`v0.9.1 BETA`)
 
 | Komponen | Status | Detail |
 | :--- | :---: | :--- |
@@ -95,12 +101,14 @@
 | **Kontrol, UI, Gyro & HD Rumble** | ✅ | **UI Controller Setup** visual + deteksi **AUTO** Joy-Con/ProCon, **`MODERN` / `PS2 CLASSIC`**, remap per mode, **Gyro Aiming** opsional, dan **HD Rumble Dual-Band & Stereo L/R** (`VIBRATION STRENGTH`) |
 | **Freecam Photo & Video Mode** | ✅ | Tripod / Kontrol CJ (`MINUS`), Track CJ (`R3`), **24 pose vanilla CJ**, scrub/freeze frame, zoom/roll, Time Scale (`1.0x–Freeze`), Clean HUD (`Y`), dan guard keamanan save |
 | **Benchmark Mode & Telemetri** | ✅ | Benchmark 5 pass ala GTA V (`Debug Menu → SETTINGS`), bar FPS/RAM live, deteksi read-only model Switch / HOS / clock CPU-GPU-RAM, auto-save `carlnx_benchmark.txt` |
+| **Layar Boot Check** | ✅ | Pemeriksaan ala mesin arcade di setiap start (10 detik, `A` / `+` untuk melewati), tes suara (`L3 + R3`), dan layar peringatan dengan beep jika file game hilang |
+| **Upscaler / Penajaman** | 🧪 | **EKSPERIMENTAL**, default mati (`Debug Menu → SETTINGS`): **SGSR v1**, **FSR 1.0**, **AMD CAS**; HUD tetap di resolusi penuh. Sudah dites di Handheld Switch V2, belum di Docked |
 | **Layar Sentuh Handheld** | ✅ | Sentuhan native C11 `libnx` untuk menu Pause/Utama, Peta (geser/cubit/waypoint) & Debug Menu; kursor PC disembunyikan; nonaktif saat gameplay & Docked |
 | **Menu Debug, Cheat, Skin & Spawner** | ✅ | Tekan **`L3 + R3`** — overlay 2 kolom, keyboard cheat PC (`swkbd`), 17 cheat kendaraan + Jetpack, **Quick Spawner** (`46` ID), **Ped Spawner & Skin Changer** (31 skin cerita + `RESTORE CJ`), **Mission Selector** (101), **Interiors**, & 35 teleport |
 | **Save / Load & Timpa Save** | ✅ | Save atomic `sdmc:/` — semua **8 slot PC v1.0** (`GTASAsf1..8.b`) & `settings.ini` (100% kompatibel PC v1.0) |
 | **SaltyNX / Status Monitor** | ✅ | FPS & resolusi live (`720p`/`1080p`) langsung dari `gta_sa.nro` (butuh SaltyNX ≥ 0.7.0 & `SaltyNXOverlay=1` di `settings.ini`; default nonaktif) |
 | **Logger Diagnostik & Laporan Crash** | ✅ | Logger 64 KB non-blocking core-2 (`user/carlnx.log`, rotasi 5 file), sidik jari HW/emulator, filter sleep & offset `addr2line` `__libnx_exception_handler` |
-| **PC GUI Installer (`v0.8.1`)** | ✅ | Tetap di versi **`v0.8.1`** (Windows `--onedir` `.zip` EN/ID, cek PC v1.0 & 16-stream, **Tako**, **Jetpack Downgrader**, patcher `loadscs.txd`). Setelah instal, timpa `gta_sa.nro` dengan **`v0.9.0 RC`** |
+| **PC GUI Installer (`v0.8.1`)** | ✅ | Tetap di versi **`v0.8.1`** (Windows `--onedir` `.zip` EN/ID, cek PC v1.0 & 16-stream, **Tako**, **Jetpack Downgrader**, patcher `loadscs.txd`). Setelah instal, timpa `gta_sa.nro` dengan **`v0.9.1 BETA`** |
 | **OTA Auto-Updater (`GantonLauncher`)** | ✅ | Hub pendamping Switch ([`Holymagi/GantonLauncher`](https://github.com/Holymagi/GantonLauncher)) untuk update `.nro` via Wi-Fi terverifikasi SHA-256 tanpa PC |
 | **Mod Manual & GXT** | ✅ | Mod pengganti file langsung (`gta3.img`, tekstur, data, `.gxt` Bahasa Indonesia, dll.) didukung |
 | **CLEO & ModLoader (`CarlNX-Mods`)** | 🧪 | **EKSPERIMENTAL**, opsional, default nonaktif. Paket terpisah [`CarlNX-Mods`](https://github.com/Holymagi/CarlNX-Mods) (ASI Loader ARM64 `CarlNX-ASI.nro`, `CLEO5` sandbox & `ModLoader` bersama **FuraHan**); `gta_sa.nro` vanilla tetap bersih |
@@ -117,17 +125,17 @@
 - *(Opsional)* **SaltyNX ≥ 0.7.0** + Status Monitor Overlay / Ultrahand untuk telemetri FPS & resolusi live (set `SaltyNXOverlay=1` di `settings.ini`).
 - Rilis resmi hanya mendistribusikan **`.nro`** (independen firmware, tanpa keygen lock). Untuk pintasan HOME Menu, ikuti panduan lokal di [`docs/nro-to-nsp-forwarder.md`](docs/nro-to-nsp-forwarder.md).
 
-### Opsi 1: Update untuk Pengguna Lama (`v0.9.0 RC` — `.nro` Saja)
-1. Unduh **`gta_sa.nro`** dari [**Rilis GitHub `v0.9.0 RC`**](https://github.com/Holymagi/CarlNX/releases/tag/v.0.9.0).
+### Opsi 1: Update untuk Pengguna Lama (`v0.9.1 BETA` — `.nro` Saja)
+1. Unduh **`gta_sa.nro`** dari [**Rilis GitHub `v0.9.1 BETA`**](https://github.com/Holymagi/CarlNX/releases/tag/v0.9.1).
 2. Salin dan timpa file `sdmc:/switch/CarlNX/gta_sa.nro` di kartu microSD Anda (aset game, `settings.ini`, dan save `GTASAsf1..8.b` tetap aman).
 3. Jalankan **CarlNX** via **Title Takeover** (tahan `R` saat membuka game terpasang).
 
 ### Opsi 2: Instalasi Pertama Kali via PC GUI Installer (Windows)
-> PC GUI Installer tetap menggunakan versi **`v0.8.1`** — cukup instal aset dulu lalu ganti `.nro`-nya ke `v0.9.0 RC`.
+> PC GUI Installer tetap menggunakan versi **`v0.8.1`** — cukup instal aset dulu lalu ganti `.nro`-nya ke `v0.9.1 BETA`.
 1. Unduh **`CarlNX_v0.8.1_BETA.zip`** dari [rilis `v0.8.1`](https://github.com/Holymagi/CarlNX/releases) lalu ekstrak **`CarlNX_Installer_v0.8.1_win64.zip`** (pastikan folder `_internal/` tetap berada satu folder dengan `CarlNX_Installer.exe`).
 2. Jalankan **`CarlNX_Installer.exe`** (mendukung bahasa **ID / EN** langsung), pilih folder **GTA: San Andreas PC v1.0** bersih dan folder tujuan `sdmc:/switch/CarlNX/` (opsional: pilih folder MP3 User Tracks).
    - *Catatan:* Installer otomatis mem-patch salinan `models/txd/loadscs.txd` di SD card dengan watermark intro CarlNX, peringatan anti-scam, dan QR Komunitas (file PC asli tidak pernah diubah).
-3. Unduh **`gta_sa.nro`** dari [**`v0.9.0 RC`**](https://github.com/Holymagi/CarlNX/releases/tag/v.0.9.0) lalu timpa `sdmc:/switch/CarlNX/gta_sa.nro`.
+3. Unduh **`gta_sa.nro`** dari [**`v0.9.1 BETA`**](https://github.com/Holymagi/CarlNX/releases/tag/v0.9.1) lalu timpa `sdmc:/switch/CarlNX/gta_sa.nro`.
 4. Jalankan **CarlNX** via **Title Takeover**!
 
 ### Opsi 3: Update Langsung di Switch Tanpa PC (`GantonLauncher`)
@@ -140,7 +148,7 @@ Setelah aset PC v1.0 terpasang di microSD, Anda bisa update `gta_sa.nro` langsun
 
 ```text
 sdmc:/switch/CarlNX/
-├── gta_sa.nro               # Biner homebrew CarlNX v0.9.0 RC
+├── gta_sa.nro               # Biner homebrew CarlNX v0.9.1 BETA
 ├── anim/                    # [Wajib] Dari PC v1.0
 ├── audio/                   # [Wajib] CONFIG, SFX, streams dari PC v1.0
 ├── data/                    # [Wajib] Dari PC v1.0
@@ -155,6 +163,7 @@ sdmc:/switch/CarlNX/
     ├── alsoft.ini           # Konfigurasi OpenAL Soft otomatis
     ├── settings.ini         # Dibuat otomatis (Kontrol, Deadzone, HD Rumble, SaltyNX, Walkman, Debug Menu)
     ├── carlnx.log           # Log diagnostik non-blocking (rotasi: carlnx.prev.log .. prev4.log)
+    ├── carlnx_shaders.txt   # Daftar shader yang disiapkan saat start berikutnya (otomatis)
     └── GTASAsf1..8.b        # Slot savegame (kompatibel PC v1.0)
 ```
 
@@ -163,6 +172,7 @@ sdmc:/switch/CarlNX/
 ### Kontrol Cepat
 - **`L3 + R3`**: Buka / Tutup **Menu Debug, Cheat, Skin, Walkman (`AUDIO`), Freecam & Benchmark** 2 kolom
   - **`SETTINGS → Run Benchmark (5 Passes)`**: Jalankan benchmark 5-pass ala GTA V (tekan `B` untuk batal bersih)
+  - **`SETTINGS → Upscaler / Sharpening`**: `OFF` / `AMD CAS` / `SGSR v1` / `FSR 1.0` (eksperimental)
   - **`PLAYER → Enter PC Cheat Code (Keyboard)`**: Ketik kode cheat resmi PC v1.0 lewat keyboard native Switch (`swkbd`)
 - **Freecam Photo & Video Mode** *(via Debug Menu → `FREECAM`)*:
   - **`MINUS`**: Pindah **Camera Mode ↔ Control CJ (Tripod)** (`R3` mengaktifkan **Track CJ** saat Tripod)
@@ -179,7 +189,7 @@ sdmc:/switch/CarlNX/
 
 CarlNX menjaga kompatibilitas desktop upstream sambil mengisolasi kode Nintendo Switch (`#ifdef __SWITCH__`) dalam lapisan platform yang rapi:
 - **Inti Engine & Game (`src/Game/`)**: Dikompilasi ketat di `-std=gnu++98` (mengikuti `sa_modern`), termasuk `CarlNXDebugMenu`, `CarlNXWalkman`, `CarlNXTouch`, `CarlNXPose`, dan `CarlNXBenchmark`.
-- **Isolasi C11 HorizonOS (`port/linux/platform/switch_boot.c`, `switch_saltynx.c`, `switch_diag.c`)**: Mengisolasi header `libnx`, pembacaan model/HOS/clock `clkrst` *read-only*, crash dump `__libnx_exception_handler`, keyboard cheat `swkbd`, pembungkus `SDL_OpenAudioDevice` `48000 Hz`, HD Rumble dual-band `HidVibrationDeviceHandle`, input sentuh `hidGetTouchScreenStates()`, dan telemetri SaltyNX di balik hook `extern "C"`.
+- **Isolasi C11 HorizonOS (`port/linux/platform/switch_boot.c`, `switch_pcb.c`, `switch_saltynx.c`, `switch_diag.c`)**: Mengisolasi header `libnx`, pembacaan model/HOS/clock `clkrst` *read-only*, crash dump `__libnx_exception_handler`, keyboard cheat `swkbd`, pembungkus `SDL_OpenAudioDevice` `48000 Hz`, HD Rumble dual-band `HidVibrationDeviceHandle`, input sentuh `hidGetTouchScreenStates()`, dan telemetri SaltyNX di balik hook `extern "C"`.
 - **Grafis, Streaming, Video & Audio (`port/linux/`)**: SDL2 + Mesa `libdrm_nouveau` OpenGL ES 3.2, `cdstream` asinkron `pread` + mutex, OpenAL Soft 1.21.1 + Vorbis + `dr_mp3`, dan MIT `pl_mpeg` (`port/linux/movie/`).
 - **Alat BYOA Open-Source (`tools/installer/`)**: Installer Python (`CustomTkinter` + `Pillow`) `--onedir` dan patcher `.txd` RenderWare (`carlnx_txd_patcher.py`).
 
@@ -198,7 +208,7 @@ cmake -G "Unix Makefiles" -S port/linux -B build/switch \
   -DGTASA_PORT_AUDIO=openal \
   -DGTASA_PORT_USERTRACKS=drmp3 \
   -DCARLNX_BETA_BUILD=ON \
-  -DGTASA_NRO_VERSION=0.9.0
+  -DGTASA_NRO_VERSION=0.9.1
 
 cmake --build build/switch --target gta_sa_nro -j$(nproc)
 ```
@@ -217,10 +227,11 @@ File hasil: `build/switch/gta_sa.nro`. Lihat [`CONTRIBUTING.md`](CONTRIBUTING.md
 
 ## 🛡️ Catatan Antivirus & Checksum SHA-256
 
-### Biner `v0.9.0 RC` (Rilis Terbaru)
-| File (`v0.9.0 RC`) | Ukuran | SHA-256 |
+### Biner `v0.9.1 BETA` (Rilis Terbaru)
+| File (`v0.9.1 BETA`) | Ukuran | SHA-256 |
 | :--- | :---: | :--- |
-| `gta_sa.nro` | `12.97 MiB` (`13.597.809` byte) | `7916723e076c355aeeab843f566482094737d55dfa306334c8baed164d34bf56` |
+| `gta_sa.nro` | `12.99 MiB` (`13.622.385` byte) | `a7c5e079ae1bdf52c1457d0310355b8328feffe2cad1089a8ac042132bd6cd4d` |
+| `gta_sa.elf.symbols.txt` *(untuk laporan crash & mod, tidak wajib untuk bermain)* | `2.80 MiB` (`2.941.059` byte) | `683779fb757cae584b02fcb9c17a6c95d9517c12c5ffb50eee29f1852a3d197f` |
 
 <details>
 <summary><b>Checksum PC GUI Installer v0.8.1 BETA & Catatan Antivirus (Klik untuk membuka)</b></summary>
@@ -244,6 +255,7 @@ File hasil: `build/switch/gta_sa.nro`. Lihat [`CONTRIBUTING.md`](CONTRIBUTING.md
 - Terkadang terjadi jeda singkat (*hitch*) saat teleport cepat atau mengebut di San Fierro akibat upload tekstur/buffer Mesa/nouveau (sudah ditekan lewat pool buffer upload, daur ulang tekstur, dan budget streaming 128 MB).
 - Di mode Freecam Tripod, Sniper, RPG, dan kamera foto membutuhkan sudut pandang orang pertama sehingga tidak dapat ditembakkan saat kamera terkunci; detail objek jauh juga berkurang jika CJ berjalan terlalu jauh dari tripod.
 - Meledakkan pesawat dari Debug Menu saat cutscene penerbangan dapat membuat HUD dan tombol Start terkunci hingga direset oleh aktivitas lain.
+- Upscaler eksperimental belum dites di mode Docked, termasuk dock/undock saat upscaler aktif. Jika bermasalah, isi `DbgUpscaler=0` di `settings.ini`.
 - `CarlNX-Mods` bersifat eksperimental dan memerlukan file simbol yang cocok dengan rilisnya.
 
 ---
@@ -251,15 +263,11 @@ File hasil: `build/switch/gta_sa.nro`. Lihat [`CONTRIBUTING.md`](CONTRIBUTING.md
 ## 🛠️ Roadmap
 
 ### Aktif & Mendatang
-- **`v0.9.0 RC` (UI Controller Setup, HD Rumble, Freecam Photo/Video & Benchmark Mode)**
-  - [x] **UI Controller Setup & Auto-Detect**: Diagram visual Joy-Con / ProCon (`MODERN` & `PS2 CLASSIC`) dengan deteksi hot-swap live
-  - [x] **Native Dual-Band & Stereo L/R HD Rumble**: Profil getaran per kejadian, `VIBRATION STRENGTH`, dan pemutus anti-nyangkut
-  - [x] **Freecam Photo & Video Mode**: Tripod / Kontrol CJ, Track CJ, 24 pose vanilla, Time Scale, zoom/roll, dan Clean HUD
-  - [x] **Benchmark Mode (5 Pass) & Telemetri Read-Only**: Overlay ala GTA V, deteksi model Switch/HOS/clock, dan auto-save `carlnx_benchmark.txt`
-- **`v0.9.1` *(Build Pre-Freeze Khusus Discord)***
-  - [ ] **AMD FSR 1.0 (EASU + RCAS — Opsional)**: Upscaler spasial MIT (`OFF / QUALITY / BALANCED`) untuk membantu performa Docked 1080p & Visual FX High *(Frame Generation sengaja dilewati karena batas hardware Tegra X1)*
-  - [ ] **PS2 Menu Style (Demo)**: Pratinjau awal dipertahankan sebagai demo sebelum pematangan pasca-1.0
-  - [ ] **Tuning Hasil Tes Hardware & Feature Freeze**: Penyesuaian HD Rumble/pose/telemetri dari tes Switch asli `v0.9.0 RC` lalu kunci fitur sebelum `v1.0.0 RC1`
+- **`v0.9.1 BETA` (Permainan Lebih Mulus, Boot Check & Upscaler Eksperimental) — Update Fitur Terakhir Sebelum `v1.0.0`**
+  - [x] **Persiapan Shader & Tekstur**: 85 shader bawaan, daftar shader per pemain, dan stok tekstur kecil untuk mengurangi patah-patah
+  - [x] **Boot Check ala Mesin Arcade**: Pemeriksaan konsol dan file game, tes suara, serta layar peringatan file hilang dengan beep
+  - [x] **Upscaler Eksperimental (default OFF)**: AMD CAS, SGSR v1, dan FSR 1.0 di Debug Menu *(Frame Generation sengaja dilewati karena batas hardware Tegra X1)*
+  - [x] **Feature Freeze**: Mulai dari sini hingga `v1.0.0` hanya ada perbaikan bug
 - **`v1.0.0 RC1 – RC3` (Release Candidates)**
   - [ ] **Uji Stres Hardware & QA Menyeluruh**: Pengujian sesi panjang di Switch V1/V2/Lite/OLED, kompatibilitas penuh save PC v1.0, misi cerita, minigame, dan stabilitas sleep/wake
   - [ ] **Hanya Perbaikan Blocker Kritis**: Putaran stabilisasi bersih tanpa perubahan arsitektur
@@ -272,8 +280,9 @@ File hasil: `build/switch/gta_sa.nro`. Lihat [`CONTRIBUTING.md`](CONTRIBUTING.md
   - [ ] **Riset Jangka Panjang**: Evaluasi migrasi backend grafis **`deko3d`**, dukungan codec **Opus** untuk User Tracks, & perluasan alat `CarlNX-Mods`
 
 <details>
-<summary><b>Rilis Selesai (v0.2.0 – v0.8.1 BETA)</b></summary>
+<summary><b>Rilis Selesai (v0.2.0 – v0.9.0 RC)</b></summary>
 
+- [x] **`v0.9.0 RC`**: UI Controller Setup dengan auto-detect, HD Rumble dual-band & Stereo L/R (`VIBRATION STRENGTH`), Freecam Photo & Video Mode (24 pose CJ vanilla), dan Benchmark Mode 5 pass dengan telemetri read-only
 - [x] **`v0.8.1 BETA`**: Widescreen Fix 16:9 proporsional, perluasan Debug Menu (101 misi, 31 skin cerita, interior, 35 teleport, Freecam), streaming 128 MB & daur ulang tekstur, keluar < 1 detik, layar file kurang, rotasi 5 log, dan opsi `CarlNX-Mods` di installer PC
 - [x] **`v0.8.0 BETA`**: Remap tombol On-Foot & Vehicle per mode, Gyro Aiming six-axis `libnx` opsional, pool buffer upload tekstur Mesa 64 KB, perbaikan putus kontroler & lifecycle
 - [x] **`v0.7.0 BETA`**: Logging diagnostik non-blocking core-2 + sidik jari HW/emulator + crash offset `__libnx_exception_handler`, pemutaran video intro MIT `pl_mpeg` (0 dropped frames), cache beat-header Lowrider 30.0 FPS + wrapper OpenAL `48000 Hz` + ganti radio non-blocking + Camera Gallery 142–153 ms, keyboard cheat PC `swkbd` + 17 cheat kendaraan + tab `SPAWNER` (`46` ID), dan installer publik `v0.7.0` (**Tako**, **Jetpack Downgrader**, splash anti-scam)
@@ -310,6 +319,7 @@ Kami menyambut **Beta Tester perangkat Switch asli** dan **Developer C++ / Switc
 - **OpenAL Soft** — Backend pemutaran audio
 - **[pl_mpeg](https://github.com/phoboslab/pl_mpeg) (Dominic Szablewski)** — Dekoder MPEG-1/MP2 single-header MIT untuk video intro
 - **[MasaGratoR](https://github.com/masagrator)** — Protokol SaltyNX & Status Monitor Overlay
+- **[AMD FidelityFX](https://github.com/GPUOpen-Effects) CAS & FSR 1.0** (`MIT`) dan **[Snapdragon GSR](https://github.com/SnapdragonGameStudios/snapdragon-gsr) (Qualcomm)** (`BSD-3-Clause`) — Shader untuk upscaler eksperimental ([`docs/third-party.md`](docs/third-party.md))
 - **[Kenney](https://kenney.nl/assets/input-prompts)** — Ikon tombol input Nintendo Switch (`CC0`)
 - **dr_mp3 (mackron)** — Dekoder MP3 single-header untuk User Tracks
 - **[Jetpack Downgrader](https://github.com/Zalexanninev15/Jetpack-Downgrader/releases)** — Downgrader PC v1.0 berbasis patch open-source yang direkomendasikan di installer (tautan eksternal, tidak dibundel)
