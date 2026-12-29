@@ -917,6 +917,7 @@ void FrontendIdle()
 // CarlNX: the Switch long-frame tracer's phase marks (port/linux/platform/osw_linux.cpp)
 extern "C" void PortSwitchFrameMark(int phase);
 // CarlNX v0.9.1: the Debug Menu's upscaler (port/linux/renderer/glue/rwmbr_os.cpp), nothing while it's OFF
+extern "C" void PortSceneBegin();
 extern "C" void PortSceneEnd();
 #endif
 
@@ -967,6 +968,10 @@ void Idle(void *param)
         g_realTimeShadowMan.Update();
 
         CMirrors::BeforeMainRender();
+
+#ifdef __SWITCH__
+        PortSceneBegin();
+#endif
 
         if (CWeather::LightningFlash)
         {

@@ -89,6 +89,8 @@ shader. All are compatible with the GPL-3.0.
 | Shader | Upstream | Licence |
 |---|---|---|
 | AMD FidelityFX CAS | `ffx-cas/ffx_cas.h` of [FidelityFX-CAS](https://github.com/GPUOpen-Effects/FidelityFX-CAS) at `9fabcc9a` | MIT |
+| Snapdragon GSR 1 | `sgsr/v1/include/glsl/sgsr1_shader_mobile.frag` of [snapdragon-gsr](https://github.com/SnapdragonGameStudios/snapdragon-gsr) at `d926f074` | BSD-3-Clause |
+| AMD FidelityFX FSR 1.0 | EASU and RCAS of `ffx-fsr/ffx_fsr1.h` of [FidelityFX-FSR](https://github.com/GPUOpen-Effects/FidelityFX-FSR) at `a21ffb8f` | MIT |
 
 ## Fixes from SilentPatch
 

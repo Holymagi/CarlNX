@@ -60,13 +60,17 @@ void PortRendererSetFxaa(bool on);
 bool PortRendererFxaa();
 
 #ifdef __SWITCH__
-// CarlNX v0.9.1: the Debug Menu's upscaler. rwmbr_os.cpp has the mode chosen and PortSceneEnd, which the game calls
-// between the scene and the HUD; rwmbr_gl.cpp's PortRendererSceneEnd is its pass, on the GL thread. A mode that can't
-// run is reported with PortUpscalerFailed, and is OFF from the next frame on
-enum { UPSCALER_OFF, UPSCALER_CAS, UPSCALER_COUNT };
+// CarlNX v0.9.1: the Debug Menu's upscaler. rwmbr_os.cpp has the mode chosen and PortSceneBegin and PortSceneEnd, which
+// the game calls before the scene and between it and the HUD; rwmbr_gl.cpp's PortRendererSceneBegin and
+// PortRendererSceneEnd are their work on the GL thread. A mode that can't run is reported with PortUpscalerFailed, and
+// is OFF from the next frame on. From UPSCALER_SGSR on, the modes have the scene drawn into two thirds of the back
+// buffer's width and height, its bottom left: PortRendererSceneRect takes a rectangle of the back buffer there
+enum { UPSCALER_OFF, UPSCALER_CAS, UPSCALER_SGSR, UPSCALER_FSR, UPSCALER_COUNT };
 extern "C" const char *PortUpscalerName(int mode);
 void PortUpscalerFailed();
+void PortRendererSceneBegin(int mode);
 void PortRendererSceneEnd(int mode);
+void PortRendererSceneRect(int *x, int *y, int *width, int *height);
 #endif
 
 // render_null.cpp's D3D9 device: PC's gamma ramp (CGamma::setGamma's), 256 16-bit entries a channel as D3DGAMMARAMP

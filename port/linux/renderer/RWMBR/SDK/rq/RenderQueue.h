@@ -77,7 +77,9 @@ enum RQCommand
     rqCleanup,
     rqTextureFromBackBuffer,  // PC: the camera's copy into a texture on the GPU (basprigl.cpp)
 #ifdef __SWITCH__
-    rqSceneEnd,  // CarlNX: the Debug Menu's upscaler, between the scene and the HUD (glue/rwmbr_gl.cpp)
+    // CarlNX: the Debug Menu's upscaler (glue/rwmbr_gl.cpp), before the scene and between it and the HUD
+    rqSceneBegin,
+    rqSceneEnd,
 #endif
     RQC_MAX,
 };

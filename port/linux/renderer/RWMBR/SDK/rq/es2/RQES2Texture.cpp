@@ -1055,6 +1055,15 @@ void RQ_Command_rqTargetCreate(char *&qData)
     glBindFramebuffer(GL_FRAMEBUFFER, currentBuffer);
 }
 
+// CarlNX: a viewport of the back buffer, where the upscaler may have the scene drawn smaller (glue/rwmbr_gl.cpp)
+static void BackBufferViewport(int x, int y, int width, int height)
+{
+#ifdef __SWITCH__
+    PortRendererSceneRect(&x, &y, &width, &height);
+#endif
+    glViewport(x, y, width, height);
+}
+
 void RQ_Command_rqTargetSelect(char *&qData)
 {
     ES2RenderTarget *target = RQ_PopFromQueue<ES2RenderTarget *>(qData);
@@ -1063,7 +1072,7 @@ void RQ_Command_rqTargetSelect(char *&qData)
     {
         ES2RenderTarget::ResolveBackBuffer();
         glBindFramebuffer(GL_FRAMEBUFFER, ES2RenderTarget::backBuffer);
-        glViewport(0, 0, OS_ScreenGetWidth(), OS_ScreenGetHeight());
+        BackBufferViewport(0, 0, OS_ScreenGetWidth(), OS_ScreenGetHeight());
     }
     else
     {
@@ -1117,15 +1126,26 @@ void RQ_Command_rqTextureFromBackBuffer(char *&qData)
 }
 
 #ifdef __SWITCH__
-// CarlNX: the Debug Menu's upscaler (glue/rwmbr_gl.cpp), which leaves the back buffer bound
-void RQ_Command_rqSceneEnd(char *&qData)
+// CarlNX: the Debug Menu's upscaler (glue/rwmbr_gl.cpp), whose calls leave the back buffer bound
+static void SelectTargetAgain()
 {
-    PortRendererSceneEnd(RQ_PopFromQueue<int>(qData));
     if (currentTarget)
     {
         glBindFramebuffer(GL_FRAMEBUFFER, currentTarget->frameBuffer);
         glViewport(0, 0, currentTarget->GetWidth(), currentTarget->GetHeight());
     }
+}
+
+void RQ_Command_rqSceneBegin(char *&qData)
+{
+    PortRendererSceneBegin(RQ_PopFromQueue<int>(qData));
+    SelectTargetAgain();
+}
+
+void RQ_Command_rqSceneEnd(char *&qData)
+{
+    PortRendererSceneEnd(RQ_PopFromQueue<int>(qData));
+    SelectTargetAgain();
 }
 #endif
 
@@ -1135,7 +1155,10 @@ void RQ_Command_rqTargetViewport(char *&qData)
     int y = RQ_PopFromQueue<int>(qData);
     unsigned int width = RQ_PopFromQueue<unsigned int>(qData);
     unsigned int height = RQ_PopFromQueue<unsigned int>(qData);
-    glViewport(x, y, width, height);
+    if (currentTarget)
+        glViewport(x, y, width, height);
+    else
+        BackBufferViewport(x, y, width, height);
 }
 
 void RQ_Command_rqTargetScissor(char *&qData)

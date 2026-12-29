@@ -559,10 +559,11 @@ bool PortRendererFxaa() { return __atomic_load_n(&fxaa, __ATOMIC_SEQ_CST); }
 // CarlNXDebugMenu.cpp sets the mode from settings.ini's DbgUpscaler and its own row. While it's OFF, nothing is queued.
 
 namespace {
-const char *const upscalerNames[UPSCALER_COUNT] = {"OFF", "AMD CAS"};
-int upscaler = UPSCALER_OFF;  // the game's thread has it
-bool upscalerRan;             // the GL thread may have made something for it
-int upscalerFailed;           // set by the GL thread
+const char *const upscalerNames[UPSCALER_COUNT] = {"OFF", "AMD CAS", "SGSR v1", "FSR 1.0"};
+int upscaler = UPSCALER_OFF;       // chosen; this and the next two are the game's thread's
+int sceneUpscaler = UPSCALER_OFF;  // the frame's
+bool upscalerRan;                  // the GL thread may have made something for it
+int upscalerFailed;                // set by the GL thread
 }  // namespace
 
 extern "C" const char *PortUpscalerName(int mode)
@@ -576,6 +577,7 @@ extern "C" int PortUpscalerMode() { return upscaler; }
 extern "C" void PortUpscalerSetMode(int mode)
 {
     upscaler = mode > UPSCALER_OFF && mode < UPSCALER_COUNT ? mode : UPSCALER_OFF;
+    __atomic_store_n(&upscalerFailed, 0, __ATOMIC_SEQ_CST);
 }
 
 // the mode before or after a mode, for the menu's row
@@ -586,18 +588,33 @@ extern "C" int PortUpscalerNext(int mode, int direction)
 
 void PortUpscalerFailed() { __atomic_store_n(&upscalerFailed, 1, __ATOMIC_SEQ_CST); }
 
-// the game's (Main.cpp's Idle): the scene is all drawn, and the HUD comes next. The first frame that is OFF again still
-// queues the pass, which then frees what it had
+namespace {
+void QueueUpscaler(RQCommand command)
+{
+    renderQueue->QueueCommand(command);
+    renderQueue->QueueData(&sceneUpscaler, sizeof(sceneUpscaler));
+    renderQueue->ApplyQueued();
+}
+}  // namespace
+
+// the game's (Main.cpp's Idle): the scene is about to be drawn, in the frame's mode from here to PortSceneEnd
+extern "C" void PortSceneBegin()
+{
+    if (upscaler != UPSCALER_OFF && __atomic_exchange_n(&upscalerFailed, 0, __ATOMIC_SEQ_CST))
+        upscaler = UPSCALER_OFF;
+    sceneUpscaler = upscaler;
+    if (sceneUpscaler >= UPSCALER_SGSR)
+        QueueUpscaler(rqSceneBegin);
+}
+
+// the scene is all drawn, and the HUD comes next. The first frame that is OFF again still queues this, which then
+// frees what there was
 extern "C" void PortSceneEnd()
 {
-    if (upscaler == UPSCALER_OFF && !upscalerRan)
+    if (sceneUpscaler == UPSCALER_OFF && !upscalerRan)
         return;
-    if (__atomic_exchange_n(&upscalerFailed, 0, __ATOMIC_SEQ_CST))
-        upscaler = UPSCALER_OFF;
-    renderQueue->QueueCommand(rqSceneEnd);
-    renderQueue->QueueData(&upscaler, sizeof(upscaler));
-    renderQueue->ApplyQueued();
-    upscalerRan = upscaler != UPSCALER_OFF;
+    QueueUpscaler(rqSceneEnd);
+    upscalerRan = sceneUpscaler != UPSCALER_OFF;
 }
 #endif
 

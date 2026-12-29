@@ -251,11 +251,36 @@ void PortRendererBindBackBuffer()
     glBindFramebuffer(GL_FRAMEBUFFER, backFramebuffer);
 }
 
+#ifdef __SWITCH__
+// CarlNX v0.9.1: while the scene is drawn for SGSR or FSR (PortRendererSceneBegin to PortRendererSceneEnd), the part of
+// the back buffer it's drawn into, from the bottom left; 0: all of it
+static int sceneWidth, sceneHeight;
+
+void PortRendererSceneRect(int *x, int *y, int *width, int *height)
+{
+    if (!sceneWidth)
+        return;
+    const int right = (*x + *width) * sceneWidth / backWidth, top = (*y + *height) * sceneHeight / backHeight;
+    *x = *x * sceneWidth / backWidth;
+    *y = *y * sceneHeight / backHeight;
+    *width = right - *x;
+    *height = top - *y;
+}
+#endif
+
 bool PortRendererCanBlit() { return blitFramebuffer != NULL; }
 
 void PortRendererBlitFromBackBuffer(int srcX0, int srcY0, int srcX1, int srcY1, int dstX0, int dstY0, int dstX1,
                                     int dstY1)
 {
+#ifdef __SWITCH__
+    // a smaller scene fills the same copy, unfiltered: the post effects' full-screen draws read one texel of the copy
+    // for each pixel, and so get back the very pixel they draw over
+    int width = srcX1 - srcX0, height = srcY1 - srcY0;
+    PortRendererSceneRect(&srcX0, &srcY0, &width, &height);
+    srcX1 = srcX0 + width;
+    srcY1 = srcY0 + height;
+#endif
     GLboolean scissor = glIsEnabled(GL_SCISSOR_TEST);
     if (scissor)
         glDisable(GL_SCISSOR_TEST);
@@ -269,6 +294,32 @@ void PortRendererReadPixels(int x, int y, int width, int height, void *pixels)
 {
     GLint framebuffer = 0;
     glGetIntegerv(GL_FRAMEBUFFER_BINDING, &framebuffer);
+#ifdef __SWITCH__
+    // the game's photo, taken before the upscaler has made a smaller scene as large as the back buffer: read from a
+    // copy that is, made for this once
+    if (sceneWidth && framebuffer == (GLint)backFramebuffer) {
+        GLuint whole, colour;
+        const GLuint source = ReadableBackBuffer();
+        const GLboolean scissor = glIsEnabled(GL_SCISSOR_TEST);
+        glDisable(GL_SCISSOR_TEST);
+        glGenFramebuffers(1, &whole);
+        glGenRenderbuffers(1, &colour);
+        glBindRenderbuffer(GL_RENDERBUFFER, colour);
+        glRenderbufferStorage(GL_RENDERBUFFER, GL_RGBA8_OES, backWidth, backHeight);
+        glBindFramebuffer(GL_FRAMEBUFFER, whole);
+        glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_RENDERBUFFER, colour);
+        glBindFramebuffer(GL_READ_FRAMEBUFFER, source);
+        blitFramebuffer(0, 0, sceneWidth, sceneHeight, 0, 0, backWidth, backHeight, GL_COLOR_BUFFER_BIT, GL_LINEAR);
+        glBindFramebuffer(GL_FRAMEBUFFER, whole);
+        glReadPixels(x, y, width, height, GL_RGBA, GL_UNSIGNED_BYTE, pixels);
+        glBindFramebuffer(GL_FRAMEBUFFER, backFramebuffer);
+        glDeleteFramebuffers(1, &whole);
+        glDeleteRenderbuffers(1, &colour);
+        if (scissor)
+            glEnable(GL_SCISSOR_TEST);
+        return;
+    }
+#endif
     bool resolve = backSamples > 1 && backFramebuffer && (GLuint)framebuffer == backFramebuffer;
     if (resolve)
         glBindFramebuffer(GL_READ_FRAMEBUFFER, ReadableBackBuffer());
@@ -676,6 +727,9 @@ bool BlitThroughRamp(GLuint source, int x, int y, int width, int height, GLenum 
 // The scene is drawn again through a shader once all of it is in the back buffer and before the HUD, menus and text
 // are (rwmbr_os.cpp's PortSceneEnd), which so stay as they are. Nothing is made until a mode is chosen; what one made
 // is freed when the mode changes or goes OFF, and takes the back buffer's size again when that changes.
+//
+// For SGSR and FSR the scene is drawn into two thirds of the back buffer's width and height and made as large as it
+// again by their shaders. The depth buffer is the same one, so the smaller scene needs no targets of its own.
 
 namespace {
 
@@ -747,10 +801,11 @@ const GLenum KeptState::caps[NUM_CAPS] = {GL_BLEND, GL_DEPTH_TEST, GL_CULL_FACE,
 
 int upscalerMode = UPSCALER_OFF;    // what the rest is for
 int upscalerBroken = UPSCALER_OFF;  // the mode that couldn't be made, until another is chosen
-int upscalerWidth, upscalerHeight;  // the back buffer's when upscalerScene was made
-GLuint upscalerProgram, upscalerQuad;
-GLuint upscalerScene, upscalerFramebuffer;  // the scene copied out of the back buffer, for the shader to read
-GLint upscalerTexel;                        // the program's u_texel
+int upscalerWidth, upscalerHeight;  // the back buffer's when the textures were made
+GLuint upscalerPrograms[2], upscalerQuad;  // the second is FSR's sharpening
+// the scene copied out of the back buffer, for the first program to read; and for FSR what that made of it, at the back
+// buffer's size, for the second
+GLuint upscalerTextures[2], upscalerFramebuffers[2];
 
 GLuint MakeUpscalerShader(GLenum type, const char *source)
 {
@@ -811,50 +866,98 @@ void FreeUpscaler()
     if (upscalerMode == UPSCALER_OFF)
         return;
     // 0, for what wasn't made, is ignored
-    glDeleteProgram(upscalerProgram);
+    for (int i = 0; i < 2; i++) {
+        glDeleteProgram(upscalerPrograms[i]);
+        upscalerPrograms[i] = 0;
+    }
     glDeleteBuffers(1, &upscalerQuad);
-    glDeleteFramebuffers(1, &upscalerFramebuffer);
-    glDeleteTextures(1, &upscalerScene);
-    upscalerProgram = upscalerQuad = upscalerFramebuffer = upscalerScene = 0;
+    glDeleteFramebuffers(2, upscalerFramebuffers);
+    glDeleteTextures(2, upscalerTextures);
+    upscalerQuad = 0;
+    memset(upscalerFramebuffers, 0, sizeof(upscalerFramebuffers));
+    memset(upscalerTextures, 0, sizeof(upscalerTextures));
     upscalerWidth = upscalerHeight = 0;
     upscalerMode = UPSCALER_OFF;
 }
 
-// a mode's program and textures at the back buffer's size, if they aren't there; within a KeptState
+// the size the scene is drawn at in a mode
+void GetSceneSize(int mode, int *width, int *height)
+{
+    *width = mode >= UPSCALER_SGSR ? backWidth * 2 / 3 : backWidth;
+    *height = mode >= UPSCALER_SGSR ? backHeight * 2 / 3 : backHeight;
+}
+
+void SetUpscalerSizes(GLuint program, int width, int height)
+{
+    glUseProgram(program);
+    glUniform2f(glGetUniformLocation(program, "u_texel"), 1.0f / width, 1.0f / height);
+    glUniform2f(glGetUniformLocation(program, "u_target"), 1.0f / backWidth, 1.0f / backHeight);
+}
+
+// a mode's programs, and its textures for the back buffer's size; within a KeptState
 bool MakeUpscaler(int mode)
 {
     if (mode != upscalerMode) {
+        static const char *const shaders[UPSCALER_COUNT] = {NULL, UPSCALE_CAS_GLSL, UPSCALE_SGSR_GLSL,
+                                                            UPSCALE_EASU_GLSL};
         FreeUpscaler();
         upscalerMode = mode;
-        upscalerProgram = MakeUpscalerProgram(UPSCALE_CAS_GLSL);
-        if (!upscalerProgram)
+        upscalerPrograms[0] = MakeUpscalerProgram(shaders[mode]);
+        if (mode == UPSCALER_FSR)
+            upscalerPrograms[1] = MakeUpscalerProgram(UPSCALE_RCAS_GLSL);
+        if (!upscalerPrograms[0] || (mode == UPSCALER_FSR && !upscalerPrograms[1]))
             return false;
-        upscalerTexel = glGetUniformLocation(upscalerProgram, "u_texel");
         static const GLfloat quad[] = {-1.0f, -1.0f, 1.0f, -1.0f, -1.0f, 1.0f, 1.0f, 1.0f};
         glGenBuffers(1, &upscalerQuad);
         glBindBuffer(GL_ARRAY_BUFFER, upscalerQuad);
         glBufferData(GL_ARRAY_BUFFER, sizeof(quad), quad, GL_STATIC_DRAW);
     }
-    if (upscalerWidth == backWidth && upscalerHeight == backHeight)
-        return true;
+    int width, height;
+    GetSceneSize(mode, &width, &height);
     while (glGetError() != GL_NO_ERROR) {
     }
-    if (!SizeUpscalerTexture(&upscalerScene, &upscalerFramebuffer, backWidth, backHeight) ||
-        glGetError() != GL_NO_ERROR) {
-        PortSwitchLogError("[Upscaler] no texture of %dx%d", backWidth, backHeight);
+    bool made = SizeUpscalerTexture(&upscalerTextures[0], &upscalerFramebuffers[0], width, height);
+    SetUpscalerSizes(upscalerPrograms[0], width, height);
+    if (mode == UPSCALER_FSR) {
+        made = SizeUpscalerTexture(&upscalerTextures[1], &upscalerFramebuffers[1], backWidth, backHeight) && made;
+        SetUpscalerSizes(upscalerPrograms[1], backWidth, backHeight);
+    }
+    if (!made || glGetError() != GL_NO_ERROR) {
+        PortSwitchLogError("[Upscaler] no textures for %dx%d", backWidth, backHeight);
         return false;
     }
     upscalerWidth = backWidth;
     upscalerHeight = backHeight;
-    PortSwitchLogInfo("[Upscaler] %s: %dx%d", PortUpscalerName(mode), backWidth, backHeight);
+    PortSwitchLogInfo("[Upscaler] %s: the scene at %dx%d, the game at %dx%d", PortUpscalerName(mode), width, height,
+                      backWidth, backHeight);
     return true;
 }
 
-// the whole of a framebuffer, width x height, drawn with a program from a texture; within a KeptState
-void DrawUpscalerPass(GLuint framebuffer, int width, int height, GLuint program, GLuint texture)
+// whether a mode can run in this frame. Makes what it needs the first time, and again when the back buffer's size has
+// changed, which only the swap does
+bool ReadyUpscaler(int mode)
+{
+    if (mode == upscalerBroken || !backFramebuffer)
+        return false;
+    if (mode == upscalerMode && upscalerWidth == backWidth && upscalerHeight == backHeight)
+        return true;
+    KeptState kept;
+    const bool made = MakeUpscaler(mode);
+    if (!made) {
+        PortSwitchLogError("[Upscaler] %s can't run here: OFF", PortUpscalerName(mode));
+        FreeUpscaler();
+        upscalerBroken = mode;
+        PortUpscalerFailed();
+    }
+    glBindFramebuffer(GL_FRAMEBUFFER, backFramebuffer);
+    return made;
+}
+
+// the whole of a framebuffer of the back buffer's size, drawn with a program from a texture; within a KeptState
+void DrawUpscalerPass(GLuint framebuffer, GLuint program, GLuint texture)
 {
     glBindFramebuffer(GL_FRAMEBUFFER, framebuffer);
-    glViewport(0, 0, width, height);
+    glViewport(0, 0, backWidth, backHeight);
     glUseProgram(program);
     glBindTexture(GL_TEXTURE_2D, texture);
     glBindBuffer(GL_ARRAY_BUFFER, upscalerQuad);
@@ -865,40 +968,53 @@ void DrawUpscalerPass(GLuint framebuffer, int width, int height, GLuint program,
 
 }  // namespace
 
-// on the GL thread, for rqSceneEnd. The back buffer is bound after it, with its whole size as the viewport
-void PortRendererSceneEnd(int mode)
+// on the GL thread, for rqSceneBegin and rqSceneEnd. After either, the back buffer is bound, with the scene's part of
+// it, or the whole, as the viewport
+void PortRendererSceneBegin(int mode)
 {
     if (mode != upscalerBroken)
         upscalerBroken = UPSCALER_OFF;
-    if (mode == UPSCALER_OFF) {
-        FreeUpscaler();
+    if (!ReadyUpscaler(mode))
         return;
-    }
-    if (mode == upscalerBroken || !backFramebuffer)
-        return;
+    GetSceneSize(mode, &sceneWidth, &sceneHeight);
+    glBindFramebuffer(GL_FRAMEBUFFER, backFramebuffer);
+    glViewport(0, 0, sceneWidth, sceneHeight);
+}
 
-    KeptState kept;
-    if (MakeUpscaler(mode)) {
-        glBindFramebuffer(GL_READ_FRAMEBUFFER, ReadableBackBuffer());
-        glBindFramebuffer(GL_DRAW_FRAMEBUFFER, upscalerFramebuffer);
-        blitFramebuffer(0, 0, backWidth, backHeight, 0, 0, backWidth, backHeight, GL_COLOR_BUFFER_BIT, GL_NEAREST);
-        glUseProgram(upscalerProgram);
-        glUniform2f(upscalerTexel, 1.0f / backWidth, 1.0f / backHeight);
-        DrawUpscalerPass(backFramebuffer, backWidth, backHeight, upscalerProgram, upscalerScene);
-    } else {
-        PortSwitchLogError("[Upscaler] %s can't run here: OFF", PortUpscalerName(mode));
+void PortRendererSceneEnd(int mode)
+{
+    const bool smaller = sceneWidth != 0;
+    sceneWidth = sceneHeight = 0;
+    if (mode != upscalerBroken)
+        upscalerBroken = UPSCALER_OFF;
+    if (mode == UPSCALER_OFF)
         FreeUpscaler();
-        upscalerBroken = mode;
-        PortUpscalerFailed();
-        glBindFramebuffer(GL_FRAMEBUFFER, backFramebuffer);
-        glViewport(0, 0, backWidth, backHeight);
+    // a scene that wasn't drawn smaller, its mode having failed, is left as it is
+    else if (smaller == (mode >= UPSCALER_SGSR) && ReadyUpscaler(mode)) {
+        KeptState kept;
+        int width, height;
+        GetSceneSize(mode, &width, &height);
+        glBindFramebuffer(GL_READ_FRAMEBUFFER, ReadableBackBuffer());
+        glBindFramebuffer(GL_DRAW_FRAMEBUFFER, upscalerFramebuffers[0]);
+        blitFramebuffer(0, 0, width, height, 0, 0, width, height, GL_COLOR_BUFFER_BIT, GL_NEAREST);
+        if (mode == UPSCALER_FSR) {
+            DrawUpscalerPass(upscalerFramebuffers[1], upscalerPrograms[0], upscalerTextures[0]);
+            DrawUpscalerPass(backFramebuffer, upscalerPrograms[1], upscalerTextures[1]);
+        } else {
+            DrawUpscalerPass(backFramebuffer, upscalerPrograms[0], upscalerTextures[0]);
+        }
     }
+    glBindFramebuffer(GL_FRAMEBUFFER, backFramebuffer);
+    glViewport(0, 0, backWidth, backHeight);
 }
 #endif
 
 void OS_ScreenSwapBuffers()
 {
     static int frame;
+#ifdef __SWITCH__
+    sceneWidth = sceneHeight = 0;  // a scene that was begun has ended by now, but for a frame the game gave up
+#endif
     static const bool windowShots = getenv("GTASA_PORT_SCREENSHOT_WINDOW") != NULL;
     // what the swap reads: the back buffer, resolved first if it's multisampled
     GLuint source = ReadableBackBuffer();
