@@ -353,9 +353,13 @@ int PortSwitchAppendReport(const char *name, const char *text);  // settings.cpp
 int PortSwitchReadShaderList(unsigned *out, int max);
 int PortSwitchWriteShaderList(const unsigned *flags, int count);
 void PortSwitchKeepShaderList(void);  // osw_linux.cpp: writes that list if it has grown
-// switch_boot.c: the start's error screen, until A or +. Only while there's no window, and none is made after it.
-// `files` as PortSwitchMissingFiles gives them; empty: the game's folder itself wasn't found
-void PortSwitchShowMissingFiles(const char *files);
+int PortSwitchBuiltInShaderCount(void);  // osw_linux.cpp: how many of them every start makes, for the boot screen
+// paths.cpp: the files the game can't start without, by index, and any file, for the boot screens
+int PortSwitchNeededFile(int index, const char **outName);
+int PortSwitchFileIsThere(const char *name);
+// switch_pcb.c: the start's error screen, with its beep, until + or A. Only while there's no window, and none is made
+// after it. folderMissing: the game's folder itself wasn't found
+void PortSwitchShowBootError(int folderMissing);
 void PortSwitchGetMemMB(double *outFreeMB, double *outUsedMB, double *outTotalMB);
 int PortSwitchMemoryIsAmple(void);         // settings.cpp: a title's memory, with plenty of it free
 unsigned PortSwitchStreamingBudget(void);  // settings.cpp: CStreaming's memory, in bytes

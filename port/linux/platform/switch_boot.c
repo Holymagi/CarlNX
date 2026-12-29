@@ -4,12 +4,13 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <sys/stat.h>
 #include <unistd.h>
 #include <malloc.h>
 #include <math.h>
 #include <time.h>
 #include <switch.h>
+
+#include "switch_pcb.h"
 
 // Naikkan transfermem nvdrv dari default 8MB ke 16MB untuk cegah crash Mesa/Nouveau saat streaming/teleport
 u32 __nx_nv_transfermem_size = 0x1000000;
@@ -24,7 +25,6 @@ u32 __nx_nv_transfermem_size = 0x1000000;
 
 extern void PortSwitchLog(const char *format, ...);
 extern void PortSwitchLogInfo(const char *format, ...);
-extern void PortSwitchDiagCaptureStderr(void);
 extern unsigned char *PortSwitchDecodeSplashRGBA(int splashId, int *outWidth, int *outHeight);
 extern void PortSwitchFreeSplashRGBA(unsigned char *pixels);
 
@@ -1355,7 +1355,44 @@ static GLuint CompileShader(GLenum type, const char *src)
     return s;
 }
 
-static void PresentSplash(SDL_Window *window, GLuint prog, GLuint tex, const unsigned int *fb)
+static GLuint MakeSplashProgram(void)
+{
+    const char *vsrc =
+        "attribute vec2 a_pos;"
+        "attribute vec2 a_uv;"
+        "varying vec2 v_uv;"
+        "void main() { v_uv = a_uv; gl_Position = vec4(a_pos, 0.0, 1.0); }";
+    const char *fsrc =
+        "precision mediump float;"
+        "uniform sampler2D u_tex;"
+        "varying vec2 v_uv;"
+        "void main() { gl_FragColor = texture2D(u_tex, v_uv); }";
+
+    GLuint vs = CompileShader(GL_VERTEX_SHADER, vsrc);
+    GLuint fs = CompileShader(GL_FRAGMENT_SHADER, fsrc);
+    GLuint prog = glCreateProgram();
+    glAttachShader(prog, vs);
+    glAttachShader(prog, fs);
+    glLinkProgram(prog);
+    glDeleteShader(vs);
+    glDeleteShader(fs);
+    return prog;
+}
+
+static GLuint MakeSplashTexture(int width, int height, GLint filter)
+{
+    GLuint tex = 0;
+    glGenTextures(1, &tex);
+    glBindTexture(GL_TEXTURE_2D, tex);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, filter);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, filter);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, width, height, 0, GL_RGBA, GL_UNSIGNED_BYTE, NULL);
+    return tex;
+}
+
+static void PresentSplash(SDL_Window *window, GLuint prog, GLuint tex, const unsigned int *fb, int width, int height)
 {
     int vw = 1280, vh = 720;
     if (appletGetOperationMode() != AppletOperationMode_Handheld) {
@@ -1375,7 +1412,7 @@ static void PresentSplash(SDL_Window *window, GLuint prog, GLuint tex, const uns
 
     glActiveTexture(GL_TEXTURE0);
     glBindTexture(GL_TEXTURE_2D, tex);
-    glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, FB_W, FB_H, GL_RGBA, GL_UNSIGNED_BYTE, fb);
+    glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, width, height, GL_RGBA, GL_UNSIGNED_BYTE, fb);
 
     static const GLfloat kQuad[] = {
         -1.0f, -1.0f, 0.0f, 1.0f,
@@ -1415,120 +1452,6 @@ static bool WaitOrSkipA(int totalMs)
         SDL_Delay(25);
     }
     return false;
-}
-
-void PortSwitchBootSplashGL(void *sdlWindow)
-{
-    PortSwitchRumbleStop();
-
-    SDL_Window *window = (SDL_Window *)sdlWindow;
-    if (!window)
-        return;
-    g_switchMainWindow = window;
-
-    unsigned int *fb = (unsigned int *)calloc(FB_W * FB_H, sizeof(unsigned int));
-    if (!fb)
-        return;
-    // Opaque black background (ABGR little-endian: 0xFF000000)
-    for (int i = 0; i < FB_W * FB_H; i++)
-        fb[i] = 0xFF000000u;
-
-    const char *vsrc =
-        "attribute vec2 a_pos;"
-        "attribute vec2 a_uv;"
-        "varying vec2 v_uv;"
-        "void main() { v_uv = a_uv; gl_Position = vec4(a_pos, 0.0, 1.0); }";
-    const char *fsrc =
-        "precision mediump float;"
-        "uniform sampler2D u_tex;"
-        "varying vec2 v_uv;"
-        "void main() { gl_FragColor = texture2D(u_tex, v_uv); }";
-
-    GLuint vs = CompileShader(GL_VERTEX_SHADER, vsrc);
-    GLuint fs = CompileShader(GL_FRAGMENT_SHADER, fsrc);
-    GLuint prog = glCreateProgram();
-    glAttachShader(prog, vs);
-    glAttachShader(prog, fs);
-    glLinkProgram(prog);
-    glDeleteShader(vs);
-    glDeleteShader(fs);
-
-    GLuint tex = 0;
-    glGenTextures(1, &tex);
-    glBindTexture(GL_TEXTURE_2D, tex);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
-    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, FB_W, FB_H, 0, GL_RGBA, GL_UNSIGNED_BYTE, fb);
-
-    // Colors in ABGR (little-endian RGBA)
-    const unsigned int kWhite  = 0xFFFFFFFFu;
-    const unsigned int kCyan   = 0xFFFFFF55u;
-    const unsigned int kRed    = 0xFF4444FFu;
-    const unsigned int kYellow = 0xFF55FFFFu;
-    const unsigned int kGreen  = 0xFF55FF55u;
-    const unsigned int kGray   = 0xFF999999u;
-
-    const int x = 24;
-    int y = 24;
-
-    DrawText(fb, x, y, "================================================", kCyan); y += 12;
-    DrawText(fb, x, y, "  CarlNX v" GTASA_NRO_VERSION_STR " BETA - GTA San Andreas (Nintendo Switch)", kWhite); y += 12;
-    DrawText(fb, x, y, "  By Holymagi | BETA TEST BUILD", kCyan); y += 12;
-    DrawText(fb, x, y, "================================================", kCyan); y += 22;
-
-    DrawText(fb, x, y, "[WARNING] DO NOT LEAK OR SELL THIS BUILD!", kRed); y += 14;
-    DrawText(fb, x, y, "CarlNX v" GTASA_NRO_VERSION_STR " Beta - OpenAL Audio, User Tracks MP3 & HD Rumble.", kYellow); y += 20;
-    DrawText(fb, x, y, "(Tekan A untuk langsung lanjut)", kGray); y += 22;
-
-    SDL_ShowWindow(window);
-    PresentSplash(window, prog, tex, fb);
-    bool skipped = WaitOrSkipA(350);
-
-    char line[128];
-    const char *opMode = appletGetOperationMode() == AppletOperationMode_Handheld ? "Handheld (1280x720)" : "Docked (1920x1080)";
-    snprintf(line, sizeof(line), "[INIT] Checking Switch environment & operation mode (%s)...", opMode);
-    DrawText(fb, x, y, line, kWhite); y += 14;
-    PresentSplash(window, prog, tex, fb);
-    if (!skipped)
-        skipped = WaitOrSkipA(350);
-
-    struct stat stImg, stDat;
-    bool hasData = stat("sdmc:/switch/CarlNX/models/gta3.img", &stImg) == 0 &&
-                   stat("sdmc:/switch/CarlNX/data/gta.dat", &stDat) == 0;
-    DrawText(fb, x, y, "[INIT] Mounting SDMC & checking game directory...", kWhite);
-    DrawText(fb, x + 50 * 8, y, hasData ? "OK" : "MISSING", hasData ? kGreen : kRed); y += 14;
-    PresentSplash(window, prog, tex, fb);
-    if (!skipped)
-        skipped = WaitOrSkipA(350);
-
-    DrawText(fb, x, y, "[INIT] Audio & HD Rumble: ", kWhite);
-    DrawText(fb, x + 26 * 8, y, "OpenAL Soft + dr_mp3 + libnx HID ready", kGreen); y += 14;
-    PresentSplash(window, prog, tex, fb);
-    if (!skipped)
-        skipped = WaitOrSkipA(350);
-
-    DrawText(fb, x, y, "[INIT] Preparing SDL2 + OpenGL ES 3.2 (Mesa)...", kWhite); y += 22;
-    PresentSplash(window, prog, tex, fb);
-    if (!skipped)
-        skipped = WaitOrSkipA(350);
-
-    DrawText(fb, x, y, "[BOOT] Launching GTA San Andreas...", kGreen);
-    PresentSplash(window, prog, tex, fb);
-    if (!skipped)
-        WaitOrSkipA(1000);
-
-    // Clear to black before handing off to game renderer
-    glClearColor(0.0f, 0.0f, 0.0f, 1.0f);
-    glClear(GL_COLOR_BUFFER_BIT);
-    SDL_GL_SwapWindow(window);
-
-    glUseProgram(0);
-    glBindTexture(GL_TEXTURE_2D, 0);
-    glDeleteTextures(1, &tex);
-    glDeleteProgram(prog);
-    free(fb);
 }
 
 static void DrawSystemdOk(unsigned int *fb, int x, int y, const char *msg,
@@ -1658,6 +1581,79 @@ void PortSwitchQuitToHome(void)
     _exit(0);
 }
 
+// ---- CarlNX v0.9.1: the start's text screens (switch_pcb.c), shown with GL in the game's window ----
+
+typedef struct
+{
+    SDL_Window *window;
+    GLuint      prog, tex;
+} BootScreen;
+
+static void BootScreenPresent(void *user, const uint32_t *pixels)
+{
+    BootScreen *screen = (BootScreen *)user;
+    PresentSplash(screen->window, screen->prog, screen->tex, pixels, PCB_W, PCB_H);
+}
+
+// SDL's pump reads the applet's messages (OnAppletMessage). Its events stay queued: a quit is the main loop's to see
+static bool BootScreenPump(void *user)
+{
+    (void)user;
+    SDL_PumpEvents();
+    return !g_exitRequested;
+}
+
+void PortSwitchBootSplashGL(void *sdlWindow)
+{
+    PortSwitchRumbleStop();
+
+    BootScreen screen;
+    screen.window = (SDL_Window *)sdlWindow;
+    if (!screen.window)
+        return;
+    g_switchMainWindow = screen.window;
+
+    screen.prog = MakeSplashProgram();
+    // linear: exact at the panel's 1280x720, and even letters at 1920x1080
+    screen.tex = MakeSplashTexture(PCB_W, PCB_H, GL_LINEAR);
+
+    PcbUnitInfo unit;
+    unit.version   = GTASA_NRO_VERSION_STR;
+    unit.model     = g_deviceName;
+    unit.firmware  = g_deviceFirmware;
+    unit.titleMode = PortSwitchQuitsToHome() != 0;
+    unit.overlay   = PortSwitchSaltyNXState();
+    unit.shaders   = PortSwitchBuiltInShaderCount();
+    unit.rumble    = false;
+    for (int i = VIB_TARGET_HANDHELD; i < NUM_VIB_TARGETS; i++)
+        unit.rumble = unit.rumble || g_vib[i].ok;
+
+    SDL_ShowWindow(screen.window);
+    const PcbHost host = {BootScreenPresent, BootScreenPump, &screen};
+    const uint64_t start = GetMonotonicMs();
+    const PcbBootResult result = PcbRunBoot(&host, &unit);
+    static const char *const kResults[] = {"the countdown ended", "skipped", "left from the test menu",
+                                           "closed from the HOME menu"};
+    PortSwitchLogInfo("[Boot] boot check screen: %s after %llu ms", kResults[result],
+                      (unsigned long long)(GetMonotonicMs() - start));
+
+    // the buttons pressed here aren't for the game: + would be its ESC
+    SDL_FlushEvents(SDL_KEYDOWN, SDL_KEYUP);
+    SDL_FlushEvents(SDL_JOYAXISMOTION, SDL_JOYBUTTONUP);
+    SDL_FlushEvents(SDL_CONTROLLERAXISMOTION, SDL_CONTROLLERBUTTONUP);
+    SDL_FlushEvents(SDL_FINGERDOWN, SDL_FINGERMOTION);
+
+    // Clear to black before handing off to game renderer
+    glClearColor(0.0f, 0.0f, 0.0f, 1.0f);
+    glClear(GL_COLOR_BUFFER_BIT);
+    SDL_GL_SwapWindow(screen.window);
+
+    glUseProgram(0);
+    glBindTexture(GL_TEXTURE_2D, 0);
+    glDeleteTextures(1, &screen.tex);
+    glDeleteProgram(screen.prog);
+}
+
 void PortSwitchShutdownSplashGL(void *sdlWindow)
 {
     PortSwitchRumbleStop();
@@ -1678,34 +1674,8 @@ void PortSwitchShutdownSplashGL(void *sdlWindow)
     for (int i = 0; i < FB_W * FB_H; i++)
         fb[i] = 0xFF000000u;
 
-    const char *vsrc =
-        "attribute vec2 a_pos;"
-        "attribute vec2 a_uv;"
-        "varying vec2 v_uv;"
-        "void main() { v_uv = a_uv; gl_Position = vec4(a_pos, 0.0, 1.0); }";
-    const char *fsrc =
-        "precision mediump float;"
-        "uniform sampler2D u_tex;"
-        "varying vec2 v_uv;"
-        "void main() { gl_FragColor = texture2D(u_tex, v_uv); }";
-
-    GLuint vs = CompileShader(GL_VERTEX_SHADER, vsrc);
-    GLuint fs = CompileShader(GL_FRAGMENT_SHADER, fsrc);
-    GLuint prog = glCreateProgram();
-    glAttachShader(prog, vs);
-    glAttachShader(prog, fs);
-    glLinkProgram(prog);
-    glDeleteShader(vs);
-    glDeleteShader(fs);
-
-    GLuint tex = 0;
-    glGenTextures(1, &tex);
-    glBindTexture(GL_TEXTURE_2D, tex);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
-    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, FB_W, FB_H, 0, GL_RGBA, GL_UNSIGNED_BYTE, fb);
+    GLuint prog = MakeSplashProgram();
+    GLuint tex = MakeSplashTexture(FB_W, FB_H, GL_NEAREST);
 
     const unsigned int kWhite = 0xFFFFFFFFu;
     const unsigned int kGreen = 0xFF55FF55u;
@@ -1721,7 +1691,7 @@ void PortSwitchShutdownSplashGL(void *sdlWindow)
     const int lastMs = toHome ? 250 : 450;
 
     DrawText(fb, x, y, "CarlNX Shutdown Sequence initiated...", kCyan); y += 22;
-    PresentSplash(window, prog, tex, fb);
+    PresentSplash(window, prog, tex, fb, FB_W, FB_H);
     bool skipped = WaitOrSkipA(stepMs);
 
     const char *const kSteps[] = {
@@ -1736,7 +1706,7 @@ void PortSwitchShutdownSplashGL(void *sdlWindow)
     for (int i = 0; i < nSteps; i++) {
         DrawSystemdOk(fb, x, y, kSteps[i], kWhite, kGreen, kGray);
         y += 16;
-        PresentSplash(window, prog, tex, fb);
+        PresentSplash(window, prog, tex, fb, FB_W, FB_H);
         if (!skipped)
             skipped = WaitOrSkipA(i == nSteps - 1 ? lastMs : stepMs);
     }
@@ -2188,50 +2158,6 @@ SDL_AudioDeviceID __wrap_SDL_OpenAudioDevice(const char *device, int iscapture, 
                           desired->freq);
     }
     return __real_SDL_OpenAudioDevice(device, iscapture, desired, obtained, allowedChanges);
-}
-
-// ---- CarlNX v0.8.1: the start's error screen, for an install with files missing ----
-//
-// libnx's text console takes the default window, so this is only for a start that ends here: SDL has no window yet, and
-// main returns after it. The system's error applet would do too, but it writes an error report to the console's log
-void PortSwitchShowMissingFiles(const char *files)
-{
-    PadState pad;
-
-    consoleInit(NULL);
-    printf("\n  \x1b[36;1mCarlNX v" GTASA_NRO_VERSION_STR " BETA\x1b[0m\n\n");
-    if (files && *files) {
-        printf("  \x1b[31;1mGAME FILES MISSING OR EMPTY / FILE GAME HILANG ATAU KOSONG\x1b[0m\n\n");
-        while (*files) {
-            size_t length = strcspn(files, ",");
-            printf("    \x1b[33;1m- %.*s\x1b[0m\n", (int)length, files);
-            files += length;
-            files += strspn(files, ", ");
-        }
-    } else {
-        printf("  \x1b[31;1mGAME FOLDER NOT FOUND / FOLDER GAME TIDAK DITEMUKAN\x1b[0m\n");
-    }
-    printf("\n  The game can't start. Copy these folders from GTA San Andreas\n"
-           "  PC v1.0 again, or run the CarlNX Installer:\n\n"
-           "  Game tidak bisa dimulai. Salin ulang folder berikut dari GTA San\n"
-           "  Andreas PC v1.0, atau jalankan CarlNX Installer:\n\n"
-           "    anim  audio  data  models  text\n"
-           "    -> sdmc:/switch/CarlNX/\n\n"
-           "  Log: sdmc:/switch/CarlNX/user/carlnx.log\n\n"
-           "  \x1b[32;1mPress A or + to exit / Tekan A atau + untuk keluar\x1b[0m\n");
-    consoleUpdate(NULL);
-
-    padConfigureInput(8, HidNpadStyleSet_NpadStandard);
-    padInitializeAny(&pad);
-    padUpdate(&pad);  // the A that started the game may still be down
-    while (appletMainLoop()) {
-        padUpdate(&pad);
-        if (padGetButtonsDown(&pad) & (HidNpadButton_A | HidNpadButton_Plus))
-            break;
-        consoleUpdate(NULL);
-    }
-    consoleExit(NULL);
-    PortSwitchDiagCaptureStderr();  // the console took it
 }
 
 // ---- CarlNX v0.7.0: the system keyboard for a PC cheat code (CarlNXDebugMenu.cpp) ----

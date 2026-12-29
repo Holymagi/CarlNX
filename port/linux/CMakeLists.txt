@@ -644,7 +644,7 @@ if(DEFINED ENV{DEVKITPRO})
   set_property(SOURCE platform/switch_controller_sprites.cpp APPEND PROPERTY COMPILE_DEFINITIONS
                PNG_USER_MEM_SUPPORTED PNG_NO_STDIO PNG_NO_PROGRESSIVE_READ PNG_NO_WRITE_tIME)
   list(APPEND PLATFORM_SOURCES platform/switch_boot.c platform/switch_diag.c platform/switch_saltynx.c
-       platform/switch_upload_pool.c
+       platform/switch_upload_pool.c platform/switch_pcb.c
        platform/switch_splash_jpeg.cpp
        platform/switch_controller_sprites.cpp
        ${SWITCH_SPLASH_GENERATED_HDRS} ${SWITCH_CONTROLLER_HDRS})

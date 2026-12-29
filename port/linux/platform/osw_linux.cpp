@@ -2189,6 +2189,11 @@ static const unsigned kBuiltInShaders[] = {
     0x30208433, 0x20204433, 0x20202433, 0x08206432, 0x10202433,
 };
 
+extern "C" int PortSwitchBuiltInShaderCount(void)
+{
+    return (int)(sizeof(kBuiltInShaders) / sizeof(kBuiltInShaders[0]));
+}
+
 static bool switchShadersRead;  // the list was looked for: before that, writing one would lose it
 static int switchShadersSaved;   // how many the file has
 
@@ -2199,7 +2204,7 @@ static void SwitchPrewarmShaders()
         return;
     switchShadersRead = true;
     const int listed = switchShadersSaved = PortSwitchReadShaderList(list, SWITCH_MAX_SHADERS);
-    const int builtIn = (int)(sizeof(kBuiltInShaders) / sizeof(kBuiltInShaders[0]));
+    const int builtIn = PortSwitchBuiltInShaderCount();
     CTimer::Suspend();
     const unsigned long long start = PortNanoseconds();
     unsigned long long longest = 0;
@@ -2590,7 +2595,7 @@ int main(int argc, char **argv)
         const std::string missing = PortSwitchMissingFiles();
         PortSwitchLogFatal("[Boot] no game data folder, missing or empty: %s (argv[0]=%s cwd=%s): see the lines above",
                            missing.empty() ? "the folder itself" : missing.c_str(), switchProgram, switchStartFolder);
-        PortSwitchShowMissingFiles(missing.c_str());
+        PortSwitchShowBootError(missing.empty());
         PortSwitchLogShutdown();
 #endif
         return 1;
@@ -2610,7 +2615,7 @@ int main(int argc, char **argv)
         if (!missing.empty()) {
             PortSwitchLogFatal("[Boot] Incomplete install, missing or empty: %s. Copy the anim, audio, data, models and "
                                "text folders of the PC v1.0 game again", missing.c_str());
-            PortSwitchShowMissingFiles(missing.c_str());
+            PortSwitchShowBootError(0);
             PortSwitchLogShutdown();
             return 1;
         }
