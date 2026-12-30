@@ -6,7 +6,7 @@
 // FAKEMATCH (#4405): AnimBlendAssociation.h is read here only for its symbols. Ped.h stopped including it, as Android's and
 // libGTASA's DWARF Ped.h don't, which took 299 symbols from ahead of GetControllerSettingTextKeyBoard's (52fe10) keys;
 // read first, its symbols come where the precompiled header's end would put them
-#include "../FrontEnd/MenuSystem.h"
+#include "../FrontEnd/menusystem.h"
 #include "../Animation/AnimBlendAssociation.h"
 #include "controllerconfig.h"
 #include "Pad.h"
