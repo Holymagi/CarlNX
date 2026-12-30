@@ -29,6 +29,9 @@ extern void PortSwitchLogError(const char *format, ...);
 
 // rq/es2/RQES2Texture.cpp's, set at its start: the renderer's own symbols are renamed (tools/prefix-backend.py)
 void (*portRqTextureRecyclerLog)(void);
+unsigned (*portRqTexturesAlive)(void);  // RQES2Texture.cpp sets it too: its own names are changed by the build
+
+unsigned PortSwitchTexturesAlive(void) { return portRqTexturesAlive ? portRqTexturesAlive() : 0; }
 
 struct pipe_context;
 struct pipe_resource;

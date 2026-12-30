@@ -2480,10 +2480,10 @@ static void QuitToHome()
     PortRendererClose();  // the render queue's thread ends, and this one has the GL context
     PortSwitchSaltyNXStop();
     const unsigned long long renderDone = PortNanoseconds();
+    PortSwitchUploadPoolLogSummary();  // before the screen, which has the log on the card
     PortSwitchShutdownSplashGL(PSGLOBAL(m_field0));
     const unsigned long long screenDone = PortNanoseconds();
 
-    PortSwitchUploadPoolLogSummary();
     PortSwitchLogInfo("[Lifecycle] Quit to HOME: %llu ms (audio=%llu cd_stream=%llu render=%llu screen=%llu)",
                       (screenDone - start) / 1000000ull, (audioDone - start) / 1000000ull,
                       (streamDone - audioDone) / 1000000ull, (renderDone - streamDone) / 1000000ull,
@@ -3176,6 +3176,9 @@ int main(int argc, char **argv)
         AudioEngine.Shutdown();
     FreeVideoModeList();
     RsEventHandler(rsRWTERMINATE, NULL);
+#ifdef __SWITCH__
+    CdStreamShutdown();  // rsTERMINATE's, before the screen that says the archives are closed. Then it has nothing to do
+#endif
     PortWindowDestroy();
     RsEventHandler(rsTERMINATE, NULL);
     PortWindowShutdown();

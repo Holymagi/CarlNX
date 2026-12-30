@@ -139,6 +139,7 @@ extern "C" int PortSwitchMemoryIsAmple(void);
 // not renamed with the rest here, as they are elsewhere: osw_linux.cpp and switch_upload_pool.c
 extern unsigned portRqTexturesReused, portRqTexturesNew;
 extern "C" void (*portRqTextureRecyclerLog)(void);
+extern "C" unsigned (*portRqTexturesAlive)(void);
 extern "C" void PortSwitchLogInfo(const char *format, ...);
 unsigned long long RQ_Nanoseconds();  // RenderQueue.cpp
 
@@ -363,6 +364,7 @@ void ES2TrimTextures()
 }
 
 static void RecyclerLog();
+static unsigned CountTexturesAlive();
 
 void ES2InitTextures()
 {
@@ -381,6 +383,7 @@ void ES2InitTextures()
     recyclerTextureBytes = ample ? 4u << 20 : 1u << 20;
     recyclerStocks = ample;
     portRqTextureRecyclerLog = RecyclerLog;
+    portRqTexturesAlive = CountTexturesAlive;
 }
 
 void RQ_Command_rqCleanup(char *&qData)
@@ -388,6 +391,9 @@ void RQ_Command_rqCleanup(char *&qData)
     while (recyclerCount)
         RecyclerDeleteOldest();
 }
+
+// the shutdown screen's (switch_pcb.c): the textures there are, the kept ones too. With the queue's thread stopped
+static unsigned CountTexturesAlive() { return texturesAlive; }
 
 // at the end, with the queue's thread out of GL
 static void RecyclerLog()

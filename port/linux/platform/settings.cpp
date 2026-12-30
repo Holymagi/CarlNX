@@ -74,10 +74,17 @@ void Load()
     fclose(file);
 }
 
+#ifdef __SWITCH__
+int gSettingsSaved;  // the shutdown screen's: how the last Save ended, 1 written, -1 not; 0 there was none
+#endif
+
 void Save()
 {
     std::string path = SettingsPath();
     std::string temporary = path + ".new";
+#ifdef __SWITCH__
+    gSettingsSaved = -1;
+#endif
     FILE *file = fopen(temporary.c_str(), "w");
     if (!file)
         return;
@@ -87,13 +94,24 @@ void Save()
         for (Section::const_iterator value = section->second.begin(); value != section->second.end(); ++value)
             fprintf(file, "%s=%s\n", value->first.c_str(), value->second.c_str());
     }
-    fclose(file);
 #ifdef __SWITCH__
+    const bool failed = ferror(file) != 0;
+    if (fclose(file) != 0 || failed) {
+        remove(temporary.c_str());  // a full card: the file that's there stays whole
+        return;
+    }
     // libnx fsdev RenameFile fails if destination already exists ("File at new_path already exists")
     remove(path.c_str());
+#else
+    fclose(file);
 #endif
-    if (rename(temporary.c_str(), path.c_str()) != 0)
+    if (rename(temporary.c_str(), path.c_str()) != 0) {
         remove(temporary.c_str());
+        return;
+    }
+#ifdef __SWITCH__
+    gSettingsSaved = 1;
+#endif
 }
 
 }  // namespace
@@ -225,6 +243,8 @@ unsigned long long UptimeMs()
     return ms > boot ? ms - boot : 0;
 }
 
+int gSwitchLogRotated;  // the shutdown screen's: 1 carlnx.prev.log is the last session's, -1 it couldn't be, 0 none
+
 // The last session's log becomes carlnx.prev.log (the name GantonLauncher falls back to), and the older ones move up to
 // carlnx.prev4.log, the oldest kept. fsdev's rename() fails when the target exists: it's removed first
 void RotateSwitchLogs(const char *userDir, const char *slash)
@@ -244,7 +264,9 @@ void RotateSwitchLogs(const char *userDir, const char *slash)
         if (stat(from, &info) != 0)
             continue;
         remove(to);
-        rename(from, to);
+        const bool moved = rename(from, to) == 0;
+        if (i == 1)
+            gSwitchLogRotated = moved ? 1 : -1;
     }
 }
 
@@ -495,10 +517,14 @@ extern "C" bool PortSwitchLogDue(unsigned count)
     return count == 1;
 }
 
+static int gReportSaved;  // the shutdown screen's: how the session's last report ended, 1 written, -1 not; 0 none
+static unsigned long long gReportBytes;
+
 // a report the player asked for (the benchmark's), added to the end of a file in the port's own folder, the one above
 // PortUserDirectory's. One short write on the main thread, never while something is measured. 1 when it is written
 extern "C" int PortSwitchAppendReport(const char *name, const char *text)
 {
+    gReportSaved = -1;
     std::string path = PortUserDirectory();
     const size_t slash = path.rfind('/');
     if (slash != std::string::npos)
@@ -512,7 +538,21 @@ extern "C" int PortSwitchAppendReport(const char *name, const char *text)
     }
     const size_t size = strlen(text);
     const bool written = fwrite(text, 1, size, file) == size;
-    return fclose(file) == 0 && written ? 1 : 0;
+    if (fclose(file) != 0 || !written)
+        return 0;
+    struct stat info;
+    gReportBytes = stat(path.c_str(), &info) == 0 ? (unsigned long long)info.st_size : 0;
+    gReportSaved = 1;
+    return 1;
+}
+
+// What became of the session's files, for the shutdown screen (switch_pcb.c)
+extern "C" int PortSwitchSettingsSaved(void) { return gSettingsSaved; }
+extern "C" int PortSwitchLogRotated(void) { return gSwitchLogRotated; }
+extern "C" int PortSwitchReportSaved(unsigned long long *outBytes)
+{
+    *outBytes = gReportBytes;
+    return gReportSaved;
 }
 
 // The shaders the game has needed so far, by their flags (rq/RQShader.h), one to a line, in the user folder: the next

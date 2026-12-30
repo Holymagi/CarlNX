@@ -1109,15 +1109,20 @@ float PerFrame(double total, int frames)
 }
 
 // what kept the frames from being shorter. The swap waits only when the GPU is behind or for the screen's next refresh;
-// the GPU's time says which
+// the GPU's time says which. With vsync off a wait is the GPU's, but a short one in most frames, or a long one in a few,
+// doesn't make it what the pass was limited by: only when it's longer than what either thread worked. The GPU's time
+// can't say it there: at the Gant Bridge it's half of a frame that gets shorter with every step of the upscaler
 const char *GetLimitedBy(const Spent &spent, float frameMs)
 {
     const float gpu = PerFrame(spent.gpu, spent.gpuFrames), swap = PerFrame(spent.swap, spent.frames);
     if (PerFrame(spent.limit, spent.frames) > frameMs * 0.1f)
         return "limiter";
-    if (swap > frameMs * 0.1f)
-        return !s_vsync ? "GPU" : spent.gpuFrames == 0 ? "GPU or vsync" : (gpu > frameMs * 0.8f ? "GPU" : "vsync");
-    return spent.render > spent.game + spent.draw ? "CPU, render thread" : "CPU, game thread";
+    if (s_vsync && swap > frameMs * 0.1f)
+        return spent.gpuFrames == 0 ? "GPU or vsync" : (gpu > frameMs * 0.8f ? "GPU" : "vsync");
+    const double gameThread = spent.game + spent.draw;
+    if (!s_vsync && spent.swap > spent.render && spent.swap > gameThread)
+        return "GPU";
+    return spent.render > gameThread ? "CPU, render thread" : "CPU, game thread";
 }
 #endif
 

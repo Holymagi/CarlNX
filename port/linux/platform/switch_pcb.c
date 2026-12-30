@@ -1,8 +1,8 @@
 #ifdef __SWITCH__
-// CarlNX v0.9.1: the text screens of the start, in the manner of an arcade board's.
+// CarlNX v0.9.1: the text screens of the start and the end, in the manner of an arcade board's.
 //
 // Everything is drawn into one picture in memory with one font and filled rectangles, so nothing here needs a file of
-// the game's or of its own. PcbRunBoot's caller shows the picture with GL (switch_boot.c). The error screen is up before
+// the game's or of its own. PcbRunBoot's and PcbRunShutdown's caller shows the picture with GL (switch_boot.c). The error screen is up before
 // there's a window, and shows it itself through libnx's framebuffer; libnx's console is never opened.
 #include <malloc.h>
 #include <math.h>
@@ -30,6 +30,7 @@ void PortSwitchShowBootError(int folderMissing);
 static const uint32_t kBlack  = PCB_RGB(0, 0, 0);
 static const uint32_t kWhite  = PCB_RGB(255, 255, 255);
 static const uint32_t kRed    = PCB_RGB(255, 24, 24);
+static const uint32_t kGreen  = PCB_RGB(64, 224, 96);
 static const uint32_t kYellow = PCB_RGB(255, 226, 0);
 static const uint32_t kGrey   = PCB_RGB(150, 150, 150);
 
@@ -383,20 +384,20 @@ typedef struct
     int         row, indent;
     const char *name;
     char        value[40];
-    bool        bad;
-} BootLine;
+    uint32_t    colour;  // the value's
+} CheckLine;
 
 enum { MAX_LINES = 24 };
-static BootLine s_lines[MAX_LINES];
+static CheckLine s_lines[MAX_LINES];
 static int      s_lineCount;
 
-static BootLine *AddLine(int row, int indent, const char *name, const char *value, bool bad)
+static CheckLine *AddLine(int row, int indent, const char *name, const char *value, bool bad)
 {
-    BootLine *line = &s_lines[s_lineCount++];
+    CheckLine *line = &s_lines[s_lineCount++];
     line->row    = row;
     line->indent = indent;
     line->name   = name;
-    line->bad    = bad;
+    line->colour = bad ? kRed : kWhite;
     snprintf(line->value, sizeof(line->value), "%s", value);
     return line;
 }
@@ -408,16 +409,16 @@ static bool AddFile(int row, const char *shown, const char *path)
     return there;
 }
 
-static void DrawBootLine(const BootLine *line)
+static void DrawCheckLine(const CheckLine *line)
 {
     const int y = MARGIN_Y + line->row * ROW;
     FillRect(COLUMN_2, y, (int)sizeof(line->value) * ADVANCE, GLYPH_H, kBlack);
     DrawText(MARGIN_X + line->indent * 2 * ADVANCE, y, line->name, kWhite);
-    DrawText(COLUMN_2, y, line->value, line->bad ? kRed : kWhite);
+    DrawText(COLUMN_2, y, line->value, line->colour);
 }
 
 // Each line says what was found at this start. Returns the countdown's
-static BootLine *CheckUnit(const PcbUnitInfo *unit)
+static CheckLine *CheckUnit(const PcbUnitInfo *unit)
 {
     char text[40];
     s_lineCount = 0;
@@ -432,13 +433,13 @@ static BootLine *CheckUnit(const PcbUnitInfo *unit)
     }
     AddLine(5, 1, "HOS VERSION", FirmwareText(unit), false);
 
-    BootLine *assets = AddLine(7, 0, "BYOA ASSET CHECK", "", false);
+    CheckLine *assets = AddLine(7, 0, "BYOA ASSET CHECK", "", false);
     bool all = AddFile(8, "MODELS/GTA3.IMG", "models/gta3.img");
     all = AddFile(9, "AUDIO/SFX/GENRL", "audio/sfx/genrl") && all;
     all = AddFile(10, "DATA/DEFAULT.DAT", "data/default.dat") && all;
     all = AddFile(11, "TEXT/AMERICAN.GXT", "text/american.gxt") && all;
     snprintf(assets->value, sizeof(assets->value), "%s", all ? "OK" : "INCOMPLETE");
-    assets->bad = !all;
+    assets->colour = all ? kWhite : kRed;
     snprintf(text, sizeof(text), "%d BUILT-IN", unit->shaders);
     AddLine(12, 0, "SHADER PREWARM", text, false);
 
@@ -459,14 +460,15 @@ static BootLine *CheckUnit(const PcbUnitInfo *unit)
     return AddLine(20, 0, "BOOT WAIT TIMER", "", false);
 }
 
+enum { PROMPT_Y = PCB_H - 92 };  // the two centred lines at the bottom
+
 static PcbBootResult RunBootCheck(const PcbUnitInfo *unit)
 {
-    enum { PROMPT_Y = PCB_H - 92 };
     static const u64 kTestButtons = HidNpadButton_StickL | HidNpadButton_StickR;
     char text[96];
     Buttons buttons;
     OpenButtons(&buttons);
-    BootLine *timer = CheckUnit(unit);
+    CheckLine *timer = CheckUnit(unit);
 
     ClearPicture();
     snprintf(text, sizeof(text), "CARLNX PROJECT GANTON PCB BOOT UP v%s", unit->version);
@@ -505,9 +507,9 @@ static PcbBootResult RunBootCheck(const PcbUnitInfo *unit)
             DrawCentred(PROMPT_Y + ROW, "[A] OR [+] : BOOT NOW", kGrey);
         }
         for (int i = shownLines; i < lines; i++)
-            DrawBootLine(&s_lines[i]);
+            DrawCheckLine(&s_lines[i]);
         if (lines == s_lineCount && left != shownLeft)
-            DrawBootLine(timer);
+            DrawCheckLine(timer);
         DrawSpinner(now);
         Present();
         shownLines = lines;
@@ -527,6 +529,142 @@ PcbBootResult PcbRunBoot(const PcbHost *host, const PcbUnitInfo *unit)
     ClosePicture();
     s_host = NULL;
     return result;
+}
+
+// ---- CarlNX v1.0.0: the shutdown check, the boot check's counterpart ----
+
+enum { SHUTDOWN_SECONDS = 2, SHUTDOWN_REVEAL_MS = 20 };
+
+static void AddSavedFile(int row, const char *name, int saved, unsigned long long bytes)
+{
+    char text[40];
+    if (saved > 0)
+        snprintf(text, sizeof(text), "SAVED (%llu KB)", (bytes + 1023ull) / 1024ull);
+    else
+        snprintf(text, sizeof(text), "%s", saved < 0 ? "WRITE FAILED" : "OFF");
+    CheckLine *line = AddLine(row, 0, name, text, saved < 0);
+    if (saved > 0)
+        line->colour = kGreen;
+}
+
+// Each line says how that part really ended. Returns the countdown's; *outFailed: how many of them are red
+static CheckLine *CheckShutdown(const PcbShutdownInfo *info, int *outFailed)
+{
+    char text[40];
+    s_lineCount = 0;
+
+    AddLine(2, 0, "SHUTDOWN CHECK", "POWER OFF", false);
+    CheckLine *status = AddLine(3, 0, "EXIT STATUS", "", false);
+    AddLine(4, 1, "GTA SAN ANDREAS ENGINE", "STOPPED", false);  // its loop is over, or this wouldn't run
+    AddLine(5, 1, "HD RUMBLE CHECK", info->rumble > 0 ? "STOPPED" : info->rumble < 0 ? "NOT STOPPED" : "OFF",
+            info->rumble < 0);
+
+    AddLine(7, 0, "SDMC STORAGE FLUSH", info->flushed ? "OK" : "FAILED", !info->flushed);
+    AddLine(8, 0, "CONFIG (SETTINGS.INI)",
+            info->config > 0 ? "FLUSHED" : info->config < 0 ? "WRITE FAILED" : "UNCHANGED", info->config < 0);
+    AddSavedFile(9, "USER/CARLNX.LOG", info->log > 0 ? 1 : -1, info->logBytes);  // it is always wanted
+    AddLine(10, 0, "USER/CARLNX.PREV.LOG",
+            info->previousLog > 0 ? "ROTATED OK" : info->previousLog < 0 ? "NOT ROTATED" : "NONE",
+            info->previousLog < 0);
+    AddSavedFile(11, "CARLNX_BENCHMARK.TXT", info->report, info->reportBytes);
+    if (info->archivesOpen > 0)
+        snprintf(text, sizeof(text), "%d ARCHIVES STILL OPEN", info->archivesOpen);
+    else if (info->archives > 0)
+        snprintf(text, sizeof(text), "CLOSED (%d ARCHIVES)", info->archives);
+    else
+        snprintf(text, sizeof(text), "NOT OPENED");
+    AddLine(12, 0, "GAME DATA DIRECTORY", text, info->archivesOpen > 0);
+
+    if (info->audio != 0)
+        snprintf(text, sizeof(text), "%dKHZ %s", info->audioRate / 1000, info->audio > 0 ? "STOPPED" : "STILL OPEN");
+    else
+        snprintf(text, sizeof(text), "NOT STARTED");
+    AddLine(14, 0, "AUDIO SUBSYSTEM (OPENAL)", text, info->audio < 0);
+    // this screen is drawn with GL: what has ended is the game's own drawing
+    AddLine(15, 0, "OPENGL ES 3.2 (MESA)", info->renderStopped ? "RENDER THREAD STOPPED" : "RENDER THREAD RUNNING",
+            !info->renderStopped);
+    if (info->textures > 0)
+        snprintf(text, sizeof(text), "%u TEXTURES (FREED %s)", info->textures, info->toHome ? "BY HOS" : "WITH GL");
+    else
+        snprintf(text, sizeof(text), "0 IN USE (OK)");
+    AddLine(16, 1, "SHADER & GPU BUFFERS", text, false);
+    AddLine(17, 1, "SALTYNX / DEBUG OVERLAY",
+            info->overlay > 0 ? "DETACHED" : info->overlay < 0 ? "NOT DETACHED" : "OFF", info->overlay < 0);
+
+    *outFailed = 0;
+    for (int i = 0; i < s_lineCount; i++) {
+        if (s_lines[i].colour == kRed) {
+            PortSwitchLogWarn("[Lifecycle] shutdown check: %s: %s", s_lines[i].name, s_lines[i].value);
+            ++*outFailed;
+        }
+    }
+    snprintf(status->value, sizeof(status->value), "%s", *outFailed ? "EXIT WITH ERRORS" : "CLEAN EXIT");
+    status->colour = *outFailed ? kRed : kGreen;
+    return AddLine(19, 0, "SHUTDOWN WAIT TIMER", "", false);
+}
+
+static void RunShutdownCheck(const PcbShutdownInfo *info)
+{
+    char text[96];
+    int failed;
+    Buttons buttons;
+    OpenButtons(&buttons);
+    CheckLine *timer = CheckShutdown(info, &failed);
+
+    ClearPicture();
+    snprintf(text, sizeof(text), "CARLNX PROJECT GANTON PCB SHUTDOWN v%s", info->version);
+    DrawText(MARGIN_X, MARGIN_Y, text, kWhite);
+    const bool stored = info->flushed && info->config >= 0 && info->log > 0 && info->previousLog >= 0 && info->report >= 0;
+    DrawCentred(PROMPT_Y,
+                !stored ? "SOME FILES WERE NOT WRITTEN TO SDMC"
+                : failed ? "SHUTDOWN FINISHED WITH ERRORS : SEE USER/CARLNX.LOG"
+                         : "ALL LOGS & SAVE BUFFERS FLUSHED SAFELY TO SDMC",
+                failed ? kRed : kGreen);
+    DrawCentred(PROMPT_Y + ROW,
+                info->toHome ? "RETURNING TO HOME MENU...  (PRESS [A] TO EXIT NOW)"
+                             : "RETURNING TO HOMEBREW MENU...  (PRESS [A] TO EXIT NOW)",
+                kGrey);
+
+    // as in RunBootCheck
+    int waited = 0, shownLines = 0, shownLeft = -1, shownSpin = -1;
+    uint64_t last = NowMs();
+    while (Turn(&buttons)) {
+        const uint64_t now = NowMs();
+        waited += now - last < 100 ? (int)(now - last) : 100;
+        last = now;
+        if ((buttons.pressed & (HidNpadButton_A | HidNpadButton_Plus)) || waited >= SHUTDOWN_SECONDS * 1000)
+            return;
+
+        const int left = SHUTDOWN_SECONDS - waited / 1000;
+        const int spin = (int)(now / 125 % 4);
+        int lines = waited / SHUTDOWN_REVEAL_MS;
+        if (lines > s_lineCount)
+            lines = s_lineCount;
+        if (lines == shownLines && left == shownLeft && spin == shownSpin)
+            continue;
+        if (left != shownLeft)
+            snprintf(timer->value, sizeof(timer->value), "%d SEC", left);
+        for (int i = shownLines; i < lines; i++)
+            DrawCheckLine(&s_lines[i]);
+        if (lines == s_lineCount && left != shownLeft)
+            DrawCheckLine(timer);
+        DrawSpinner(now);
+        Present();
+        shownLines = lines;
+        shownLeft  = left;
+        shownSpin  = spin;
+    }
+}
+
+void PcbRunShutdown(const PcbHost *host, const PcbShutdownInfo *info)
+{
+    if (!OpenPicture())
+        return;
+    s_host    = host;
+    s_closing = false;
+    RunShutdownCheck(info);
+    ClosePicture();
+    s_host = NULL;
 }
 
 // ---- the boot error ----

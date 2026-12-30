@@ -219,7 +219,7 @@ cmake -G "Unix Makefiles" -S port/linux -B build/switch \
   -DGTASA_PORT_AUDIO=openal \
   -DGTASA_PORT_USERTRACKS=drmp3 \
   -DCARLNX_BETA_BUILD=ON \
-  -DGTASA_NRO_VERSION=1.0.0-rc1
+  -DGTASA_NRO_VERSION=1.0.0-rc2
 
 cmake --build build/switch --target gta_sa_nro -j$(nproc)
 ```
