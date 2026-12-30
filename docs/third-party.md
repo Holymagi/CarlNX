@@ -90,9 +90,9 @@ GPL-3.0.
 | dr_mp3 0.7.5: the user tracks' MP3 decoder | `port/linux/audio/dr_mp3.h` | [dr_libs](https://github.com/mackron/dr_libs), by David Reid | public domain or MIT-0 |
 | pl_mpeg: the movies' MPEG-1 decoder | `port/linux/movie/pl_mpeg.h` | [pl_mpeg](https://github.com/phoboslab/pl_mpeg), by Dominic Szablewski | MIT |
 | Kenney's Input Prompts: the button icons | `port/linux/assets/switch_prompts`, and `switch_prompts_atlas.h` made from it | https://kenney.nl/assets/input-prompts | CC0 |
-| The Controller Setup page's two pictures | `port/linux/assets/controller_setup/switch_handheld.png`, `switch_pro.png` | **awaiting confirmation** by the maintainer | **awaiting confirmation** |
 
-The last row has to be settled before `v1.0.0 Stable`: until then nothing says that the two pictures may be shipped.
+The Controller Setup page's two pictures (`port/linux/assets/controller_setup/switch_handheld.png` and `switch_pro.png`)
+are CarlNX's own, made for it in v0.9.0: not third-party, and under the project's licence, GPL-3.0-or-later.
 
 ## Shaders in the Switch build's upscaler
 
