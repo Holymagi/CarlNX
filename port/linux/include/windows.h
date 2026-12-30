@@ -139,6 +139,10 @@ typedef struct _RTL_CRITICAL_SECTION { void *DebugInfo; LONG LockCount, Recursio
 #define FILE_ATTRIBUTE_NORMAL 0x80
 #define MOVEFILE_REPLACE_EXISTING 1
 #define MOVEFILE_WRITE_THROUGH 8
+#ifdef __SWITCH__
+/* what MoveFileExA calls the file it replaces, until the new one has its name (win32.cpp, PCSave.cpp) */
+#define PORT_REPLACED_SUFFIX ".carlnx.bak"
+#endif
 #define CREATE_SUSPENDED 4
 #define THREAD_PRIORITY_NORMAL 0
 #define THREAD_PRIORITY_ABOVE_NORMAL 1

@@ -19,7 +19,7 @@ u32 __nx_nv_transfermem_size = 0x1000000;
 #ifdef GTASA_NRO_VERSION
 #define GTASA_NRO_VERSION_STR GTASA_NRO_VERSION
 #else
-#define GTASA_NRO_VERSION_STR "0.9.0"
+#define GTASA_NRO_VERSION_STR "1.0.0-rc1"
 #endif
 #endif
 
@@ -1392,13 +1392,12 @@ static GLuint MakeSplashTexture(int width, int height, GLint filter)
     return tex;
 }
 
+void PortSwitchWindowSize(int *width, int *height);  // window_sdl2.cpp
+
 static void PresentSplash(SDL_Window *window, GLuint prog, GLuint tex, const unsigned int *fb, int width, int height)
 {
-    int vw = 1280, vh = 720;
-    if (appletGetOperationMode() != AppletOperationMode_Handheld) {
-        vw = 1920;
-        vh = 1080;
-    }
+    int vw, vh;
+    PortSwitchWindowSize(&vw, &vh);
     glBindFramebuffer(GL_FRAMEBUFFER, 0);
     glViewport(0, 0, vw, vh);
     glDisable(GL_DEPTH_TEST);
@@ -1868,11 +1867,8 @@ static void RestoreSwitchGLState(const SwitchSavedGLState *st)
 static void DrawIntroFrame(SDL_Window *window, GLuint prog, GLint locPos, GLint locUv, GLint locAlpha,
                            GLuint bgTex, GLuint qrTex, float alpha)
 {
-    int vw = 1280, vh = 720;
-    if (appletGetOperationMode() != AppletOperationMode_Handheld) {
-        vw = 1920;
-        vh = 1080;
-    }
+    int vw, vh;
+    PortSwitchWindowSize(&vw, &vh);
 
     glBindFramebuffer(GL_FRAMEBUFFER, 0);
     glViewport(0, 0, vw, vh);

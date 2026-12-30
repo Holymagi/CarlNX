@@ -603,8 +603,10 @@ extern "C" void PortSceneBegin()
     if (upscaler != UPSCALER_OFF && __atomic_exchange_n(&upscalerFailed, 0, __ATOMIC_SEQ_CST))
         upscaler = UPSCALER_OFF;
     sceneUpscaler = upscaler;
-    if (sceneUpscaler >= UPSCALER_SGSR)
+    if (sceneUpscaler >= UPSCALER_SGSR) {
         QueueUpscaler(rqSceneBegin);
+        upscalerRan = true;  // now, not in PortSceneEnd, which a frame the game gives up never reaches
+    }
 }
 
 // the scene is all drawn, and the HUD comes next. The first frame that is OFF again still queues this, which then

@@ -71,7 +71,7 @@ static void BenchLogLine(const char *format, ...)
 #ifdef GTASA_NRO_VERSION_STR
 #define BENCH_VERSION GTASA_NRO_VERSION_STR
 #else
-#define BENCH_VERSION "0.9.0"
+#define BENCH_VERSION "1.0.0-rc1"
 #endif
 
 #define BENCH_REPORT_NAME "carlnx_benchmark.txt"
@@ -550,7 +550,8 @@ void SaveWorld(CPlayerPed *pPed)
     s_home = pPed->m_nPedFlags.bInVehicle && pPed->m_pMyVehicle ? pPed->m_pMyVehicle->GetPosition()
                                                                : pPed->GetPosition();
 
-    s_timeScale     = CTimer::GetTimeScale();
+    // the adrenaline pill's slow motion isn't the world's: CPlayerPed sets it each frame, and 1 when the pill ends
+    s_timeScale     = pPed->GetPlayerData()->m_bAdrenaline ? 1.0f : CTimer::GetTimeScale();
     s_carDensity    = CCarCtrl::CarDensityMultiplier;
     s_pedDensity    = CPopulation::PedDensityMultiplier;
     s_aroundCamera  = CCarCtrl::bCarsGeneratedAroundCamera;

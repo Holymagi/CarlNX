@@ -429,19 +429,43 @@ BOOL WINAPI MoveFileExA(LPCSTR from, LPCSTR to, DWORD flags)
 {
     std::string source = ResolvePath(from), target = ResolvePath(to);
 #ifdef __SWITCH__
-    // On libnx fsdev (sdmc:/), fsFsRenameFile fails with EEXIST whenever destination already exists.
-    // Remove the existing destination file first when MOVEFILE_REPLACE_EXISTING is requested.
+    // sdmc:/'s rename() fails with EEXIST when the new name is taken, so the file there makes way first. It is renamed,
+    // not deleted: a move that fails puts it back, and one cut short (the power gone) leaves it for PCSave.cpp's
+    // RecoverSlotFile to find
+    if (flags & MOVEFILE_WRITE_THROUGH) {
+        // open for writing: the card's file system flushes nothing through a file open for reading
+        int fd = open(source.c_str(), O_RDWR);
+        bool flushed = fd >= 0 && fsync(fd) == 0;
+        int err = errno;
+        if (fd >= 0 && close(fd) != 0 && flushed) {
+            flushed = false;
+            err = errno;
+        }
+        if (!flushed) {
+            lastError = FromErrno(err);
+            PortSwitchLog("[FS] MoveFileExA flush failed: %s (errno=%d: %s)", source.c_str(), err, strerror(err));
+            return FALSE;
+        }
+    }
     struct stat targetStat;
     bool targetExists = (stat(target.c_str(), &targetStat) == 0);
     if (!(flags & MOVEFILE_REPLACE_EXISTING) && targetExists) {
         lastError = FromErrno(EEXIST);
         return FALSE;
     }
-    if ((flags & MOVEFILE_REPLACE_EXISTING) && targetExists && source != target) {
-        if (unlink(target.c_str()) != 0 && remove(target.c_str()) != 0) {
+    const bool replaces = targetExists && source != target;
+    const std::string replaced = target + PORT_REPLACED_SUFFIX;
+    if (replaces) {
+        // one left by an earlier move, which would be in the way of this one's
+        if (unlink(replaced.c_str()) != 0 && errno != ENOENT)
+            PortSwitchLog("[FS] MoveFileExA unlink of the old backup failed: %s (errno=%d: %s)", replaced.c_str(),
+                          errno, strerror(errno));
+        if (rename(target.c_str(), replaced.c_str()) != 0) {
             int err = errno;
-            PortSwitchLog("[FS] MoveFileExA unlink existing target failed: %s (errno=%d: %s)",
-                          target.c_str(), err, strerror(err));
+            lastError = FromErrno(err);
+            PortSwitchLog("[FS] MoveFileExA backup failed: %s -> %s (errno=%d: %s)", target.c_str(), replaced.c_str(),
+                          err, strerror(err));
+            return FALSE;
         }
     }
     if (rename(source.c_str(), target.c_str()) != 0) {
@@ -449,8 +473,14 @@ BOOL WINAPI MoveFileExA(LPCSTR from, LPCSTR to, DWORD flags)
         lastError = FromErrno(err);
         PortSwitchLog("[FS] MoveFileExA rename failed: %s -> %s (errno=%d: %s)",
                       source.c_str(), target.c_str(), err, strerror(err));
+        if (replaces && rename(replaced.c_str(), target.c_str()) != 0)
+            PortSwitchLog("[FS] MoveFileExA restore failed, the old file is %s (errno=%d: %s)", replaced.c_str(),
+                          errno, strerror(errno));
         return FALSE;
     }
+    if (replaces && unlink(replaced.c_str()) != 0)
+        PortSwitchLog("[FS] MoveFileExA unlink of the backup failed: %s (errno=%d: %s)", replaced.c_str(), errno,
+                      strerror(errno));
     return TRUE;
 #else
     if (flags & MOVEFILE_WRITE_THROUGH) {

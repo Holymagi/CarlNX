@@ -247,7 +247,7 @@ target_link_options(gtasa_port_flags INTERFACE ${GTASA_ARCH_OPTIONS})
 if(DEFINED ENV{DEVKITPRO})
   set(GTASA_NRO_TITLE "CarlNX - GTA San Andreas" CACHE STRING "The Switch homebrew's title (nacp)")
   set(GTASA_NRO_AUTHOR "Holymagi" CACHE STRING "The Switch homebrew's author (nacp)")
-  set(GTASA_NRO_VERSION "0.9.0" CACHE STRING "The Switch homebrew's version (nacp)")
+  set(GTASA_NRO_VERSION "1.0.0-rc1" CACHE STRING "The Switch homebrew's version (nacp)")
   set(GTASA_NRO_ICON "${ROOT}/port/switch/icon.jpg" CACHE FILEPATH "The Switch homebrew's icon (256x256 jpg)")
   option(CARLNX_EAX_WATERMARK "Embed CarlNX custom EAX intro watermark splash screen (Switch)" OFF)
   target_include_directories(gtasa_port_flags SYSTEM INTERFACE "$ENV{DEVKITPRO}/portlibs/switch/include"

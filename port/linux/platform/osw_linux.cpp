@@ -3145,6 +3145,8 @@ int main(int argc, char **argv)
     }
 
 #ifdef __SWITCH__
+    PortSwitchRumbleStop();  // before anything that takes a while: a motor goes on until it's told to stop
+    PortSwitchGyroStop();
     PortSwitchKeepShaderList();
     if (PortSwitchQuitsToHome())
         QuitToHome();
@@ -3153,8 +3155,6 @@ int main(int argc, char **argv)
     if (gGameState == GS_PLAYING_GAME)
         CGame::Shutdown();
 #ifdef __SWITCH__
-    PortSwitchRumbleStop();
-    PortSwitchGyroStop();
     StopVideoPlayer();  // closed from the HOME menu during a movie: its sound device and raster, before the renderer's
 #endif
     // osw.cpp shuts the audio engine down whatever the state, but it is only initialised in GS_INIT_ONCE

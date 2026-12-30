@@ -80,6 +80,8 @@ void PortSwitchQuerySysInfo(int *outAppletType, int *outDocked,
 void PortSwitchQueryHwInfo(int *outCpuMHz, int *outGpuMHz, int *outTempC, int *outBatteryPct);
 void PortSwitchRumbleTrigger(int profile, float intensity, int durationMs);
 int  PortSwitchShowCheatKeyboard(char *out, int outSize);  // switch_boot.c: 1 confirmed, 0 cancelled, -1 failed
+int  PortSwitchIsDocked(void);
+unsigned PortSwitchAwayCount(void);  // how often the game was left for the HOME menu or sleep
 // port/linux/renderer/glue/rwmbr_os.cpp: 0 is OFF
 int         PortUpscalerMode();
 void        PortUpscalerSetMode(int mode);
@@ -1045,6 +1047,8 @@ static float  s_fcRoll = 0.0f;                   // radians, clockwise
 static float  s_fcFov  = kFreecamFov;            // degrees
 static UInt32 s_fcStartFrame  = 0;
 static DWORD  s_fcLastMs      = 0;
+static int      s_fcDocked    = 0;  // these two at the start: Freecam ends when either changes
+static unsigned s_fcAwayCount = 0;
 static DWORD  s_fcHintUntilMs = 0;
 static bool   s_fcWaitRelease = false;  // its buttons do nothing until they are all up
 static bool   s_fcDrain       = false;  // it ended on a button: the game doesn't see that one until it's up
@@ -1736,6 +1740,8 @@ static void StartFreecam(CPlayerPed *pPed)
     s_fcHasCamera   = false;
     s_fcStartFrame  = CTimer::m_FrameCounter;
     s_fcLastMs      = GetTickCount();
+    s_fcDocked      = PortSwitchIsDocked();
+    s_fcAwayCount   = PortSwitchAwayCount();
     s_fcHintUntilMs = s_fcLastMs + 6000;
     s_fcWaitRelease = true;
     s_fcR3Armed     = false;
@@ -2062,6 +2068,12 @@ static void TickFreecam(CPlayerPed *pPed)
     if (placed.x != s_fcX || placed.y != s_fcY || placed.z != s_fcZ)
     {
         StopFreecam("a script took the camera", false);
+        return;
+    }
+    if (PortSwitchAwayCount() != s_fcAwayCount || PortSwitchIsDocked() != s_fcDocked)
+    {
+        StopFreecam("the console was away, docked or undocked", true);
+        SetDebugStatus("Freecam: OFF", false);
         return;
     }
     const char *err = GetFreecamError(pPed);
