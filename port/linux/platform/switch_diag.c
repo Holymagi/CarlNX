@@ -48,6 +48,7 @@ static char   s_chunk[DIAG_CHUNK_SIZE];
 static u32    s_worstWriteMs;    // since the last report
 static u32    s_sessionWorstMs;  // since the start: atomic, as is the count of the slow ones
 static u32    s_sessionSlowWrites;
+static bool   s_writeFailed;     // with s_ioLock: a write or an fsync since the start
 static Thread s_writer;
 static bool   s_writerRunning;
 
@@ -61,7 +62,10 @@ static void WriteAll(const char *data, size_t size)
     {
         ssize_t wrote = write(s_logFd, data, size);
         if (wrote <= 0)
-            return;  // a full or removed card: there is nowhere to say it
+        {
+            s_writeFailed = true;
+            return;  // a full or removed card: only the shutdown screen can say it
+        }
         data += wrote;
         size -= (size_t)wrote;
     }
@@ -108,8 +112,8 @@ static void DrainLocked(bool sync)
                               (unsigned)dropped);
         WriteAll(text, (size_t)length);
     }
-    if (sync)
-        fsync(s_logFd);
+    if (sync && fsync(s_logFd) != 0)
+        s_writeFailed = true;
     u32 took = (u32)(DiagMilliseconds() - start);
     if (took > s_worstWriteMs)
         s_worstWriteMs = took;
@@ -186,6 +190,27 @@ void PortSwitchDiagFlush(void)
     mutexLock(&s_ioLock);
     DrainLocked(true);
     mutexUnlock(&s_ioLock);
+}
+
+// The shutdown screen's: everything logged so far to the card, and the file's size there. The size is the open file's:
+// the card's file system doesn't open one again that's being written. 1: all of it is there, -1: a write failed in this
+// session, 0: there's no log file
+int PortSwitchDiagSaved(unsigned long long *outBytes)
+{
+    struct stat info;
+    int result = 0;
+    *outBytes = 0;
+    mutexLock(&s_ioLock);
+    if (s_logFd >= 0)
+    {
+        DrainLocked(true);
+        const bool sized = fstat(s_logFd, &info) == 0;
+        if (sized)
+            *outBytes = (unsigned long long)info.st_size;
+        result = sized && !s_writeFailed ? 1 : -1;
+    }
+    mutexUnlock(&s_ioLock);
+    return result;
 }
 
 // a thread below the main thread (0x2C) and, where the process is allowed one, below pthreads' (0x3B: the render queue's

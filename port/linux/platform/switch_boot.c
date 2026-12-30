@@ -19,12 +19,13 @@ u32 __nx_nv_transfermem_size = 0x1000000;
 #ifdef GTASA_NRO_VERSION
 #define GTASA_NRO_VERSION_STR GTASA_NRO_VERSION
 #else
-#define GTASA_NRO_VERSION_STR "1.0.0-rc1"
+#define GTASA_NRO_VERSION_STR "1.0.0-rc2"
 #endif
 #endif
 
 extern void PortSwitchLog(const char *format, ...);
 extern void PortSwitchLogInfo(const char *format, ...);
+extern void PortSwitchLogWarn(const char *format, ...);
 extern unsigned char *PortSwitchDecodeSplashRGBA(int splashId, int *outWidth, int *outHeight);
 extern void PortSwitchFreeSplashRGBA(unsigned char *pixels);
 
@@ -263,6 +264,20 @@ void PortSwitchRumbleStop(void)
         g_zeroAgain   = g_isVibrating;
         g_isVibrating = false;
     }
+}
+
+// The shutdown screen's: the controller in use is told once more to be silent. 1: it took it, or there's none to tell;
+// 0: there were never any motors, -1: the system refused it
+static int RumbleStopped(void)
+{
+    if (!g_vibInited)
+        return 0;
+    const int target = SelectActiveVibTarget();
+    if (target == VIB_TARGET_NONE || !g_vib[target].ok)
+        return 1;
+    HidVibrationValue pair[2];
+    pair[0] = pair[1] = kNeutral;
+    return R_SUCCEEDED(hidSendVibrationValues(g_vib[target].handles, pair, g_vib[target].count)) ? 1 : -1;
 }
 
 // Silent while the main thread is about to load for a while: what still has time left goes on with the next update
@@ -1222,131 +1237,6 @@ void PortSwitchQueryClocks(int *outCpuMHz, int *outGpuMHz, int *outMemMHz)
         *outMemMHz = -1;
 }
 
-// Compact 8x8 ASCII bitmap font (32..126), MSB = left pixel
-static const unsigned char kFont8x8[95][8] = {
-    {0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00}, // ' '
-    {0x18,0x3C,0x3C,0x18,0x18,0x00,0x18,0x00}, // '!'
-    {0x6C,0x6C,0x24,0x00,0x00,0x00,0x00,0x00}, // '"'
-    {0x6C,0x6C,0xFE,0x6C,0xFE,0x6C,0x6C,0x00}, // '#'
-    {0x18,0x7E,0xC0,0x7C,0x06,0xFC,0x18,0x00}, // '$'
-    {0x00,0xC6,0xCC,0x18,0x30,0x66,0xC6,0x00}, // '%'
-    {0x38,0x6C,0x38,0x76,0xDC,0xCC,0x76,0x00}, // '&'
-    {0x30,0x30,0x60,0x00,0x00,0x00,0x00,0x00}, // '''
-    {0x18,0x30,0x60,0x60,0x60,0x30,0x18,0x00}, // '('
-    {0x60,0x30,0x18,0x18,0x18,0x30,0x60,0x00}, // ')'
-    {0x00,0x66,0x3C,0xFF,0x3C,0x66,0x00,0x00}, // '*'
-    {0x00,0x18,0x18,0x7E,0x18,0x18,0x00,0x00}, // '+'
-    {0x00,0x00,0x00,0x00,0x00,0x18,0x18,0x30}, // ','
-    {0x00,0x00,0x00,0x7E,0x00,0x00,0x00,0x00}, // '-'
-    {0x00,0x00,0x00,0x00,0x00,0x18,0x18,0x00}, // '.'
-    {0x06,0x0C,0x18,0x30,0x60,0xC0,0x80,0x00}, // '/'
-    {0x7C,0xC6,0xCE,0xDE,0xF6,0xE6,0x7C,0x00}, // '0'
-    {0x18,0x38,0x18,0x18,0x18,0x18,0x7E,0x00}, // '1'
-    {0x7C,0xC6,0x06,0x1C,0x30,0x66,0xFE,0x00}, // '2'
-    {0x7C,0xC6,0x06,0x3C,0x06,0xC6,0x7C,0x00}, // '3'
-    {0x1C,0x3C,0x6C,0xCC,0xFE,0x0C,0x1E,0x00}, // '4'
-    {0xFE,0xC0,0xFC,0x06,0x06,0xC6,0x7C,0x00}, // '5'
-    {0x38,0x60,0xC0,0xFC,0xC6,0xC6,0x7C,0x00}, // '6'
-    {0xFE,0xC6,0x0C,0x18,0x30,0x30,0x30,0x00}, // '7'
-    {0x7C,0xC6,0xC6,0x7C,0xC6,0xC6,0x7C,0x00}, // '8'
-    {0x7C,0xC6,0xC6,0x7E,0x06,0x0C,0x78,0x00}, // '9'
-    {0x00,0x18,0x18,0x00,0x00,0x18,0x18,0x00}, // ':'
-    {0x00,0x18,0x18,0x00,0x00,0x18,0x18,0x30}, // ';'
-    {0x0C,0x18,0x30,0x60,0x30,0x18,0x0C,0x00}, // '<'
-    {0x00,0x00,0x7E,0x00,0x7E,0x00,0x00,0x00}, // '='
-    {0x60,0x30,0x18,0x0C,0x18,0x30,0x60,0x00}, // '>'
-    {0x7C,0xC6,0x0C,0x18,0x18,0x00,0x18,0x00}, // '?'
-    {0x7C,0xC6,0xDE,0xDE,0xDE,0xC0,0x78,0x00}, // '@'
-    {0x38,0x6C,0xC6,0xFE,0xC6,0xC6,0xC6,0x00}, // 'A'
-    {0xFC,0x66,0x66,0x7C,0x66,0x66,0xFC,0x00}, // 'B'
-    {0x3C,0x66,0xC0,0xC0,0xC0,0x66,0x3C,0x00}, // 'C'
-    {0xF8,0x6C,0x66,0x66,0x66,0x6C,0xF8,0x00}, // 'D'
-    {0xFE,0x62,0x68,0x78,0x68,0x62,0xFE,0x00}, // 'E'
-    {0xFE,0x62,0x68,0x78,0x68,0x60,0xF0,0x00}, // 'F'
-    {0x3C,0x66,0xC0,0xC0,0xCE,0x66,0x3E,0x00}, // 'G'
-    {0xC6,0xC6,0xC6,0xFE,0xC6,0xC6,0xC6,0x00}, // 'H'
-    {0x7E,0x18,0x18,0x18,0x18,0x18,0x7E,0x00}, // 'I'
-    {0x1E,0x0C,0x0C,0x0C,0xCC,0xCC,0x78,0x00}, // 'J'
-    {0xE6,0x66,0x6C,0x78,0x6C,0x66,0xE6,0x00}, // 'K'
-    {0xF0,0x60,0x60,0x60,0x62,0x66,0xFE,0x00}, // 'L'
-    {0xC6,0xEE,0xFE,0xFE,0xD6,0xC6,0xC6,0x00}, // 'M'
-    {0xC6,0xE6,0xF6,0xDE,0xCE,0xC6,0xC6,0x00}, // 'N'
-    {0x7C,0xC6,0xC6,0xC6,0xC6,0xC6,0x7C,0x00}, // 'O'
-    {0xFC,0x66,0x66,0x7C,0x60,0x60,0xF0,0x00}, // 'P'
-    {0x7C,0xC6,0xC6,0xC6,0xD6,0xDE,0x7C,0x06}, // 'Q'
-    {0xFC,0x66,0x66,0x7C,0x6C,0x66,0xE6,0x00}, // 'R'
-    {0x7C,0xC6,0x60,0x38,0x0C,0xC6,0x7C,0x00}, // 'S'
-    {0x7E,0x5A,0x18,0x18,0x18,0x18,0x3C,0x00}, // 'T'
-    {0xC6,0xC6,0xC6,0xC6,0xC6,0xC6,0x7C,0x00}, // 'U'
-    {0xC6,0xC6,0xC6,0xC6,0x6C,0x38,0x10,0x00}, // 'V'
-    {0xC6,0xC6,0xD6,0xFE,0xFE,0xEE,0xC6,0x00}, // 'W'
-    {0xC6,0x6C,0x38,0x38,0x6C,0xC6,0xC6,0x00}, // 'X'
-    {0x66,0x66,0x66,0x3C,0x18,0x18,0x3C,0x00}, // 'Y'
-    {0xFE,0xC6,0x0C,0x18,0x30,0x66,0xFE,0x00}, // 'Z'
-    {0x3C,0x30,0x30,0x30,0x30,0x30,0x3C,0x00}, // '['
-    {0xC0,0x60,0x30,0x18,0x0C,0x06,0x02,0x00}, // '\'
-    {0x3C,0x0C,0x0C,0x0C,0x0C,0x0C,0x3C,0x00}, // ']'
-    {0x10,0x38,0x6C,0xC6,0x00,0x00,0x00,0x00}, // '^'
-    {0x00,0x00,0x00,0x00,0x00,0x00,0x00,0xFF}, // '_'
-    {0x30,0x18,0x0C,0x00,0x00,0x00,0x00,0x00}, // '`'
-    {0x00,0x00,0x78,0x0C,0x7C,0xCC,0x76,0x00}, // 'a'
-    {0xE0,0x60,0x7C,0x66,0x66,0x66,0xDC,0x00}, // 'b'
-    {0x00,0x00,0x7C,0xC6,0xC0,0xC6,0x7C,0x00}, // 'c'
-    {0x1C,0x0C,0x7C,0xCC,0xCC,0xCC,0x76,0x00}, // 'd'
-    {0x00,0x00,0x7C,0xC6,0xFE,0xC0,0x7C,0x00}, // 'e'
-    {0x38,0x6C,0x60,0xF8,0x60,0x60,0xF0,0x00}, // 'f'
-    {0x00,0x00,0x76,0xCC,0xCC,0x7C,0x0C,0x78}, // 'g'
-    {0xE0,0x60,0x6C,0x76,0x66,0x66,0xE6,0x00}, // 'h'
-    {0x18,0x00,0x38,0x18,0x18,0x18,0x3C,0x00}, // 'i'
-    {0x06,0x00,0x0E,0x06,0x06,0x66,0x66,0x3C}, // 'j'
-    {0xE0,0x60,0x66,0x6C,0x78,0x6C,0xE6,0x00}, // 'k'
-    {0x38,0x18,0x18,0x18,0x18,0x18,0x3C,0x00}, // 'l'
-    {0x00,0x00,0xCC,0xFE,0xFE,0xD6,0xC6,0x00}, // 'm'
-    {0x00,0x00,0xDC,0x66,0x66,0x66,0x66,0x00}, // 'n'
-    {0x00,0x00,0x7C,0xC6,0xC6,0xC6,0x7C,0x00}, // 'o'
-    {0x00,0x00,0xDC,0x66,0x66,0x7C,0x60,0xF0}, // 'p'
-    {0x00,0x00,0x76,0xCC,0xCC,0x7C,0x0C,0x1E}, // 'q'
-    {0x00,0x00,0xDC,0x76,0x60,0x60,0xF0,0x00}, // 'r'
-    {0x00,0x00,0x7C,0xC0,0x7C,0x06,0xFC,0x00}, // 's'
-    {0x30,0x30,0xFC,0x30,0x30,0x36,0x1C,0x00}, // 't'
-    {0x00,0x00,0xCC,0xCC,0xCC,0xCC,0x76,0x00}, // 'u'
-    {0x00,0x00,0xC6,0xC6,0xC6,0x6C,0x38,0x00}, // 'v'
-    {0x00,0x00,0xC6,0xD6,0xFE,0xFE,0x6C,0x00}, // 'w'
-    {0x00,0x00,0xC6,0x6C,0x38,0x6C,0xC6,0x00}, // 'x'
-    {0x00,0x00,0xC6,0xC6,0xC6,0x7E,0x06,0x7C}, // 'y'
-    {0x00,0x00,0xFE,0x0C,0x38,0x60,0xFE,0x00}, // 'z'
-    {0x0E,0x18,0x18,0x70,0x18,0x18,0x0E,0x00}, // '{'
-    {0x18,0x18,0x18,0x00,0x18,0x18,0x18,0x00}, // '|'
-    {0x70,0x18,0x18,0x0E,0x18,0x18,0x70,0x00}, // '}'
-    {0x76,0xDC,0x00,0x00,0x00,0x00,0x00,0x00}, // '~'
-};
-
-enum { FB_W = 640, FB_H = 360 };
-
-static void DrawChar(unsigned int *fb, int x, int y, char ch, unsigned int color)
-{
-    if (ch < 32 || ch > 126)
-        ch = '?';
-    const unsigned char *glyph = kFont8x8[ch - 32];
-    for (int row = 0; row < 8; row++) {
-        int py = y + row;
-        if (py < 0 || py >= FB_H)
-            continue;
-        unsigned char bits = glyph[row];
-        for (int col = 0; col < 8; col++) {
-            int px = x + col;
-            if ((bits & (0x80 >> col)) && px >= 0 && px < FB_W)
-                fb[py * FB_W + px] = color;
-        }
-    }
-}
-
-static void DrawText(unsigned int *fb, int x, int y, const char *text, unsigned int color)
-{
-    for (; *text; text++, x += 8)
-        DrawChar(fb, x, y, *text, color);
-}
-
 static GLuint CompileShader(GLenum type, const char *src)
 {
     GLuint s = glCreateShader(type);
@@ -1432,34 +1322,6 @@ static void PresentSplash(SDL_Window *window, GLuint prog, GLuint tex, const uns
     glDisableVertexAttribArray((GLuint)locUv);
 
     SDL_GL_SwapWindow(window);
-}
-
-static bool WaitOrSkipA(int totalMs)
-{
-    for (int elapsed = 0; elapsed < totalMs; elapsed += 25) {
-        SDL_Event ev;
-        while (SDL_PollEvent(&ev)) {
-            if (ev.type == SDL_QUIT)
-                return true;
-            if (ev.type == SDL_CONTROLLERBUTTONDOWN && ev.cbutton.button == SDL_CONTROLLER_BUTTON_A)
-                return true;
-            if (ev.type == SDL_JOYBUTTONDOWN && ev.jbutton.button == 0)
-                return true;
-            if (ev.type == SDL_KEYDOWN && (ev.key.keysym.sym == SDLK_RETURN || ev.key.keysym.sym == SDLK_SPACE))
-                return true;
-        }
-        SDL_Delay(25);
-    }
-    return false;
-}
-
-static void DrawSystemdOk(unsigned int *fb, int x, int y, const char *msg,
-                          unsigned int cWhite, unsigned int cGreen, unsigned int cGray)
-{
-    DrawText(fb, x, y, "[  ", cGray);
-    DrawText(fb, x + 3 * 8, y, "OK", cGreen);
-    DrawText(fb, x + 5 * 8, y, "  ] ", cGray);
-    DrawText(fb, x + 9 * 8, y, msg, cWhite);
 }
 
 // ---- CarlNX v0.8.0: libnx's applet messages, and the controllers ----
@@ -1580,41 +1442,53 @@ void PortSwitchQuitToHome(void)
     _exit(0);
 }
 
-// ---- CarlNX v0.9.1: the start's text screens (switch_pcb.c), shown with GL in the game's window ----
+// ---- CarlNX v0.9.1: the text screens of the start and the end (switch_pcb.c), shown with GL in the game's window ----
 
 typedef struct
 {
     SDL_Window *window;
     GLuint      prog, tex;
-} BootScreen;
+} TextScreen;
 
-static void BootScreenPresent(void *user, const uint32_t *pixels)
+static void TextScreenPresent(void *user, const uint32_t *pixels)
 {
-    BootScreen *screen = (BootScreen *)user;
+    TextScreen *screen = (TextScreen *)user;
     PresentSplash(screen->window, screen->prog, screen->tex, pixels, PCB_W, PCB_H);
 }
 
 // SDL's pump reads the applet's messages (OnAppletMessage). Its events stay queued: a quit is the main loop's to see
-static bool BootScreenPump(void *user)
+static bool TextScreenPump(void *user)
 {
     (void)user;
     SDL_PumpEvents();
     return !g_exitRequested;
 }
 
+static void OpenTextScreen(TextScreen *screen, SDL_Window *window)
+{
+    screen->window = window;
+    screen->prog   = MakeSplashProgram();
+    // linear: exact at the panel's 1280x720, and even letters at 1920x1080
+    screen->tex = MakeSplashTexture(PCB_W, PCB_H, GL_LINEAR);
+}
+
+static void CloseTextScreen(TextScreen *screen)
+{
+    glUseProgram(0);
+    glBindTexture(GL_TEXTURE_2D, 0);
+    glDeleteTextures(1, &screen->tex);
+    glDeleteProgram(screen->prog);
+}
+
 void PortSwitchBootSplashGL(void *sdlWindow)
 {
     PortSwitchRumbleStop();
 
-    BootScreen screen;
-    screen.window = (SDL_Window *)sdlWindow;
-    if (!screen.window)
+    if (!sdlWindow)
         return;
-    g_switchMainWindow = screen.window;
-
-    screen.prog = MakeSplashProgram();
-    // linear: exact at the panel's 1280x720, and even letters at 1920x1080
-    screen.tex = MakeSplashTexture(PCB_W, PCB_H, GL_LINEAR);
+    g_switchMainWindow = (SDL_Window *)sdlWindow;
+    TextScreen screen;
+    OpenTextScreen(&screen, g_switchMainWindow);
 
     PcbUnitInfo unit;
     unit.version   = GTASA_NRO_VERSION_STR;
@@ -1629,7 +1503,7 @@ void PortSwitchBootSplashGL(void *sdlWindow)
         unit.rumble = unit.rumble || g_vib[i].ok;
 
     SDL_ShowWindow(screen.window);
-    const PcbHost host = {BootScreenPresent, BootScreenPump, &screen};
+    const PcbHost host = {TextScreenPresent, TextScreenPump, &screen};
     const uint64_t start = GetMonotonicMs();
     const PcbBootResult result = PcbRunBoot(&host, &unit);
     static const char *const kResults[] = {"the countdown ended", "skipped", "left from the test menu",
@@ -1648,12 +1522,24 @@ void PortSwitchBootSplashGL(void *sdlWindow)
     glClear(GL_COLOR_BUFFER_BIT);
     SDL_GL_SwapWindow(screen.window);
 
-    glUseProgram(0);
-    glBindTexture(GL_TEXTURE_2D, 0);
-    glDeleteTextures(1, &screen.tex);
-    glDeleteProgram(screen.prog);
+    CloseTextScreen(&screen);
 }
 
+// the console's own rate of OpenAL's output, and its end as SDL has it: 1 closed, 0 never opened, -1 still open
+static SDL_AudioDeviceID g_openalOutput;  // __wrap_SDL_OpenAudioDevice's
+static int               g_openalRate;
+
+static int OpenALStopped(int *outRate)
+{
+    *outRate = g_openalRate;
+    if (g_openalOutput == 0)
+        return 0;
+    return SDL_GetAudioDeviceStatus(g_openalOutput) == SDL_AUDIO_STOPPED ? 1 : -1;
+}
+
+// CarlNX v1.0.0: how each part of the game ended, asked of the part itself, on the shutdown check's screen. With the
+// game's sound, card reader and render thread stopped, and the GL context current here. The log goes on after it, for
+// what follows; all of it so far is on the card before the screen says so
 void PortSwitchShutdownSplashGL(void *sdlWindow)
 {
     PortSwitchRumbleStop();
@@ -1663,59 +1549,33 @@ void PortSwitchShutdownSplashGL(void *sdlWindow)
         PortSwitchLogInfo("[Lifecycle] closed from the HOME menu: no shutdown splash");
         return;
     }
-
-    SDL_Window *window = (SDL_Window *)sdlWindow;
-    if (!window)
+    if (!sdlWindow)
         return;
 
-    unsigned int *fb = (unsigned int *)calloc(FB_W * FB_H, sizeof(unsigned int));
-    if (!fb)
-        return;
-    for (int i = 0; i < FB_W * FB_H; i++)
-        fb[i] = 0xFF000000u;
+    PcbShutdownInfo info;
+    memset(&info, 0, sizeof(info));
+    info.version       = GTASA_NRO_VERSION_STR;
+    info.toHome        = PortSwitchQuitsToHome() != 0;
+    info.rumble        = RumbleStopped();
+    info.config        = PortSwitchSettingsSaved();
+    info.previousLog   = PortSwitchLogRotated();
+    info.report        = PortSwitchReportSaved(&info.reportBytes);
+    info.archives      = PortSwitchArchivesClosed(&info.archivesOpen);
+    info.audio         = OpenALStopped(&info.audioRate);
+    info.renderStopped = PortSwitchRenderThreadStopped() != 0;
+    info.textures      = PortSwitchTexturesAlive();
+    info.overlay       = PortSwitchSaltyNXStop();
+    info.log           = PortSwitchDiagSaved(&info.logBytes);
+    const Result rc    = fsdevCommitDevice("sdmc");
+    if (R_FAILED(rc))
+        PortSwitchLogWarn("[Lifecycle] the SD card's commit failed (0x%x)", (unsigned)rc);
+    info.flushed = R_SUCCEEDED(rc) && info.log > 0;
 
-    GLuint prog = MakeSplashProgram();
-    GLuint tex = MakeSplashTexture(FB_W, FB_H, GL_NEAREST);
-
-    const unsigned int kWhite = 0xFFFFFFFFu;
-    const unsigned int kGreen = 0xFF55FF55u;
-    const unsigned int kGray  = 0xFFAAAAAAu;
-    const unsigned int kCyan  = 0xFFFFFF55u;
-
-    const int x = 24;
-    int y = 24;
-
-    // on the way to the HOME menu nothing is left to wait for behind it: 0.55 s in all, not 1.65
-    const bool toHome = PortSwitchQuitsToHome() != 0;
-    const int stepMs = toHome ? 50 : 200;
-    const int lastMs = toHome ? 250 : 450;
-
-    DrawText(fb, x, y, "CarlNX Shutdown Sequence initiated...", kCyan); y += 22;
-    PresentSplash(window, prog, tex, fb, FB_W, FB_H);
-    bool skipped = WaitOrSkipA(stepMs);
-
-    const char *const kSteps[] = {
-        "Stopped GTA San Andreas Engine & HD Rumble.",
-        "Stopped Audio Subsystem (OpenAL Soft).",
-        "Flushed SDMC save & config buffers.",
-        "Unmounted game data directory.",
-        "Released OpenGL ES 3.2 (Mesa) context.",
-        toHome ? "Reached target Returning to HOME Menu." : "Reached target Returning to hbmenu.",
-    };
-    const int nSteps = (int)(sizeof(kSteps) / sizeof(kSteps[0]));
-    for (int i = 0; i < nSteps; i++) {
-        DrawSystemdOk(fb, x, y, kSteps[i], kWhite, kGreen, kGray);
-        y += 16;
-        PresentSplash(window, prog, tex, fb, FB_W, FB_H);
-        if (!skipped)
-            skipped = WaitOrSkipA(i == nSteps - 1 ? lastMs : stepMs);
-    }
-
-    glUseProgram(0);
-    glBindTexture(GL_TEXTURE_2D, 0);
-    glDeleteTextures(1, &tex);
-    glDeleteProgram(prog);
-    free(fb);
+    TextScreen screen;
+    OpenTextScreen(&screen, (SDL_Window *)sdlWindow);
+    const PcbHost host = {TextScreenPresent, TextScreenPump, &screen};
+    PcbRunShutdown(&host, &info);
+    CloseTextScreen(&screen);
 }
 
 // ============================================================================
@@ -2149,12 +2009,19 @@ SDL_AudioDeviceID __wrap_SDL_OpenAudioDevice(const char *device, int iscapture, 
         if (id != 0) {
             PortSwitchLogInfo("[OpenAL] SDL output opened at %d Hz, %u frames a buffer (OpenAL Soft asked for %d Hz)",
                               obtained->freq, (unsigned)obtained->samples, desired->freq);
+            g_openalOutput = id;
+            g_openalRate   = obtained->freq;
             return id;
         }
         PortSwitchLogInfo("[OpenAL] SDL output didn't open at 48000 Hz (%s): trying %d Hz", SDL_GetError(),
                           desired->freq);
     }
-    return __real_SDL_OpenAudioDevice(device, iscapture, desired, obtained, allowedChanges);
+    SDL_AudioDeviceID id = __real_SDL_OpenAudioDevice(device, iscapture, desired, obtained, allowedChanges);
+    if (id != 0 && !iscapture && obtained) {
+        g_openalOutput = id;
+        g_openalRate   = obtained->freq;
+    }
+    return id;
 }
 
 // ---- CarlNX v0.7.0: the system keyboard for a PC cheat code (CarlNXDebugMenu.cpp) ----

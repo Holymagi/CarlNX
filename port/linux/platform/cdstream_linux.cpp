@@ -63,6 +63,23 @@ struct Channel
 };
 
 int imageFiles[MAX_CDIMAGES];
+#ifdef __SWITCH__
+int imagesClosed, imagesNotClosed;  // since one was last opened, for the shutdown screen
+
+void CloseImages()
+{
+    for (int i = 0; i < MAX_CDIMAGES; i++) {
+        if (imageFiles[i] >= 0) {
+            if (close(imageFiles[i]) == 0)
+                imagesClosed++;
+            else
+                imagesNotClosed++;
+        }
+        imageFiles[i] = -1;
+        gCdImageNames[i][0] = '\0';
+    }
+}
+#endif
 int numChannels;
 Channel *channels;
 int lastPosnRead;
@@ -197,6 +214,12 @@ void CdStreamShutdown()
         pthread_join(reader, NULL);
         readerRunning = false;
     }
+#ifdef __SWITCH__
+    // the way to the HOME menu and a quit from the main menu don't come by CdStreamRemoveImages. With no channels
+    // CdStreamInit hasn't run yet, or this has already: imageFiles has nothing of its own
+    if (channels)
+        CloseImages();
+#endif
     delete[] queue;
     delete[] channels;
     queue = NULL;
@@ -222,6 +245,7 @@ int CdStreamOpen(const char *pFilename, bool)
         return 0;
     }
 #ifdef __SWITCH__
+    imagesClosed = imagesNotClosed = 0;
     PortSwitchLogInfo("[CdStream] Opened archive[%d]: %s", i, pFilename ? pFilename : "");
 #endif
     strncpy(gCdImageNames[i], pFilename, sizeof(gCdImageNames[i]) - 1);
@@ -299,10 +323,28 @@ void CdStreamRemoveImages()
 {
     for (int i = 0; i < numChannels; i++)
         CdStreamSync(i);
+#ifdef __SWITCH__
+    CloseImages();
+#else
     for (int i = 0; i < MAX_CDIMAGES; i++) {
         if (imageFiles[i] >= 0)
             close(imageFiles[i]);
         imageFiles[i] = -1;
         gCdImageNames[i][0] = '\0';
     }
+#endif
 }
+
+#ifdef __SWITCH__
+// the shutdown screen's (switch_pcb.c): how many of the last ones opened are closed, and how many aren't
+extern "C" int PortSwitchArchivesClosed(int *outOpen)
+{
+    int left = imagesNotClosed;
+    for (int i = 0; channels && i < MAX_CDIMAGES; i++) {
+        if (imageFiles[i] >= 0)
+            left++;
+    }
+    *outOpen = left;
+    return imagesClosed;
+}
+#endif

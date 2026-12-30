@@ -741,3 +741,8 @@ void PortRendererClose()
     renderQueue->multiThread = false;
     OS_ThreadMakeCurrent();
 }
+
+#ifdef __SWITCH__
+// the shutdown screen's (platform/switch_pcb.c)
+extern "C" int PortSwitchRenderThreadStopped(void) { return GraphicsThreadHandle == NULL; }
+#endif

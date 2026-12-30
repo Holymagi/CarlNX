@@ -1,5 +1,6 @@
 // CarlNX v0.9.1: the start's text screens, in the manner of an arcade board's (switch_pcb.c): the boot check with its
-// countdown, the test menu, the boot error and its beep. C only; what C++ calls of it is in platform.h
+// countdown, the test menu, the boot error and its beep; and the end's, the shutdown check. C only; what C++ calls of it
+// is in platform.h
 #pragma once
 
 #include <stdbool.h>
@@ -37,6 +38,42 @@ typedef enum
 
 // The boot check, until its countdown ends or a button ends it. L3 + R3 opens the test menu
 PcbBootResult PcbRunBoot(const PcbHost *host, const PcbUnitInfo *unit);
+
+// How each part of the game ended. Where nothing else is said, 1: well, 0: it wasn't in use, -1: it failed
+typedef struct
+{
+    const char        *version;
+    bool               toHome;         // to the HOME menu, the process with it; else to the homebrew menu
+    int                rumble;
+    bool               flushed;        // the log's fsync and the card's commit went well
+    int                config;         // settings.ini's last write; 0: nothing was changed
+    int                log;            // carlnx.log
+    unsigned long long logBytes;
+    int                previousLog;    // carlnx.prev.log, at the start
+    int                report;         // carlnx_benchmark.txt; 0: no benchmark was run
+    unsigned long long reportBytes;
+    int                archives;       // closed
+    int                archivesOpen;   // that couldn't be
+    int                audio;
+    int                audioRate;      // in Hz, as SDL opened it
+    bool               renderStopped;  // the render queue's thread
+    unsigned           textures;       // that still exist
+    int                overlay;        // PortSwitchSaltyNXStop's
+} PcbShutdownInfo;
+
+// The shutdown check, for 2 seconds or until A or +
+void PcbRunShutdown(const PcbHost *host, const PcbShutdownInfo *info);
+
+// what a PcbShutdownInfo is filled from: settings.cpp, switch_diag.c, cdstream_linux.cpp, rwmbr_os.cpp,
+// switch_upload_pool.c and switch_saltynx.c
+int PortSwitchSettingsSaved(void);
+int PortSwitchLogRotated(void);
+int PortSwitchReportSaved(unsigned long long *outBytes);
+int PortSwitchDiagSaved(unsigned long long *outBytes);
+int PortSwitchArchivesClosed(int *outOpen);
+int PortSwitchRenderThreadStopped(void);
+unsigned PortSwitchTexturesAlive(void);
+int PortSwitchSaltyNXStop(void);
 
 // paths.cpp: the files the game can't start without, by index. 1: there, 0: missing or empty, -1: no more of them
 int PortSwitchNeededFile(int index, const char **outName);

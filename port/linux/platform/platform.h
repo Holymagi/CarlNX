@@ -298,7 +298,7 @@ RwCamera *PortMainCamera();
 #ifdef GTASA_NRO_VERSION
 #define GTASA_NRO_VERSION_STR GTASA_NRO_VERSION
 #else
-#define GTASA_NRO_VERSION_STR "1.0.0-rc1"
+#define GTASA_NRO_VERSION_STR "1.0.0-rc2"
 #endif
 #endif
 
@@ -392,7 +392,7 @@ int PortSwitchShowControllerApplet(void);
 int PortSwitchQuitsToHome(void);
 void PortSwitchShutdownSplashGL(void *sdlWindow);
 void PortSwitchQuitToHome(void) __attribute__((noreturn));
-void PortSwitchSaltyNXStop(void);  // switch_saltynx.c: the overlay's block given up
+int PortSwitchSaltyNXStop(void);   // switch_saltynx.c: the overlay's block given up
 // window_sdl2.cpp: pumps SDL now, so an applet message that came in the middle of a frame is known in it
 void PortSwitchDrainAppletMessages(void);
 void PortSwitchReopenPads(void);  // lets go of the buttons and sticks SDL keeps from a controller that's gone

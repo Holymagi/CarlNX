@@ -321,11 +321,12 @@ static void ReleaseSharedPage(void)
     g_shmemBytes = 0;
 }
 
-static void ExitHandler(void)
+// 1: the block was given up, 0: there was none, -1: a frame was still using it, so it's left as it is
+static int GiveUpBlock(void)
 {
     NxFpsSharedBlock *b = __atomic_exchange_n(&g_block, (NxFpsSharedBlock *)NULL, __ATOMIC_SEQ_CST);
     if (!b)
-        return;
+        return 0;
     // Let the render thread finish its current frame before clearing/unmapping
     int idle = 0;
     for (int i = 0; i < 50; i++) {
@@ -336,20 +337,33 @@ static void ExitHandler(void)
         svcSleepThread(1000000ULL);
     }
     if (!idle)
-        return;
+        return -1;
     volatile NxFpsSharedBlock *vb = b;
     vb->pluginActive = 0;
     vb->FPS = 0;
     vb->FPSavg = 0.0f;
     __atomic_thread_fence(__ATOMIC_RELEASE);
     ReleaseSharedPage();
+    return 1;
 }
 
-// The overlay's block marked as no longer in use, for an end that runs no atexit handlers (osw_linux.cpp's QuitToHome)
-void PortSwitchSaltyNXStop(void)
+static void ExitHandler(void)
 {
-    __atomic_store_n(&g_enabled, 0, __ATOMIC_RELAXED);
-    ExitHandler();
+    GiveUpBlock();
+}
+
+// The overlay's block marked as no longer in use, at the end: osw_linux.cpp's QuitToHome, which runs no atexit handlers,
+// and the shutdown screen, which says how it went. GiveUpBlock's result, the first call's however often it's asked
+int PortSwitchSaltyNXStop(void)
+{
+    static bool stopped;
+    static int result;
+    if (!stopped) {
+        stopped = true;
+        __atomic_store_n(&g_enabled, 0, __ATOMIC_RELAXED);
+        result = GiveUpBlock();
+    }
+    return result;
 }
 
 // The boot screen's (switch_pcb.c): 1 the overlay's block is in use, 0 SaltyNX isn't running or settings.ini has it off,
