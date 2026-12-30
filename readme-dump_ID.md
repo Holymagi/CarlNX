@@ -164,7 +164,7 @@ DS   HC        MH         MR      NJ   RE   RG   TK
 ```
 
 > [!NOTE]
-> - Ukuran minimum data game yang dibutuhkan: **`>= 2.4 GB`**.
+> - Installer mensyaratkan folder **`audio`** saja berukuran **`>= 2.4 GB`**. Jika lebih kecil, biasanya itu versi RIP yang audionya tidak lengkap.
 > - **File `gta_sa.exe` TIDAK perlu disalin ke microSD Switch** — CarlNX berjalan *native* memakai `gta_sa.nro`. Simpan `gta_sa.exe` cukup di folder PC `C:\GTA_SA_Dump\` agar CarlNX Installer bisa memvalidasi versinya.
 
 ---

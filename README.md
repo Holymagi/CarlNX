@@ -40,10 +40,10 @@
   <a href="readme-dump.md">Dump Guide</a> •
   <a href="#-download--setup">Download & Setup</a> •
   <a href="#-current-status-v091-beta">Status</a> •
-  <a href="#-architecture--building-from-source">Build from Source</a> •
+  <a href="#%EF%B8%8F-architecture--building-from-source">Build from Source</a> •
   <a href="#-mod-support-faq">Mod FAQ</a> •
-  <a href="#-antivirus-notice--sha-256-checksums">SHA-256</a> •
-  <a href="#-roadmap">Roadmap</a> •
+  <a href="#%EF%B8%8F-antivirus-notice--sha-256-checksums">SHA-256</a> •
+  <a href="#%EF%B8%8F-roadmap">Roadmap</a> •
   <a href="#-community-support--credits">Credits</a> •
   <a href="#-license">License</a>
 </p>
@@ -130,7 +130,7 @@
 
 ### Requirements
 - Nintendo Switch running **Atmosphere CFW**
-- Original **GTA: San Andreas PC v1.0** game files (including all 16 `audio/streams` files, `>= 2.4 GB`)
+- Original **GTA: San Andreas PC v1.0** game files (including all 16 `audio/streams` files; the `audio` folder alone is `>= 2.4 GB`)
   - *Have a licensed 1.01, 2.0 DVD, Steam, or Rockstar Games Launcher PC copy?* Follow [**`readme-dump.md`**](readme-dump.md) using the open-source patch-based [**Jetpack Downgrader**](https://github.com/Zalexanninev15/Jetpack-Downgrader/releases) (also linked inside the installer).
 - **Recommended Storage:** **A2-rated microSD** formatted as **FAT32** for optimal random-read streaming speed and HorizonOS stability.
 - *(Optional)* **SaltyNX ≥ 0.7.0** + Status Monitor Overlay / Ultrahand for live FPS & resolution telemetry (set `SaltyNXOverlay=1` in `settings.ini`).
@@ -220,7 +220,7 @@ cmake -G "Unix Makefiles" -S port/linux -B build/switch \
   -DGTASA_PORT_AUDIO=openal \
   -DGTASA_PORT_USERTRACKS=drmp3 \
   -DCARLNX_BETA_BUILD=ON \
-  -DGTASA_NRO_VERSION=0.9.1
+  -DGTASA_NRO_VERSION=1.0.0-rc1
 
 cmake --build build/switch --target gta_sa_nro -j$(nproc)
 ```
@@ -281,6 +281,7 @@ Output binary: `build/switch/gta_sa.nro`. See [`CONTRIBUTING.md`](CONTRIBUTING.m
   - [x] **Experimental Upscalers (OFF by default)**: AMD CAS, SGSR v1, and FSR 1.0 in the Debug Menu *(Frame Generation intentionally skipped due to Tegra X1 hardware limits)*
   - [x] **Feature Freeze**: Only bug fixes from here to `v1.0.0`
 - **`v1.0.0 RC1 – RC3` (Release Candidates)**
+  - [ ] **Two Small Options (in testing)**: `VSYNC` in `Options → Display → Advanced`, and `Upscaler Mode` (QUALITY 67% / BALANCED 59% / PERF 50% / ULTRA 33%) for SGSR v1 and FSR 1.0 in the Debug Menu
   - [ ] **Full Hardware Stress & QA Sweep**: Long-session testing across Switch V1/V2/Lite/OLED, 100% PC v1.0 save compatibility, storyline missions, minigames, and sleep/wake stability
   - [ ] **Critical Blocker Fixes Only**: Clean stabilization passes without architectural changes
 - **`v1.0.0 Stable` (First Stable Release)**

@@ -20,6 +20,9 @@
   <a href="https://github.com/Holymagi/GantonLauncher/releases">
     <img src="https://img.shields.io/badge/OTA%20更新器-GantonLauncher-0070D1?style=for-the-badge&logo=nintendoswitch&logoColor=white" alt="GantonLauncher">
   </a>
+  <a href="readme-dump_ZH.md">
+    <img src="https://img.shields.io/badge/%E6%8C%87%E5%8D%97-%E6%8F%90%E5%8F%96%20GTA%20SA%20PC%20v1.0-2EA44F?style=for-the-badge&logo=readthedocs&logoColor=white" alt="提取 GTA SA PC v1.0 指南">
+  </a>
   <a href="LICENSE">
     <img src="https://img.shields.io/badge/许可证-GPL--3.0--or--later-orange?style=for-the-badge&logo=gnu" alt="GPL-3.0-or-later">
   </a>
@@ -34,12 +37,13 @@
 </p>
 
 <p>
+  <a href="readme-dump_ZH.md">提取指南</a> •
   <a href="#-下载与安装">下载与安装</a> •
-  <a href="#-当前状态v090-rc">当前状态</a> •
-  <a href="#-架构与源码编译">源码编译</a> •
+  <a href="#-当前状态v091-beta">当前状态</a> •
+  <a href="#%EF%B8%8F-架构与源码编译">源码编译</a> •
   <a href="#-mod-支持常见问题">Mod FAQ</a> •
-  <a href="#-杀软说明与-sha-256-校验">SHA-256</a> •
-  <a href="#-开发路线图">路线图</a> •
+  <a href="#%EF%B8%8F-杀软说明与-sha-256-校验">SHA-256</a> •
+  <a href="#%EF%B8%8F-开发路线图">路线图</a> •
   <a href="#-社区支持与致谢">致谢</a> •
   <a href="#-许可证">许可证</a>
 </p>
@@ -117,9 +121,16 @@
 
 ## 🚀 下载与安装
 
+> [!TIP]
+> **第一次准备游戏文件，不确定如何从光盘版、Steam 或 Rockstar Games Launcher 提取 PC v1.0？** 请查看新手图文步骤指南：
+>
+> [![如何提取 GTA SA PC v1.0](https://img.shields.io/badge/%E6%96%B0%E6%89%8B%E6%8C%87%E5%8D%97-%E6%8F%90%E5%8F%96%E4%B8%8E%E9%99%8D%E7%BA%A7%20PC%20v1.0%20(DVD%20%7C%20Steam%20%7C%20RGL)-2EA44F?style=for-the-badge&logo=readthedocs&logoColor=white)](readme-dump_ZH.md)
+>
+> 其他语言：[🇬🇧 English](readme-dump.md) • [🇮🇩 Bahasa Indonesia](readme-dump_ID.md) • [🇨🇳 中文](readme-dump_ZH.md) • [🇷🇺 Русский](readme-dump_RU.md)
+
 ### 环境要求
 - 运行 **Atmosphere 大气层 CFW** 的 Nintendo Switch
-- 正版 **GTA: San Andreas PC v1.0** 完整游戏文件（含全部 16 个 `audio/streams` 音频流文件，`>= 2.4 GB`）
+- 正版 **GTA: San Andreas PC v1.0** 完整游戏文件（含全部 16 个 `audio/streams` 音频流文件；仅 `audio` 文件夹就应 `>= 2.4 GB`）
   - *拥有正版 1.01、2.0 DVD、Steam 或 Rockstar Games Launcher 版本？* 可使用开源补丁工具 [**Jetpack Downgrader**](https://github.com/Zalexanninev15/Jetpack-Downgrader/releases) 降级。
 - **推荐存储：** 格式化为 **FAT32** 的 **A2 级 microSD 卡**，以获得最佳流式加载速度与系统稳定性。
 - *(可选)* **SaltyNX ≥ 0.7.0** + Status Monitor / Ultrahand（需在 `settings.ini` 中设置 `SaltyNXOverlay=1`）。
@@ -204,7 +215,7 @@ cmake -G "Unix Makefiles" -S port/linux -B build/switch \
   -DGTASA_PORT_AUDIO=openal \
   -DGTASA_PORT_USERTRACKS=drmp3 \
   -DCARLNX_BETA_BUILD=ON \
-  -DGTASA_NRO_VERSION=0.9.1
+  -DGTASA_NRO_VERSION=1.0.0-rc1
 
 cmake --build build/switch --target gta_sa_nro -j$(nproc)
 ```
@@ -265,6 +276,7 @@ cmake --build build/switch --target gta_sa_nro -j$(nproc)
   - [x] **实验性超分（默认关闭）**：调试菜单中的 AMD CAS、SGSR v1 与 FSR 1.0 *（受 Tegra X1 硬件限制，明确跳过帧生成 FG）*
   - [x] **功能冻结**：从现在到 `v1.0.0` 只修复 Bug
 - **`v1.0.0 RC1 – RC3`（发布候选版）**
+  - [ ] **两个小选项（测试中）**：`Options → Display → Advanced` 中的 `VSYNC`，以及调试菜单中用于 SGSR v1 与 FSR 1.0 的 `Upscaler Mode`（QUALITY 67% / BALANCED 59% / PERF 50% / ULTRA 33%）
   - [ ] **全机型实机压力测试与 QA**：Switch V1/V2/Lite/OLED 长时间测试、主线任务、小游戏、休眠唤醒与 PC v1.0 存档兼容性验证
   - [ ] **仅修复严重阻塞 Bug**：稳定收敛，不再改动底层架构
 - **`v1.0.0 Stable`（首个正式稳定版）**

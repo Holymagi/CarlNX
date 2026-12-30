@@ -80,6 +80,20 @@ still uses. The Windows exes take the Windows SDK's DirectX headers and librarie
 tracks in place of QuickTime and Windows Media, OpenAL Soft in place of DirectSound and EAX (with sa_modern's own
 minimal `src/Game/Audio/eax.h`), and RenderWare's headers are sa_modern's own ([renderware-headers.md](renderware-headers.md)).
 
+## In the Switch build
+
+What the Switch build compiles in or draws besides the libraries of devkitPro's packages. All are compatible with the
+GPL-3.0.
+
+| What | Where | Upstream | Licence |
+|---|---|---|---|
+| dr_mp3 0.7.5: the user tracks' MP3 decoder | `port/linux/audio/dr_mp3.h` | [dr_libs](https://github.com/mackron/dr_libs), by David Reid | public domain or MIT-0 |
+| pl_mpeg: the movies' MPEG-1 decoder | `port/linux/movie/pl_mpeg.h` | [pl_mpeg](https://github.com/phoboslab/pl_mpeg), by Dominic Szablewski | MIT |
+| Kenney's Input Prompts: the button icons | `port/linux/assets/switch_prompts`, and `switch_prompts_atlas.h` made from it | https://kenney.nl/assets/input-prompts | CC0 |
+| The Controller Setup page's two pictures | `port/linux/assets/controller_setup/switch_handheld.png`, `switch_pro.png` | **awaiting confirmation** by the maintainer | **awaiting confirmation** |
+
+The last row has to be settled before `v1.0.0 Stable`: until then nothing says that the two pictures may be shipped.
+
 ## Shaders in the Switch build's upscaler
 
 The Debug Menu's upscaler (`port/linux/renderer/glue/upscale_glsl.h`, CarlNX v0.9.1) is written from these sources,

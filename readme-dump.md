@@ -164,7 +164,7 @@ DS   HC        MH         MR      NJ   RE   RG   TK
 ```
 
 > [!NOTE]
-> - Minimum required game data size is **`>= 2.4 GB`**.
+> - The installer needs the **`audio`** folder alone to be **`>= 2.4 GB`**. A smaller one is usually a RIP version with audio missing.
 > - **You do NOT need `gta_sa.exe` on your Switch SD card** — CarlNX uses its own native ARM64 binary (`gta_sa.nro`). Keep `gta_sa.exe` only in `C:\GTA_SA_Dump\` on your PC so the installer can verify your copy.
 
 ---

@@ -20,6 +20,9 @@
   <a href="https://github.com/Holymagi/GantonLauncher/releases">
     <img src="https://img.shields.io/badge/OTA%20Updater-GantonLauncher-0070D1?style=for-the-badge&logo=nintendoswitch&logoColor=white" alt="GantonLauncher">
   </a>
+  <a href="readme-dump_ID.md">
+    <img src="https://img.shields.io/badge/Panduan-Dump%20GTA%20SA%20PC%20v1.0-2EA44F?style=for-the-badge&logo=readthedocs&logoColor=white" alt="Cara Dump GTA SA PC v1.0">
+  </a>
   <a href="LICENSE">
     <img src="https://img.shields.io/badge/Lisensi-GPL--3.0--or--later-orange?style=for-the-badge&logo=gnu" alt="GPL-3.0-or-later">
   </a>
@@ -34,12 +37,13 @@
 </p>
 
 <p>
+  <a href="readme-dump_ID.md">Cara Dump</a> •
   <a href="#-unduh--instalasi">Unduh & Instalasi</a> •
-  <a href="#-status-saat-ini-v090-rc">Status</a> •
-  <a href="#-arsitektur--kompilasi-dari-source">Build Source</a> •
+  <a href="#-status-saat-ini-v091-beta">Status</a> •
+  <a href="#%EF%B8%8F-arsitektur--kompilasi-dari-source">Build Source</a> •
   <a href="#-faq-dukungan-mod">FAQ Mod</a> •
-  <a href="#-catatan-antivirus--checksum-sha-256">SHA-256</a> •
-  <a href="#-roadmap">Roadmap</a> •
+  <a href="#%EF%B8%8F-catatan-antivirus--checksum-sha-256">SHA-256</a> •
+  <a href="#%EF%B8%8F-roadmap">Roadmap</a> •
   <a href="#-komunitas-dukungan--kredit">Kredit</a> •
   <a href="#-lisensi">Lisensi</a>
 </p>
@@ -117,9 +121,16 @@
 
 ## 🚀 Unduh & Instalasi
 
+> [!TIP]
+> **Pemula dan bingung cara mengambil file PC v1.0 dari DVD, Steam, atau Rockstar Games Launcher?** Ikuti panduan langkah demi langkah berikut:
+>
+> [![Cara Dump GTA SA PC v1.0](https://img.shields.io/badge/Panduan%20Pemula-Cara%20Dump%20GTA%20SA%20PC%20v1.0%20(DVD%20%7C%20Steam%20%7C%20RGL)-2EA44F?style=for-the-badge&logo=readthedocs&logoColor=white)](readme-dump_ID.md)
+>
+> Tersedia dalam: [🇬🇧 English](readme-dump.md) • [🇮🇩 Bahasa Indonesia](readme-dump_ID.md) • [🇨🇳 中文](readme-dump_ZH.md) • [🇷🇺 Русский](readme-dump_RU.md)
+
 ### Persyaratan
 - Nintendo Switch dengan **Atmosphere CFW**
-- File game asli **GTA: San Andreas PC v1.0** (termasuk seluruh 16 file `audio/streams`, `>= 2.4 GB`)
+- File game asli **GTA: San Andreas PC v1.0** (termasuk seluruh 16 file `audio/streams`; folder `audio` saja `>= 2.4 GB`)
   - *Punya salinan PC legal 1.01, 2.0 DVD, Steam, atau Rockstar Games Launcher?* Gunakan [**Jetpack Downgrader**](https://github.com/Zalexanninev15/Jetpack-Downgrader/releases) berbasis patch open-source.
 - **Penyimpanan Disarankan:** **microSD kelas A2** berformat **FAT32** untuk kecepatan streaming acak dan stabilitas HorizonOS terbaik.
 - *(Opsional)* **SaltyNX ≥ 0.7.0** + Status Monitor Overlay / Ultrahand untuk telemetri FPS & resolusi live (set `SaltyNXOverlay=1` di `settings.ini`).
@@ -208,7 +219,7 @@ cmake -G "Unix Makefiles" -S port/linux -B build/switch \
   -DGTASA_PORT_AUDIO=openal \
   -DGTASA_PORT_USERTRACKS=drmp3 \
   -DCARLNX_BETA_BUILD=ON \
-  -DGTASA_NRO_VERSION=0.9.1
+  -DGTASA_NRO_VERSION=1.0.0-rc1
 
 cmake --build build/switch --target gta_sa_nro -j$(nproc)
 ```
@@ -269,6 +280,7 @@ File hasil: `build/switch/gta_sa.nro`. Lihat [`CONTRIBUTING.md`](CONTRIBUTING.md
   - [x] **Upscaler Eksperimental (default OFF)**: AMD CAS, SGSR v1, dan FSR 1.0 di Debug Menu *(Frame Generation sengaja dilewati karena batas hardware Tegra X1)*
   - [x] **Feature Freeze**: Mulai dari sini hingga `v1.0.0` hanya ada perbaikan bug
 - **`v1.0.0 RC1 – RC3` (Release Candidates)**
+  - [ ] **Dua Opsi Kecil (sedang dites)**: `VSYNC` di `Options → Display → Advanced`, dan `Upscaler Mode` (QUALITY 67% / BALANCED 59% / PERF 50% / ULTRA 33%) untuk SGSR v1 dan FSR 1.0 di Debug Menu
   - [ ] **Uji Stres Hardware & QA Menyeluruh**: Pengujian sesi panjang di Switch V1/V2/Lite/OLED, kompatibilitas penuh save PC v1.0, misi cerita, minigame, dan stabilitas sleep/wake
   - [ ] **Hanya Perbaikan Blocker Kritis**: Putaran stabilisasi bersih tanpa perubahan arsitektur
 - **`v1.0.0 Stable` (Rilis Stabil Pertama)**

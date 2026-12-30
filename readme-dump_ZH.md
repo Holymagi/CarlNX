@@ -163,7 +163,7 @@ DS   HC        MH         MR      NJ   RE   RG   TK
 ```
 
 > [!NOTE]
-> - 所需游戏数据最小体积为 **`>= 2.4 GB`**。
+> - 安装器要求仅 **`audio`** 文件夹就达到 **`>= 2.4 GB`**。如果更小，通常是音频不完整的 RIP 版本。
 > - **不需要把 `gta_sa.exe` 复制到 Switch 的 microSD 卡** — CarlNX 使用原生 ARM64 程序 `gta_sa.nro` 运行。`gta_sa.exe` 只需留在电脑的 `C:\GTA_SA_Dump\` 供安装器校验版本即可。
 
 ---
