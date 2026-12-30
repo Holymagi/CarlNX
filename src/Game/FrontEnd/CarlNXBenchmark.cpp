@@ -51,11 +51,10 @@ void PortSwitchQueryClocks(int *outCpuMHz, int *outGpuMHz, int *outMemMHz);
 int  PortSwitchAppendReport(const char *name, const char *text);
 unsigned PortSwitchAwayCount(void);
 void PortSwitchKeepShaderList(void);  // osw_linux.cpp
-int  PortUpscalerMode();  // rwmbr_os.cpp
-const char *PortUpscalerName(int mode);
+const char *PortUpscalerDescription();  // rwmbr_os.cpp
 }
 #define BENCH_LOG PortSwitchLogInfo
-#define BENCH_UPSCALER PortUpscalerName(PortUpscalerMode())
+#define BENCH_UPSCALER PortUpscalerDescription()
 #else
 #define BENCH_LOG BenchLogLine
 #define BENCH_UPSCALER "OFF"

@@ -314,7 +314,8 @@ void LogSettingsAudit()
     static const char *const names[] = {"Renderer", "FrameLimit", "VSync", "FXAA", "ControllerLayout", "StickDeadzone",
                                         "GyroAim", "GyroSensitivity", "GyroInvertY",
                                         "ControllerType", "CameraSensitivity", "AimSensitivity",
-                                        "Vibration", "VibrationStrength", "ShowFPS", "ShowWatermark", "DbgActionLog", "DbgUpscaler", "SaltyNXOverlay",
+                                        "Vibration", "VibrationStrength", "ShowFPS", "ShowWatermark", "DbgActionLog",
+                                        "DbgUpscaler", "DbgUpscalerMode", "SaltyNXOverlay",
                                         "WalkmanEnabled", "WalkmanStation", "ButtonMapModernFoot",
                                         "ButtonMapModernCar", "ButtonMapPS2Foot", "ButtonMapPS2Car",
                                         "StreamingBudgetMB"};

@@ -63,13 +63,18 @@ bool PortRendererFxaa();
 // CarlNX v0.9.1: the Debug Menu's upscaler. rwmbr_os.cpp has the mode chosen and PortSceneBegin and PortSceneEnd, which
 // the game calls before the scene and between it and the HUD; rwmbr_gl.cpp's PortRendererSceneBegin and
 // PortRendererSceneEnd are their work on the GL thread. A mode that can't run is reported with PortUpscalerFailed, and
-// is OFF from the next frame on. From UPSCALER_SGSR on, the modes have the scene drawn into two thirds of the back
-// buffer's width and height, its bottom left: PortRendererSceneRect takes a rectangle of the back buffer there
+// is OFF from the next frame on. From UPSCALER_SGSR on, the modes have the scene drawn into a part of the back buffer's
+// width and height, its bottom left: PortRendererSceneRect takes a rectangle of the back buffer there. The preset says
+// how large a part. Both go to the GL thread in one number, UPSCALER_PACK's
 enum { UPSCALER_OFF, UPSCALER_CAS, UPSCALER_SGSR, UPSCALER_FSR, UPSCALER_COUNT };
+enum { UPSCALER_QUALITY, UPSCALER_BALANCED, UPSCALER_PERF, UPSCALER_ULTRA, UPSCALER_PRESET_COUNT };
+#define UPSCALER_PACK(mode, preset) ((mode) | (preset) << 8)
+#define UPSCALER_PACKED_MODE(packed) ((packed) & 0xff)
+#define UPSCALER_PACKED_PRESET(packed) ((packed) >> 8)
 extern "C" const char *PortUpscalerName(int mode);
 void PortUpscalerFailed();
-void PortRendererSceneBegin(int mode);
-void PortRendererSceneEnd(int mode);
+void PortRendererSceneBegin(int packed);
+void PortRendererSceneEnd(int packed);
 void PortRendererSceneRect(int *x, int *y, int *width, int *height);
 #endif
 
