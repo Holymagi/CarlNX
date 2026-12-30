@@ -80,11 +80,17 @@ void PortSwitchQuerySysInfo(int *outAppletType, int *outDocked,
 void PortSwitchQueryHwInfo(int *outCpuMHz, int *outGpuMHz, int *outTempC, int *outBatteryPct);
 void PortSwitchRumbleTrigger(int profile, float intensity, int durationMs);
 int  PortSwitchShowCheatKeyboard(char *out, int outSize);  // switch_boot.c: 1 confirmed, 0 cancelled, -1 failed
+int  PortSwitchIsDocked(void);
+unsigned PortSwitchAwayCount(void);  // how often the game was left for the HOME menu or sleep
 // port/linux/renderer/glue/rwmbr_os.cpp: 0 is OFF
 int         PortUpscalerMode();
 void        PortUpscalerSetMode(int mode);
 int         PortUpscalerNext(int mode, int direction);
 const char *PortUpscalerName(int mode);
+int         PortUpscalerPreset();
+void        PortUpscalerSetPreset(int preset);
+int         PortUpscalerNextPreset(int direction);
+const char *PortUpscalerPresetName();  // NULL in a mode without presets, OFF and AMD CAS
 
 int g_carlNXDebugMenuOpen   = 0;
 int g_carlNXActiveCheatMask = 0;
@@ -236,6 +242,7 @@ enum CarlNXDebugItemId
     IT_CLEAR_CHEATS,
     IT_BENCHMARK,
     IT_UPSCALER,
+    IT_UPSCALER_MODE,
 
     // AUDIO
     IT_WALKMAN,
@@ -727,6 +734,8 @@ static const CarlNXDebugItem kItemsSettings[] = {
     DBG_I(IT_BENCHMARK,     "Run Benchmark (5 Passes)"),
     DBG_H("EXPERIMENTAL"),
     DBG_I(IT_UPSCALER,      "Upscaler / Sharpening"),
+    DBG_I(IT_UPSCALER_MODE, "Upscaler Mode"),
+    DBG_H("QUALITY 67% / BALANCED 59% / PERF 50% / ULTRA 33%"),
 };
 
 static const CarlNXDebugItem kItemsAudio[] = {
@@ -1045,6 +1054,8 @@ static float  s_fcRoll = 0.0f;                   // radians, clockwise
 static float  s_fcFov  = kFreecamFov;            // degrees
 static UInt32 s_fcStartFrame  = 0;
 static DWORD  s_fcLastMs      = 0;
+static int      s_fcDocked    = 0;  // these two at the start: Freecam ends when either changes
+static unsigned s_fcAwayCount = 0;
 static DWORD  s_fcHintUntilMs = 0;
 static bool   s_fcWaitRelease = false;  // its buttons do nothing until they are all up
 static bool   s_fcDrain       = false;  // it ended on a button: the game doesn't see that one until it's up
@@ -1147,6 +1158,7 @@ static void EnsureDebugPrefsLoaded()
     s_category       = (cat >= 0 && cat < CAT_COUNT) ? cat : CAT_PLAYER;
     s_realClock      = ReadIniBool("DbgRealClock", false);
     PortUpscalerSetMode(ReadIniInt("DbgUpscaler", 0));
+    PortUpscalerSetPreset(ReadIniInt("DbgUpscalerMode", 0));
     SyncActiveCheatMask();
 }
 
@@ -1736,6 +1748,8 @@ static void StartFreecam(CPlayerPed *pPed)
     s_fcHasCamera   = false;
     s_fcStartFrame  = CTimer::m_FrameCounter;
     s_fcLastMs      = GetTickCount();
+    s_fcDocked      = PortSwitchIsDocked();
+    s_fcAwayCount   = PortSwitchAwayCount();
     s_fcHintUntilMs = s_fcLastMs + 6000;
     s_fcWaitRelease = true;
     s_fcR3Armed     = false;
@@ -2062,6 +2076,12 @@ static void TickFreecam(CPlayerPed *pPed)
     if (placed.x != s_fcX || placed.y != s_fcY || placed.z != s_fcZ)
     {
         StopFreecam("a script took the camera", false);
+        return;
+    }
+    if (PortSwitchAwayCount() != s_fcAwayCount || PortSwitchIsDocked() != s_fcDocked)
+    {
+        StopFreecam("the console was away, docked or undocked", true);
+        SetDebugStatus("Freecam: OFF", false);
         return;
     }
     const char *err = GetFreecamError(pPed);
@@ -3527,6 +3547,7 @@ static bool IsAdjustableItem(int item)
     case IT_SPEED:
     case IT_WEATHER:
     case IT_UPSCALER:
+    case IT_UPSCALER_MODE:
     case IT_WALKMAN_STATION:
     case IT_FC_SPEED:
     case IT_FC_MODE:
@@ -3564,6 +3585,7 @@ static bool IsCutsceneAllowedItem(int item)
     case IT_ACTION_LOG:
     case IT_RATE_TRACE:
     case IT_UPSCALER:
+    case IT_UPSCALER_MODE:
     case IT_SAVE:
     case IT_DEFAULTS:
     case IT_CLEAR_WANTED:
@@ -3640,6 +3662,25 @@ static void SetUpscaler(int mode)
     ActionLog("UPSCALER -> %s", PortUpscalerName(PortUpscalerMode()));
 }
 
+static void SetUpscalerPreset(int preset)
+{
+    PortUpscalerSetPreset(preset);
+    char value[8];
+    snprintf(value, sizeof(value), "%d", PortUpscalerPreset());
+    WriteRegistryString("DbgUpscalerMode", value);
+}
+
+static void StepUpscalerPreset(int dir)
+{
+    if (!PortUpscalerPresetName())
+        return;  // N/A
+    SetUpscalerPreset(PortUpscalerNextPreset(dir));
+    char msg[48];
+    snprintf(msg, sizeof(msg), "Upscaler Mode: %s", PortUpscalerPresetName());
+    SetDebugStatus(msg, false);
+    ActionLog("UPSCALER MODE -> %s", PortUpscalerPresetName());
+}
+
 static void AdjustItemValue(int item, int dir)
 {
     if (item == IT_TF_MODE || (item >= IT_TF_BASE && item < IT_TF_BASE + kTwinFauzaCount))
@@ -3672,6 +3713,10 @@ static void AdjustItemValue(int item, int dir)
     else if (item == IT_UPSCALER)
     {
         SetUpscaler(PortUpscalerNext(PortUpscalerMode(), dir));
+    }
+    else if (item == IT_UPSCALER_MODE)
+    {
+        StepUpscalerPreset(dir);
     }
     else if (item == IT_WALKMAN_STATION)
     {
@@ -4011,6 +4056,9 @@ static int ExecuteItem(int item)
     case IT_UPSCALER:
         SetUpscaler(PortUpscalerNext(PortUpscalerMode(), 1));
         break;
+    case IT_UPSCALER_MODE:
+        StepUpscalerPreset(1);
+        break;
     case IT_ACTION_LOG:
         s_showActionLog = !s_showActionLog;
         DebugMenuOk(s_showActionLog ? "Action Log: ON" : "Action Log: OFF");
@@ -4046,6 +4094,7 @@ static int ExecuteItem(int item)
         SetRealClock(false);
         CarlNXWalkmanSetEnabled(false);
         SetUpscaler(0);
+        SetUpscalerPreset(0);
         SaveAllDebugPrefs();
         DebugMenuOk("Settings restored to defaults");
         ActionLog("SETTINGS -> DEFAULTS");
@@ -4553,6 +4602,20 @@ static void GetItemDisplay(int item, const char *tableLabel, bool sel, const Car
             snprintf(rightBuf, sizeof(rightBuf), "~<~ %s ~>~", PortUpscalerName(PortUpscalerMode()));
             right = rightBuf;
             col   = PortUpscalerMode() ? kColOn : kColGold;
+            break;
+        case IT_UPSCALER_MODE:
+            if (PortUpscalerPresetName())
+            {
+                snprintf(rightBuf, sizeof(rightBuf), "~<~ %s ~>~", PortUpscalerPresetName());
+                right = rightBuf;
+                col   = kColGold;
+            }
+            else
+            {
+                right = "N/A";
+                col   = kColDim;
+                dim   = true;
+            }
             break;
         case IT_WAYPOINT:
             right = ctx.hasWaypoint ? (sel ? "GO" : "READY") : "NONE";

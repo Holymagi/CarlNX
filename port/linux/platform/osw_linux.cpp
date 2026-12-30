@@ -291,6 +291,10 @@ static void WaitForFrameLimit()
     next += period;
 }
 
+#ifdef __SWITCH__
+bool8 GetVSyncSetting();  // Frontend_PC.cpp's: the Advanced page's VSYNC
+#endif
+
 // osw.cpp's PlayFlipFlags: the flip outside the loading screens, which never tears. PC's frame limiter had its vsync
 // from the flip (rwRASTERFLIPWAITVSYNC); #4932's limit is WaitForFrameLimit's and left the flip without it, which
 // tore (Vulkan's IMMEDIATE, GL's swap interval 0: the user's report, 2026-12-05). A limit at or below the display's
@@ -316,6 +320,13 @@ static RwUInt32 PlayFlipFlags()
         flags = 0;
     else if (chosen == 2 && (limit <= 0 || limit > refresh))
         flags |= PORT_RASTERFLIPMAILBOX;
+#ifdef __SWITCH__
+    // VSYNC off, in play only: the menus and movies have no frame limiter, and would draw hundreds of frames a second
+    // for nothing but heat. The system shows whole frames either way, so nothing tears
+    if (chosen != 1 && gGameState == GS_PLAYING_GAME && !FrontEndMenuManager.m_field5c && !CTimer::m_UserPause &&
+        !GetVSyncSetting())
+        flags = 0;
+#endif
     if (flags != traced && getenv("GTASA_PORT_TRACE")) {
         const char *what = flags == 0 ? "no vsync ($GTASA_PORT_VSYNC=0)" : "vsync";
         if (flags & PORT_RASTERFLIPMAILBOX)
@@ -3145,6 +3156,8 @@ int main(int argc, char **argv)
     }
 
 #ifdef __SWITCH__
+    PortSwitchRumbleStop();  // before anything that takes a while: a motor goes on until it's told to stop
+    PortSwitchGyroStop();
     PortSwitchKeepShaderList();
     if (PortSwitchQuitsToHome())
         QuitToHome();
@@ -3153,8 +3166,6 @@ int main(int argc, char **argv)
     if (gGameState == GS_PLAYING_GAME)
         CGame::Shutdown();
 #ifdef __SWITCH__
-    PortSwitchRumbleStop();
-    PortSwitchGyroStop();
     StopVideoPlayer();  // closed from the HOME menu during a movie: its sound device and raster, before the renderer's
 #endif
     // osw.cpp shuts the audio engine down whatever the state, but it is only initialised in GS_INIT_ONCE

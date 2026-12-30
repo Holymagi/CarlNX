@@ -266,6 +266,7 @@ bool CGenericGameStorage::GenericLoad(bool &bWrongVersion)
         if (!LoadDataFromWorkBuffer(tag, SAVE_BLOCK_TAG_LENGTH))
         {
             CloseFile();
+            ms_bLoading = false;  // (fix) PC left it on
             return false;
         }
 

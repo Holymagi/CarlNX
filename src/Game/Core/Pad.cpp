@@ -50,7 +50,7 @@ CPad Pads[MAX_PADS];
 #include "../win/osw.h"
 
 #ifdef __SWITCH__
-#include "../FrontEnd/MenuSystem.h"
+#include "../FrontEnd/menusystem.h"
 #include "CarlNXTouch.h"
 extern "C" {
 void PortSwitchRumbleHint(int profile);

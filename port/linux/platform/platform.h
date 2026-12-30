@@ -298,7 +298,7 @@ RwCamera *PortMainCamera();
 #ifdef GTASA_NRO_VERSION
 #define GTASA_NRO_VERSION_STR GTASA_NRO_VERSION
 #else
-#define GTASA_NRO_VERSION_STR "0.9.0"
+#define GTASA_NRO_VERSION_STR "1.0.0-rc1"
 #endif
 #endif
 

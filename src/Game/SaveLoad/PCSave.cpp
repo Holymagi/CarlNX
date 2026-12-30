@@ -32,6 +32,42 @@ void C_PcSave::SetSaveDirectory(const char *pDirName)
 
 #ifdef __SWITCH__
 extern "C" void PortSwitchLog(const char *format, ...);
+
+// a file's size, or -1 if there is none
+static int32 GetSaveFileSize(const char *pFile)
+{
+    s_native FileHandle = CFileMgr::OpenFile(pFile, "rb");
+    if (!FileHandle)
+        return -1;
+    const int32 Size = CFileMgr::GetTotalSize(FileHandle);
+    CFileMgr::CloseFile(FileHandle);
+    return Size;
+}
+
+// A save replaces its slot's file by way of a backup (win32.cpp's MoveFileExA). One cut short between the two renames
+// leaves the slot without a file: the backup is its save, and gets its name back. So it does when the slot's file is
+// the shorter one, as every save has the same size: the power went before all of it was on the card. Beside a whole
+// file, a backup is only what couldn't be deleted
+static void RecoverSlotFile(const char *pSlotFile)
+{
+    char Backup[MAX_PATH + sizeof(PORT_REPLACED_SUFFIX)];
+
+    sprintf(Backup, "%s%s", pSlotFile, PORT_REPLACED_SUFFIX);
+    if (GetFileAttributesA(Backup) == INVALID_FILE_ATTRIBUTES)
+        return;
+    const int32 SlotSize = GetSaveFileSize(pSlotFile);
+    if (SlotSize >= 0 && SlotSize >= GetSaveFileSize(Backup))
+    {
+        DeleteFileA(Backup);
+        return;
+    }
+    if (SlotSize >= 0)
+        DeleteFileA(pSlotFile);
+    if (MoveFileExA(Backup, pSlotFile, 0))
+        PortSwitchLog("[Save] the slot's save was put back from its backup: %s", pSlotFile);
+    else
+        PortSwitchLog("[Save] the slot's save could not be put back: %s", Backup);
+}
 #endif
 
 Int8 C_PcSave::SaveSlot(int8 SlotNum)
@@ -76,6 +112,9 @@ bool C_PcSave::DeleteSlot(int8 SlotNumber)
 
     sprintf(FileToUse, "%s%i.b", DefaultPCSaveFileName, SlotNumber + 1);
 
+#ifdef __SWITCH__
+    RecoverSlotFile(FileToUse);  // no backup may bring back a deleted save
+#endif
     DeleteFileA(FileToUse);
 
     FileHandle = CFileMgr::OpenFile(FileToUse, "rb");
@@ -115,6 +154,9 @@ void C_PcSave::PopulateSlotInfo()
     {
         GenerateGameFilename(SlotIndex, FileToOpen);
 
+#ifdef __SWITCH__
+        RecoverSlotFile(FileToOpen);
+#endif
         FileHandle = CFileMgr::OpenFile(FileToOpen, "rb");
 
         if (FileHandle)

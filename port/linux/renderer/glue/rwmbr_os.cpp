@@ -556,14 +556,19 @@ bool PortRendererFxaa() { return __atomic_load_n(&fxaa, __ATOMIC_SEQ_CST); }
 #ifdef __SWITCH__
 // ---- the Debug Menu's upscaler (CarlNX v0.9.1) ----
 //
-// CarlNXDebugMenu.cpp sets the mode from settings.ini's DbgUpscaler and its own row. While it's OFF, nothing is queued.
+// CarlNXDebugMenu.cpp sets the mode and the preset from settings.ini's DbgUpscaler and DbgUpscalerMode and its own rows.
+// While the mode is OFF, nothing is queued.
 
 namespace {
 const char *const upscalerNames[UPSCALER_COUNT] = {"OFF", "AMD CAS", "SGSR v1", "FSR 1.0"};
-int upscaler = UPSCALER_OFF;       // chosen; this and the next two are the game's thread's
-int sceneUpscaler = UPSCALER_OFF;  // the frame's
-bool upscalerRan;                  // the GL thread may have made something for it
-int upscalerFailed;                // set by the GL thread
+const char *const upscalerPresetNames[UPSCALER_PRESET_COUNT] = {"QUALITY (67%)", "BALANCED (59%)", "PERF (50%)",
+                                                                "ULTRA (33%)"};
+int upscaler = UPSCALER_OFF;            // chosen; these up to upscalerRan are the game's thread's
+int upscalerPreset = UPSCALER_QUALITY;
+int sceneUpscaler = UPSCALER_OFF;       // the frame's, and its preset
+int scenePreset = UPSCALER_QUALITY;
+bool upscalerRan;                       // the GL thread may have made something for it
+int upscalerFailed;                     // set by the GL thread
 }  // namespace
 
 extern "C" const char *PortUpscalerName(int mode)
@@ -586,13 +591,46 @@ extern "C" int PortUpscalerNext(int mode, int direction)
     return (mode + UPSCALER_COUNT + (direction < 0 ? -1 : 1)) % UPSCALER_COUNT;
 }
 
+extern "C" int PortUpscalerPreset() { return upscalerPreset; }
+
+// any other number is QUALITY, what v0.9.1 had
+extern "C" void PortUpscalerSetPreset(int preset)
+{
+    upscalerPreset = preset > UPSCALER_QUALITY && preset < UPSCALER_PRESET_COUNT ? preset : UPSCALER_QUALITY;
+}
+
+// the preset before or after the chosen one, for the menu's row
+extern "C" int PortUpscalerNextPreset(int direction)
+{
+    return (upscalerPreset + UPSCALER_PRESET_COUNT + (direction < 0 ? -1 : 1)) % UPSCALER_PRESET_COUNT;
+}
+
+// the chosen preset's name, or NULL in a mode that draws the scene at its full size
+extern "C" const char *PortUpscalerPresetName()
+{
+    return upscaler >= UPSCALER_SGSR ? upscalerPresetNames[upscalerPreset] : NULL;
+}
+
+// the mode with its preset, for the benchmark's report
+extern "C" const char *PortUpscalerDescription()
+{
+    static char text[48];
+    const char *preset = PortUpscalerPresetName();
+    if (!preset)
+        return PortUpscalerName(upscaler);
+    snprintf(text, sizeof(text), "%s %s", PortUpscalerName(upscaler), preset);
+    return text;
+}
+
 void PortUpscalerFailed() { __atomic_store_n(&upscalerFailed, 1, __ATOMIC_SEQ_CST); }
 
 namespace {
 void QueueUpscaler(RQCommand command)
 {
+    // CAS has no preset: a change of it is nothing to make its texture again for
+    int packed = UPSCALER_PACK(sceneUpscaler, sceneUpscaler >= UPSCALER_SGSR ? scenePreset : UPSCALER_QUALITY);
     renderQueue->QueueCommand(command);
-    renderQueue->QueueData(&sceneUpscaler, sizeof(sceneUpscaler));
+    renderQueue->QueueData(&packed, sizeof(packed));
     renderQueue->ApplyQueued();
 }
 }  // namespace
@@ -603,8 +641,11 @@ extern "C" void PortSceneBegin()
     if (upscaler != UPSCALER_OFF && __atomic_exchange_n(&upscalerFailed, 0, __ATOMIC_SEQ_CST))
         upscaler = UPSCALER_OFF;
     sceneUpscaler = upscaler;
-    if (sceneUpscaler >= UPSCALER_SGSR)
+    scenePreset = upscalerPreset;
+    if (sceneUpscaler >= UPSCALER_SGSR) {
         QueueUpscaler(rqSceneBegin);
+        upscalerRan = true;  // now, not in PortSceneEnd, which a frame the game gives up never reaches
+    }
 }
 
 // the scene is all drawn, and the HUD comes next. The first frame that is OFF again still queues this, which then

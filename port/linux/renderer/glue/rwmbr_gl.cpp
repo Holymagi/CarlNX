@@ -726,10 +726,11 @@ bool BlitThroughRamp(GLuint source, int x, int y, int width, int height, GLenum 
 //
 // The scene is drawn again through a shader once all of it is in the back buffer and before the HUD, menus and text
 // are (rwmbr_os.cpp's PortSceneEnd), which so stay as they are. Nothing is made until a mode is chosen; what one made
-// is freed when the mode changes or goes OFF, and takes the back buffer's size again when that changes.
+// is freed when the mode changes or goes OFF, and its textures are sized again when the back buffer's size or the
+// preset changes.
 //
-// For SGSR and FSR the scene is drawn into two thirds of the back buffer's width and height and made as large as it
-// again by their shaders. The depth buffer is the same one, so the smaller scene needs no targets of its own.
+// For SGSR and FSR the scene is drawn into the preset's part of the back buffer's width and height and made as large as
+// it again by their shaders. The depth buffer is the same one, so the smaller scene needs no targets of its own.
 
 namespace {
 
@@ -802,6 +803,8 @@ const GLenum KeptState::caps[NUM_CAPS] = {GL_BLEND, GL_DEPTH_TEST, GL_CULL_FACE,
 int upscalerMode = UPSCALER_OFF;    // what the rest is for
 int upscalerBroken = UPSCALER_OFF;  // the mode that couldn't be made, until another is chosen
 int upscalerWidth, upscalerHeight;  // the back buffer's when the textures were made
+int upscalerPreset = UPSCALER_QUALITY;      // the frame's
+int upscalerMadePreset = UPSCALER_QUALITY;  // the textures'
 GLuint upscalerPrograms[2], upscalerQuad;  // the second is FSR's sharpening
 // the scene copied out of the back buffer, for the first program to read; and for FSR what that made of it, at the back
 // buffer's size, for the second
@@ -880,11 +883,27 @@ void FreeUpscaler()
     upscalerMode = UPSCALER_OFF;
 }
 
-// the size the scene is drawn at in a mode
+// the size the scene is drawn at in a mode, with the frame's preset: at 1280x720 853x480, 752x423, 640x360 and 426x240,
+// at 1920x1080 1280x720, 1129x635, 960x540 and 640x360. Never under 320x180, which only a small back buffer gives
 void GetSceneSize(int mode, int *width, int *height)
 {
-    *width = mode >= UPSCALER_SGSR ? backWidth * 2 / 3 : backWidth;
-    *height = mode >= UPSCALER_SGSR ? backHeight * 2 / 3 : backHeight;
+    static const struct
+    {
+        int part, whole;
+    } scales[UPSCALER_PRESET_COUNT] = {{2, 3}, {10, 17}, {1, 2}, {1, 3}};
+    *width = backWidth;
+    *height = backHeight;
+    if (mode < UPSCALER_SGSR)
+        return;
+    const int part = scales[upscalerPreset].part, whole = scales[upscalerPreset].whole;
+    const int sceneW = backWidth * part / whole, sceneH = backHeight * part / whole;
+    if (sceneW >= 320 && sceneH >= 180) {
+        *width = sceneW;
+        *height = sceneH;
+    } else if (backWidth > 320 && backHeight > 180) {
+        *width = 320;
+        *height = 180;
+    }
 }
 
 void SetUpscalerSizes(GLuint program, int width, int height)
@@ -894,7 +913,7 @@ void SetUpscalerSizes(GLuint program, int width, int height)
     glUniform2f(glGetUniformLocation(program, "u_target"), 1.0f / backWidth, 1.0f / backHeight);
 }
 
-// a mode's programs, and its textures for the back buffer's size; within a KeptState
+// a mode's programs, and its textures for the back buffer's size and the preset; within a KeptState
 bool MakeUpscaler(int mode)
 {
     if (mode != upscalerMode) {
@@ -928,18 +947,20 @@ bool MakeUpscaler(int mode)
     }
     upscalerWidth = backWidth;
     upscalerHeight = backHeight;
+    upscalerMadePreset = upscalerPreset;
     PortSwitchLogInfo("[Upscaler] %s: the scene at %dx%d, the game at %dx%d", PortUpscalerName(mode), width, height,
                       backWidth, backHeight);
     return true;
 }
 
-// whether a mode can run in this frame. Makes what it needs the first time, and again when the back buffer's size has
-// changed, which only the swap does
+// whether a mode can run in this frame. Makes what it needs the first time, and its textures again when the back
+// buffer's size has changed, which only the swap does, or the preset, which only a frame's start does
 bool ReadyUpscaler(int mode)
 {
     if (mode == upscalerBroken || !backFramebuffer)
         return false;
-    if (mode == upscalerMode && upscalerWidth == backWidth && upscalerHeight == backHeight)
+    if (mode == upscalerMode && upscalerWidth == backWidth && upscalerHeight == backHeight &&
+        upscalerMadePreset == upscalerPreset)
         return true;
     KeptState kept;
     const bool made = MakeUpscaler(mode);
@@ -970,8 +991,10 @@ void DrawUpscalerPass(GLuint framebuffer, GLuint program, GLuint texture)
 
 // on the GL thread, for rqSceneBegin and rqSceneEnd. After either, the back buffer is bound, with the scene's part of
 // it, or the whole, as the viewport
-void PortRendererSceneBegin(int mode)
+void PortRendererSceneBegin(int packed)
 {
+    const int mode = UPSCALER_PACKED_MODE(packed);
+    upscalerPreset = UPSCALER_PACKED_PRESET(packed);
     if (mode != upscalerBroken)
         upscalerBroken = UPSCALER_OFF;
     if (!ReadyUpscaler(mode))
@@ -981,8 +1004,10 @@ void PortRendererSceneBegin(int mode)
     glViewport(0, 0, sceneWidth, sceneHeight);
 }
 
-void PortRendererSceneEnd(int mode)
+void PortRendererSceneEnd(int packed)
 {
+    const int mode = UPSCALER_PACKED_MODE(packed);
+    upscalerPreset = UPSCALER_PACKED_PRESET(packed);
     const bool smaller = sceneWidth != 0;
     sceneWidth = sceneHeight = 0;
     if (mode != upscalerBroken)

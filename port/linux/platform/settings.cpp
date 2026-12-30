@@ -311,10 +311,11 @@ void LogLineV(int level, const char *format, va_list args)
 // the settings a report needs, by name: nothing else in settings.ini is logged
 void LogSettingsAudit()
 {
-    static const char *const names[] = {"Renderer", "FrameLimit", "FXAA", "ControllerLayout", "StickDeadzone",
+    static const char *const names[] = {"Renderer", "FrameLimit", "VSync", "FXAA", "ControllerLayout", "StickDeadzone",
                                         "GyroAim", "GyroSensitivity", "GyroInvertY",
                                         "ControllerType", "CameraSensitivity", "AimSensitivity",
-                                        "Vibration", "VibrationStrength", "ShowFPS", "ShowWatermark", "DbgActionLog", "DbgUpscaler", "SaltyNXOverlay",
+                                        "Vibration", "VibrationStrength", "ShowFPS", "ShowWatermark", "DbgActionLog",
+                                        "DbgUpscaler", "DbgUpscalerMode", "SaltyNXOverlay",
                                         "WalkmanEnabled", "WalkmanStation", "ButtonMapModernFoot",
                                         "ButtonMapModernCar", "ButtonMapPS2Foot", "ButtonMapPS2Car",
                                         "StreamingBudgetMB"};

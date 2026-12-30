@@ -1,13 +1,16 @@
 # The checks of a pull request, on GitHub-hosted runners, as one check: `gates` fails if any build does, and is the
-# check branch protection requires. Every platform the releases have is built (as release.yml builds them, without the
-# packaging):
+# check branch protection requires. What is built (as release.yml builds it, without the packaging):
 #
 # - the scripts: scm/sources' base still compiles to the 1.0 main.scm and script.img (#5055);
-# - Windows x86 and x64: tools/windows.py on a Windows runner (MSVC and the Windows SDK), with the SPIR-V table from
-#   the spirv job;
 # - Linux: linux-port.yml (i386, x86-64 and aarch64 from the nix shell, i386 headless, i386 and x86-64 from Ubuntu's
 #   packages, each started with no game files and on llvmpipe/lavapipe);
-# - macOS: macos-port.yml (arm64 and x86_64, and the universal .app).
+# - macOS: macos-port.yml (arm64).
+#
+# CarlNX: the Windows exes aren't built here. CarlNX ships the Switch build only, and the FFmpeg build that
+# tools/windows_libs.py names by its date is no longer online, so they failed before compiling anything. release.yml
+# still has their job.
+#
+# The Switch build isn't checked here either: no runner has devkitA64. It is built and tested by hand.
 #
 # It needs no secrets, so a pull request from a fork runs the same as one from a branch here. What's checked out is the
 # pull request merged into main, as that's what would land. A pull request that only changes docs/ builds nothing,
@@ -81,63 +84,6 @@ jobs:
           python3 tools/check-build-tools.py
           python3 tools/libsource.py --check
 
-  # the Vulkan renderer's SPIR-V table for the Windows exes (glslc, which Visual Studio hasn't got)
-  spirv:
-    needs: changes
-    if: needs.changes.outputs.build == 'true'
-    runs-on: ubuntu-24.04
-    timeout-minutes: 30
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
-      - uses: cachix/install-nix-action@v31
-      - name: The SPIR-V table
-        run: nix-shell nix/ci-shell.nix --run 'python3 tools/vkspirv.py --out "$RUNNER_TEMP/vk_spirv_table.cpp"'
-      - uses: actions/upload-artifact@v4
-        with:
-          name: vk-spirv-table
-          path: ${{ runner.temp }}/vk_spirv_table.cpp
-          retention-days: 3
-
-  windows:
-    needs: [changes, spirv]
-    if: needs.changes.outputs.build == 'true'
-    name: windows (${{ matrix.arch }})
-    strategy:
-      fail-fast: false
-      matrix:
-        arch: [x86, x64]
-    runs-on: windows-2025
-    timeout-minutes: 120
-    steps:
-      # docs/journal has file names longer than Windows' 260 characters under the runner's folder
-      - run: git config --global core.longpaths true
-      - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
-      # the prebuilt libraries' downloads (tools/windows_libs.py checks each against its sha256 either way)
-      - uses: actions/cache@v4
-        with:
-          path: build/windows-libs/downloads
-          key: windows-libs-${{ hashFiles('tools/windows_libs.py') }}
-      - uses: actions/download-artifact@v4
-        with:
-          name: vk-spirv-table
-          path: ${{ runner.temp }}/spirv
-      - name: The exe
-        timeout-minutes: 90
-        env:
-          GTASA_VULKAN_SPIRV_TABLE: ${{ runner.temp }}\spirv\vk_spirv_table.cpp
-        run: python tools/windows.py --arch ${{ matrix.arch }}
-      - name: The exe's imports
-        run: |
-          out=build/windows-${{ matrix.arch }}
-          ls -l "$out/gta_sa.exe" "$out/gta_sa.pdb" "$out/gta_sa.symbols.txt" "$out"/*.dll
-          dumpbin=$(ls -d "/c/Program Files/Microsoft Visual Studio"/*/*/VC/Tools/MSVC/*/bin/Hostx64/x64/dumpbin.exe | tail -1)
-          "$dumpbin" -nologo -headers "$out/gta_sa.exe" | grep -E 'machine|image base' | head -3
-          "$dumpbin" -nologo -dependents "$out/gta_sa.exe" | grep -i '\.dll' | sort -u
-
   linux:
     needs: changes
     if: needs.changes.outputs.build == 'true'
@@ -150,7 +96,7 @@ jobs:
 
   gates:
     name: gates
-    needs: [changes, scm, spirv, windows, linux, macos]
+    needs: [changes, scm, linux, macos]
     if: always()
     runs-on: ubuntu-24.04
     steps:

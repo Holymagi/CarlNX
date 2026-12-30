@@ -20,6 +20,9 @@
   <a href="https://github.com/Holymagi/GantonLauncher/releases">
     <img src="https://img.shields.io/badge/OTA%20Обновление-GantonLauncher-0070D1?style=for-the-badge&logo=nintendoswitch&logoColor=white" alt="GantonLauncher">
   </a>
+  <a href="readme-dump_RU.md">
+    <img src="https://img.shields.io/badge/%D0%93%D0%B0%D0%B9%D0%B4-%D0%94%D0%B0%D0%BC%D0%BF%20GTA%20SA%20PC%20v1.0-2EA44F?style=for-the-badge&logo=readthedocs&logoColor=white" alt="Как сдампить GTA SA PC v1.0">
+  </a>
   <a href="LICENSE">
     <img src="https://img.shields.io/badge/Лицензия-GPL--3.0--or--later-orange?style=for-the-badge&logo=gnu" alt="GPL-3.0-or-later">
   </a>
@@ -34,12 +37,13 @@
 </p>
 
 <p>
+  <a href="readme-dump_RU.md">Гайд по дампу</a> •
   <a href="#-скачивание-и-установка">Установка</a> •
-  <a href="#-текущий-статус-v090-rc">Статус</a> •
-  <a href="#-архитектура-и-сборка-из-исходников">Сборка</a> •
+  <a href="#-текущий-статус-v091-beta">Статус</a> •
+  <a href="#%EF%B8%8F-архитектура-и-сборка-из-исходников">Сборка</a> •
   <a href="#-faq-по-поддержке-модов">Моды FAQ</a> •
-  <a href="#-антивирусы-и-контрольные-суммы-sha-256">SHA-256</a> •
-  <a href="#-дорожная-карта">Roadmap</a> •
+  <a href="#%EF%B8%8F-антивирусы-и-контрольные-суммы-sha-256">SHA-256</a> •
+  <a href="#%EF%B8%8F-дорожная-карта">Roadmap</a> •
   <a href="#-сообщество-поддержка-и-благодарности">Авторы</a> •
   <a href="#-лицензия">Лицензия</a>
 </p>
@@ -117,9 +121,16 @@
 
 ## 🚀 Скачивание и установка
 
+> [!TIP]
+> **Не знаете, как подготовить файлы PC v1.0 с диска DVD, из Steam или Rockstar Games Launcher?** Откройте пошаговую инструкцию для новичков:
+>
+> [![Как сдампить GTA SA PC v1.0](https://img.shields.io/badge/%D0%93%D0%B0%D0%B9%D0%B4%20%D0%B4%D0%BB%D1%8F%20%D0%BD%D0%BE%D0%B2%D0%B8%D1%87%D0%BA%D0%BE%D0%B2-%D0%94%D0%B0%D0%BC%D0%BF%20PC%20v1.0%20(DVD%20%7C%20Steam%20%7C%20RGL)-2EA44F?style=for-the-badge&logo=readthedocs&logoColor=white)](readme-dump_RU.md)
+>
+> Другие языки: [🇬🇧 English](readme-dump.md) • [🇮🇩 Bahasa Indonesia](readme-dump_ID.md) • [🇨🇳 中文](readme-dump_ZH.md) • [🇷🇺 Русский](readme-dump_RU.md)
+
 ### Требования
 - Nintendo Switch с **Atmosphere CFW**
-- Оригинальные файлы **GTA: San Andreas PC v1.0** (включая все 16 файлов `audio/streams`, `>= 2.4 ГБ`)
+- Оригинальные файлы **GTA: San Andreas PC v1.0** (включая все 16 файлов `audio/streams`; одна только папка `audio` — `>= 2.4 ГБ`)
   - *Лицензионная копия 1.01, 2.0 DVD, Steam или Rockstar Games Launcher?* Используйте открытый патчер [**Jetpack Downgrader**](https://github.com/Zalexanninev15/Jetpack-Downgrader/releases).
 - **Рекомендуемая карта памяти:** **microSD класса A2** в формате **FAT32** для стабильной подгрузки мира и работы HorizonOS.
 - *(Опционально)* **SaltyNX ≥ 0.7.0** + Status Monitor / Ultrahand (`SaltyNXOverlay=1` в `settings.ini`).
@@ -204,7 +215,7 @@ cmake -G "Unix Makefiles" -S port/linux -B build/switch \
   -DGTASA_PORT_AUDIO=openal \
   -DGTASA_PORT_USERTRACKS=drmp3 \
   -DCARLNX_BETA_BUILD=ON \
-  -DGTASA_NRO_VERSION=0.9.1
+  -DGTASA_NRO_VERSION=1.0.0-rc1
 
 cmake --build build/switch --target gta_sa_nro -j$(nproc)
 ```
@@ -265,6 +276,7 @@ cmake --build build/switch --target gta_sa_nro -j$(nproc)
   - [x] **Экспериментальные апскейлеры (по умолчанию выключены)**: AMD CAS, SGSR v1 и FSR 1.0 в Debug-меню *(генерация кадров FG пропущена из-за ограничений Tegra X1)*
   - [x] **Feature Freeze**: До `v1.0.0` — только исправления ошибок
 - **`v1.0.0 RC1 – RC3` (Кандидаты в релиз)**
+  - [ ] **Две небольшие настройки (тестируются)**: `VSYNC` в `Options → Display → Advanced` и `Upscaler Mode` (QUALITY 67% / BALANCED 59% / PERF 50% / ULTRA 33%) для SGSR v1 и FSR 1.0 в Debug-меню
   - [ ] **Стресс-тестирование на реальных консолях**: Switch V1/V2/Lite/OLED, 100% совместимость сохранений PC v1.0, сюжетные миссии, мини-игры и сон/пробуждение
   - [ ] **Только критические исправления**: Стабилизация без архитектурных изменений
 - **`v1.0.0 Stable` (Первый стабильный релиз)**

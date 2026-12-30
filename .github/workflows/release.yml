@@ -1,7 +1,10 @@
-# Tagged releases (README#releases): pushing a tag vX.Y.Z builds every player build from that commit and publishes them
-# as a GitHub Release of this repository, with generated notes (tools/release-notes.py). By hand (workflow_dispatch,
-# with a version) it's a dry run: the same builds, uploaded as the run's artifacts and as a draft release (no tag is
-# made; delete the draft afterwards).
+# The PC, Linux and macOS builds as a release. By hand only (workflow_dispatch, with a version), as a dry run: the
+# builds are the run's artifacts and a draft release, with generated notes (tools/release-notes.py). No tag is made;
+# delete the draft afterwards.
+#
+# CarlNX: a pushed tag vX.Y.Z doesn't start it. CarlNX's tags are the Switch build's, whose release (gta_sa.nro and
+# gta_sa.elf.symbols.txt) is made by hand, and this would publish PC builds and compiled scripts under the same tag.
+# The jobs still know a tag's push: `push: tags: ['v*']` under `on:` is all it takes to have it back.
 #
 # Every build has the fixes of PC's own bugs and the ports' changes (sa_modern has no switch for them), and ships its
 # debug information. No game files are in any of them but the scripts compiled from source (the scm job, below), nor
@@ -28,8 +31,6 @@
 name: release
 
 on:
-  push:
-    tags: ['v*']
   workflow_dispatch:
     inputs:
       version:
@@ -307,6 +308,8 @@ jobs:
 
   macos:
     uses: ./.github/workflows/macos-port.yml
+    with:
+      universal: true
 
   release:
     needs: [version, scm, windows, linux, macos]

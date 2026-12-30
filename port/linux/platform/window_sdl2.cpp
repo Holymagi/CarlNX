@@ -606,6 +606,12 @@ namespace {
 // why PortWindowCreate last failed (#4745)
 std::string lastError;
 
+#ifdef __SWITCH__
+// the window's size, the display's when it was made. It keeps it when the console is docked or undocked later
+// (the system scales it to the display), and so does what is drawn into it
+int switchWindowWidth = 1280, switchWindowHeight = 720;
+#endif
+
 // the game's window, made for Vulkan or for GL (depthStencil: the GL config with 24-bit depth and 8-bit stencil)
 SDL_Window *MakeWindow(const char *title, int width, int height, bool fullScreen, bool depthStencil)
 {
@@ -618,6 +624,8 @@ SDL_Window *MakeWindow(const char *title, int width, int height, bool fullScreen
         width = 1920;
         height = 1080;
     }
+    switchWindowWidth = width;
+    switchWindowHeight = height;
     fullScreen = false;
 #endif
     Uint32 flags = SDL_WINDOW_HIDDEN | (fullScreen ? SDL_WINDOW_FULLSCREEN_DESKTOP : 0);
@@ -1593,6 +1601,15 @@ void PortWindowGLMakeCurrent(bool current)
         fprintf(stderr, "SDL_GL_MakeCurrent: %s\n", SDL_GetError());
 }
 
+#ifdef __SWITCH__
+// the splash screens' (switch_boot.c)
+extern "C" void PortSwitchWindowSize(int *width, int *height)
+{
+    *width = switchWindowWidth;
+    *height = switchWindowHeight;
+}
+#endif
+
 void PortWindowGetDrawableSize(int *width, int *height)
 {
     *width = *height = 0;
@@ -1612,13 +1629,7 @@ void PortWindowGetDrawableSize(int *width, int *height)
         SDL_GetWindowSizeInPixels(window, width, height);
     else if (window) {
 #ifdef __SWITCH__
-        if (appletGetOperationMode() == 0) {
-            *width = 1280;
-            *height = 720;
-        } else {
-            *width = 1920;
-            *height = 1080;
-        }
+        PortSwitchWindowSize(width, height);
 #else
         SDL_GL_GetDrawableSize(window, width, height);
 #endif
