@@ -75,6 +75,7 @@ int CarlNXGetSwitchGyroAim(void);
 int CarlNXGetSwitchGyroSensitivityPercent(void);
 int CarlNXGetSwitchGyroInvertY(void);
 }
+bool8 GetVSyncSetting();  // Frontend_PC.cpp
 #endif
 #include "../RwStuff/TexturePool.h"
 #include <stdio.h>
@@ -1269,6 +1270,11 @@ void CMenuManager::DrawStandardMenus(bool8 DrawingCurrentScreen)
                 pExtraString = PrintString;
                 break;
             }
+            case MENUOPT_SWITCH_VSYNC:
+                AsciiToGxtChar("VSYNC", gGxtString);
+                pMainString = gGxtString;
+                pExtraString = TheText.Get(GetVSyncSetting() ? "FEM_ON" : "FEM_OFF");
+                break;
             case MENUOPT_SWITCH_GYRO_INVERT_Y:
                 AsciiToGxtChar("GYRO INVERT Y", gGxtString);
                 pMainString = gGxtString;

@@ -42,6 +42,7 @@ unsigned long long PortNanoseconds();  // osw_linux.cpp
 int32 GetFrameLimit();                 // Frontend_PC.cpp: the menu's frame limit, 0 when off
 
 #ifdef __SWITCH__
+bool8 GetVSyncSetting();               // Frontend_PC.cpp
 extern "C" {
 void PortSwitchLogInfo(const char *format, ...) __attribute__((format(printf, 1, 2)));
 int  PortSwitchGetDevice(const char **outName, const char **outFirmware);
@@ -151,7 +152,7 @@ struct Stats
     float loadMs;
 };
 
-const int kMaxSamples = 24000;  // 68 s at over 300 FPS
+const int kMaxSamples = 48000;  // 68 s at 700 FPS
 uint32    s_samples[kMaxSamples];  // microseconds
 uint32    s_sorted[kMaxSamples];
 int       s_sampleCount = 0;
@@ -208,6 +209,7 @@ int      s_clockMin[3] = { -1, -1, -1 };  // over the measured parts
 int      s_clockMax[3] = { -1, -1, -1 };
 int      s_frameLimit = 0;
 bool     s_wideScreen = false;
+bool     s_vsync      = true;
 int      s_reportState = 0;  // 0 not yet, 1 written, -1 couldn't be
 
 // the camera
@@ -1115,7 +1117,7 @@ const char *GetLimitedBy(const Spent &spent, float frameMs)
     if (PerFrame(spent.limit, spent.frames) > frameMs * 0.1f)
         return "limiter";
     if (swap > frameMs * 0.1f)
-        return spent.gpuFrames == 0 ? "GPU or vsync" : (gpu > frameMs * 0.8f ? "GPU" : "vsync");
+        return !s_vsync ? "GPU" : spent.gpuFrames == 0 ? "GPU or vsync" : (gpu > frameMs * 0.8f ? "GPU" : "vsync");
     return spent.render > spent.game + spent.draw ? "CPU, render thread" : "CPU, game thread";
 }
 #endif
@@ -1187,6 +1189,11 @@ const char *GetWideScreenText()
     return s_wideScreen ? "ON" : "OFF";
 }
 
+const char *GetVSyncText()
+{
+    return s_vsync ? "ON" : "OFF";
+}
+
 void GetLimiterText(char *out, int size)
 {
     if (s_frameLimit > 0)
@@ -1255,8 +1262,8 @@ void WriteReport()
     Append(report, sizeof(report), "Device: %s\r\n", s_deviceLine);
     Append(report, sizeof(report), "Clocks: %s\r\n", clocks);
     Append(report, sizeof(report),
-           "Widescreen: %s\r\nFrame Limiter: %s\r\nUpscaler: %s\r\nStreaming budget: %.0f MB\r\n",
-           GetWideScreenText(), limiter, BENCH_UPSCALER, GetRamBudgetMB());
+           "Widescreen: %s\r\nFrame Limiter: %s\r\nVSync: %s\r\nUpscaler: %s\r\nStreaming budget: %.0f MB\r\n",
+           GetWideScreenText(), limiter, GetVSyncText(), BENCH_UPSCALER, GetRamBudgetMB());
     Append(report, sizeof(report), "%-14s %8s %8s %8s %8s %8s %8s %8s %8s\r\n", "Pass", "Avg FPS", "1% Low", "Min",
            "Max", "Avg ms", "RAM MB", "Load ms", "Frames");
     for (int i = 0; i <= kPassCount; i++)
@@ -1292,8 +1299,9 @@ void WriteReport()
 #endif
     Append(report, sizeof(report), "\r\n");
 
-    BENCH_LOG("[Benchmark] device=\"%s\" clocks=\"%s\" widescreen=%s frame_limiter=%s upscaler=\"%s\" budget=%.0fMB",
-              s_deviceLine, clocks, GetWideScreenText(), limiter, BENCH_UPSCALER, GetRamBudgetMB());
+    BENCH_LOG("[Benchmark] device=\"%s\" clocks=\"%s\" widescreen=%s frame_limiter=%s vsync=%s upscaler=\"%s\" "
+              "budget=%.0fMB",
+              s_deviceLine, clocks, GetWideScreenText(), limiter, GetVSyncText(), BENCH_UPSCALER, GetRamBudgetMB());
     for (int i = 0; i <= kPassCount; i++)
     {
         const Stats &row = s_results[i];
@@ -1635,8 +1643,8 @@ void DrawResults()
     snprintf(text, sizeof(text), "Clocks: %s", other);
     Print(320.0f, 80.0f, text, soft, 0.34f, 0.64f, ALIGN_CENTRE, 590.0f);
     GetLimiterText(other, sizeof(other));
-    snprintf(text, sizeof(text), "Widescreen: %s   -   Frame Limiter: %s   -   Upscaler: %s", GetWideScreenText(),
-             other, BENCH_UPSCALER);
+    snprintf(text, sizeof(text), "Widescreen: %s  -  Frame Limiter: %s  -  VSync: %s  -  Upscaler: %s",
+             GetWideScreenText(), other, GetVSyncText(), BENCH_UPSCALER);
     Print(320.0f, 96.0f, text, soft, 0.34f, 0.64f, ALIGN_CENTRE, 590.0f);
 
     static const char *const kColumns[7] = { "AVG FPS", "1% LOW", "MIN", "MAX", "AVG MS", "RAM MB", "LOAD MS" };
@@ -1715,6 +1723,9 @@ void CarlNXBenchmarkStart()
     s_awayCount  = QueryAwayCount();
     s_frameLimit = GetFrameLimit();
     s_wideScreen = FrontEndMenuManager.m_PrefsUseWideScreen != 0;
+#ifdef __SWITCH__
+    s_vsync      = GetVSyncSetting() != 0;
+#endif
     s_clocksNs   = 0;
     for (int i = 0; i < 3; i++)
         s_clock[i] = s_clockMin[i] = s_clockMax[i] = -1;

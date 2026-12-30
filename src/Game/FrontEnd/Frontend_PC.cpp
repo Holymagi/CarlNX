@@ -488,6 +488,30 @@ static bool8 GetFxaaSetting()
 static void SetFxaaSetting(bool8 on) { WriteRegistryString("FXAA", on ? "1" : "0"); }
 
 #ifdef __SWITCH__
+// The Advanced page's VSYNC, "VSync" in settings.ini, on by default. Off, the frames in play don't wait for the
+// display's refresh (osw_linux.cpp's PlayFlipFlags); the frame limiter is another setting, and still holds
+static int32 ChosenVSync = -1;  // settings.ini's, read once
+
+bool8 GetVSyncSetting()
+{
+    if (ChosenVSync < 0)
+    {
+        char value[16];
+        DWORD type = 0;
+        memset(value, 0, sizeof(value));
+        ChosenVSync = 1;
+        if (ReadRegistryValue("VSync", value, &type, sizeof(value) - 1) == 0 && value[0])
+            ChosenVSync = atoi(value) != 0;
+    }
+    return ChosenVSync != 0;
+}
+
+static void SetVSyncSetting(bool8 on)
+{
+    ChosenVSync = on ? 1 : 0;
+    WriteRegistryString("VSync", on ? "1" : "0");
+}
+
 extern "C" {
 void PortSwitchRumblePreview(void);
 int  CarlNXGetSwitchControlLayout(void);
@@ -871,6 +895,9 @@ bool8 CMenuManager::ProcessPCMenuOptions(int8 LeftRight, bool8 EnterMenuOption)
     case MENUOPT_SWITCH_GYRO_SENSITIVITY:
         CycleSwitchGyroSensitivity(LeftRight < 0 ? -1 : 1);
         break;
+    case MENUOPT_SWITCH_VSYNC:
+        SetVSyncSetting(!GetVSyncSetting());
+        break;
     case MENUOPT_SWITCH_GYRO_INVERT_Y:
         SaveSwitchGyroSettings(CarlNXGetSwitchGyroAim(), CarlNXGetSwitchGyroSensitivityPercent(),
                                !CarlNXGetSwitchGyroInvertY());
@@ -974,7 +1001,11 @@ bool8 CMenuManager::ProcessPCMenuOptions(int8 LeftRight, bool8 EnterMenuOption)
             CSettings__SetCurrentVideoMode(m_PrefsResolution);
             CentreMousePointer();
             DisplayTheMouse = true;
+#ifdef __SWITCH__
+            CurrentOption = 6;  // the same row: VSYNC is above it
+#else
             CurrentOption = 5;  // a bare row of SCR_DISPLAY_ADVANCED, as the original writes it
+#endif
             SaveSettings();
             CPostEffects::DoScreenModeDependentInitializations();
         }
@@ -1020,6 +1051,11 @@ bool8 CMenuManager::ProcessPCMenuOptions(int8 LeftRight, bool8 EnterMenuOption)
 
         switch (aScreens[CurrentScreen].m_aEntries[2].m_nTargetMenu)
         {
+#ifdef __SWITCH__
+        case SCR_DISPLAY:  // the only one of the two that a menu asks for: it's the defaults of both pages
+            SetVSyncSetting(true);
+            // fall through
+#endif
         case SCR_DISPLAY_ADVANCED:
             SetFxaaSetting(false);  // the default, off, as the level's
             RwD3D9ChangeMultiSamplingLevels(m_PrefsAntiAliasing);
