@@ -238,6 +238,7 @@ sdmc:/switch/CarlNX/
 | `Renderer` | `gles2` | OpenGL ES, единственный рендерер в сборке для Switch. Не меняйте |
 | `StreamingBudgetMB` | `0` | Память для загрузки мира. `0` — автоматически (до 128 МБ); `50`–`256` — вручную |
 | `VSync` | `1` | `0` выключает |
+| `SkyTheme` | `1` | Цвета неба: `1` — фирменные CarlNX, `0` — как на PC. Также `Options → Display → SKY THEME`. С `timecyc.dat` из мода всегда используются цвета мода |
 | `FrameLimit` | – | Записывается пунктом `Options → Display → Advanced → Frame Limiter`, изначально 30. Меняйте там, а не здесь |
 | `FXAA` | `0` | `1` включает сглаживание краёв |
 | `Vibration` | `1` | `0` выключает HD Rumble |

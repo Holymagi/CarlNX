@@ -488,6 +488,8 @@ static bool8 GetFxaaSetting()
 static void SetFxaaSetting(bool8 on) { WriteRegistryString("FXAA", on ? "1" : "0"); }
 
 #ifdef __SWITCH__
+#include "../Core/CarlNXSkyTheme.h"
+
 // The Advanced page's VSYNC, "VSync" in settings.ini, on by default. Off, the frames in play don't wait for the
 // display's refresh (osw_linux.cpp's PlayFlipFlags); the frame limiter is another setting, and still holds
 static int32 ChosenVSync = -1;  // settings.ini's, read once
@@ -898,6 +900,10 @@ bool8 CMenuManager::ProcessPCMenuOptions(int8 LeftRight, bool8 EnterMenuOption)
     case MENUOPT_SWITCH_VSYNC:
         SetVSyncSetting(!GetVSyncSetting());
         break;
+    case MENUOPT_SWITCH_SKY_THEME:
+        if (!CarlNXSkyThemeHasTimecycMod())
+            CarlNXSkyThemeChoose(!CarlNXSkyThemeChosen());
+        break;
     case MENUOPT_SWITCH_GYRO_INVERT_Y:
         SaveSwitchGyroSettings(CarlNXGetSwitchGyroAim(), CarlNXGetSwitchGyroSensitivityPercent(),
                                !CarlNXGetSwitchGyroInvertY());
@@ -1054,6 +1060,7 @@ bool8 CMenuManager::ProcessPCMenuOptions(int8 LeftRight, bool8 EnterMenuOption)
 #ifdef __SWITCH__
         case SCR_DISPLAY:  // the only one of the two that a menu asks for: it's the defaults of both pages
             SetVSyncSetting(true);
+            CarlNXSkyThemeChoose(true);
             // fall through
 #endif
         case SCR_DISPLAY_ADVANCED:

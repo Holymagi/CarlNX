@@ -238,6 +238,7 @@ sdmc:/switch/CarlNX/
 | `Renderer` | `gles2` | OpenGL ES，Switch 版唯一的渲染器，请保持不变 |
 | `StreamingBudgetMB` | `0` | 用于加载游戏世界的内存。`0` 为自动（最多 128 MB）；`50`–`256` 为手动设置 |
 | `VSync` | `1` | `0` 为关闭 |
+| `SkyTheme` | `1` | 天空配色：`1` 为 CarlNX 专属，`0` 为 PC 原版。也可在 `Options → Display → SKY THEME` 中更改。使用模组的 `timecyc.dat` 时始终采用模组的颜色 |
 | `FrameLimit` | – | 由 `Options → Display → Advanced → Frame Limiter` 写入，初始为 30。请在菜单中更改，不要在此处修改 |
 | `FXAA` | `0` | `1` 开启边缘平滑 |
 | `Vibration` | `1` | `0` 关闭 HD 震动 |

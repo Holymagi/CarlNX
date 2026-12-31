@@ -26,6 +26,7 @@ float ReturnFloat(float f) // real name unknown: named from what it does; nothin
 #include "../Vehicles/handlingMgr.h"
 
 #include "Globals.h"
+#include "CarlNXSkyTheme.h"
 
 // these two first: the precompiled header lays out the last defined first, and the original has them after the
 // arrays (b7c480, b7c484)
@@ -180,6 +181,10 @@ CColourSet::CColourSet(Int32 Time, Int32 Weather)
     m_fDirectionalLightMultiplier = CTimeCycle::m_nDirectionalMult[Time][Weather] / 100.0f;
     m_fLODMultiplier = 1.0f;
 
+#ifdef __SWITCH__
+    if (carlNXSkyThemeOn)
+        CarlNXSkyThemeApply(this, Time, Weather);
+#endif
 }
 
 // The three helpers' named results (color, f) are the original's: its DWARF lists them in every inlined copy. They're

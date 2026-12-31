@@ -238,6 +238,7 @@ Start it from `Debug Menu → FREECAM`.
 | `Renderer` | `gles2` | OpenGL ES, the only renderer in the Switch build. Leave it as it is |
 | `StreamingBudgetMB` | `0` | Memory for loading the world. `0` is automatic (up to 128 MB); `50`–`256` sets it by hand |
 | `VSync` | `1` | `0` turns it off |
+| `SkyTheme` | `1` | The sky colours: `1` is CarlNX's own, `0` is PC's. Also `Options → Display → SKY THEME`. With a modded `timecyc.dat` the mod's colours are always used |
 | `FrameLimit` | – | Written by `Options → Display → Advanced → Frame Limiter`, which starts at 30. Change it there, not here |
 | `FXAA` | `0` | `1` turns on edge smoothing |
 | `Vibration` | `1` | `0` turns HD Rumble off |

@@ -238,6 +238,7 @@ Mulai dari `Debug Menu → FREECAM`.
 | `Renderer` | `gles2` | OpenGL ES, satu-satunya renderer di build Switch. Biarkan apa adanya |
 | `StreamingBudgetMB` | `0` | Memori untuk memuat dunia game. `0` otomatis (sampai 128 MB); `50`–`256` untuk mengatur sendiri |
 | `VSync` | `1` | `0` mematikannya |
+| `SkyTheme` | `1` | Warna langit: `1` khas CarlNX, `0` bawaan PC. Bisa juga lewat `Options → Display → SKY THEME`. Kalau `timecyc.dat` kamu dari mod, warna mod itu yang selalu dipakai |
 | `FrameLimit` | – | Ditulis oleh `Options → Display → Advanced → Frame Limiter`, yang awalnya 30. Ubah di sana, bukan di sini |
 | `FXAA` | `0` | `1` menyalakan penghalus tepi |
 | `Vibration` | `1` | `0` mematikan HD Rumble |
