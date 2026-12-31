@@ -57,4 +57,9 @@ public:
     void UpdateTwinLoopSound(CVector Position, float Volume, float RelativeFrequency);
     void SwapSounds();
     Bool8 DoSoundsSwitchThisFrame();
+#ifdef __SWITCH__
+    // one of the two sounds ended, or never got one of the sound manager's 300 places. The pair can't swap any more, so
+    // it stays silent whenever the one that's gone is the one it was playing
+    bool HasLostSound() { return m_bCurrentlyInUse && (!m_pFirstSoundPtr || !m_pSecondSoundPtr); }
+#endif
 };

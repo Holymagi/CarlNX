@@ -283,7 +283,11 @@ void OpenSwitchLog()
             snprintf(logPath, sizeof(logPath), "%s%scarlnx.log", userDir, hasSlash ? "" : "/");
             RotateSwitchLogs(userDir, hasSlash ? "" : "/");
             PortSwitchDiagOpen(logPath,
+#ifdef CARLNX_BETA_BUILD
                                "[00:00.000] [INFO] === CarlNX v" GTASA_NRO_VERSION_STR " BETA Diagnostic Log ===\n");
+#else
+                               "[00:00.000] [INFO] === CarlNX v" GTASA_NRO_VERSION_STR " Diagnostic Log ===\n");
+#endif
         }
     }
     pthread_mutex_unlock(&gSwitchLogOpenLock);

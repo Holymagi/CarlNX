@@ -18,8 +18,8 @@
   <a href="https://github.com/Zalexanninev15/Jetpack-Downgrader/releases">
     <img src="https://img.shields.io/badge/Tool-Jetpack%20Downgrader-2EA44F?style=for-the-badge&logo=github" alt="Jetpack Downgrader">
   </a>
-  <a href="https://github.com/Holymagi/CarlNX/releases/tag/v0.9.1">
-    <img src="https://img.shields.io/badge/Release-CarlNX%20v0.9.1%20BETA-brightgreen?style=for-the-badge&logo=nintendoswitch&logoColor=white" alt="CarlNX v0.9.1 BETA">
+  <a href="https://github.com/Holymagi/CarlNX/releases/tag/v1.0.0">
+    <img src="https://img.shields.io/badge/Release-CarlNX%20v1.0.0%20Stable-brightgreen?style=for-the-badge&logo=nintendoswitch&logoColor=white" alt="CarlNX v1.0.0 Stable">
   </a>
 </p>
 
@@ -178,7 +178,7 @@ Insert your Switch microSD card into your PC (via card reader is fastest and saf
 2. Run **`CarlNX_Installer.exe`** (supports live **EN / ID** language toggle).
 3. Select your clean PC v1.0 folder (**`C:\GTA_SA_Dump\`**) as the source and **`sdmc:/switch/CarlNX/`** on your microSD card as the destination.
    - *Tip: The installer automatically checks PC v1.0 & all 16 `audio/streams` files and leaves your PC copy untouched.*
-4. After copying completes, download the latest **`gta_sa.nro`** from [**CarlNX `v0.9.1 BETA`**](https://github.com/Holymagi/CarlNX/releases/tag/v0.9.1) and overwrite `sdmc:/switch/CarlNX/gta_sa.nro`.
+4. After copying completes, download the latest **`gta_sa.nro`** from [**CarlNX `v1.0.0`**](https://github.com/Holymagi/CarlNX/releases/tag/v1.0.0) and overwrite `sdmc:/switch/CarlNX/gta_sa.nro`.
 
 ### Method B: Manual Copy
 Copy these folders directly from `C:\GTA_SA_Dump\` into `sdmc:/switch/CarlNX/`:
@@ -189,7 +189,7 @@ Copy these folders directly from `C:\GTA_SA_Dump\` into `sdmc:/switch/CarlNX/`:
 - `text/`
 - `movies/` *(optional)*
 
-Then place **`gta_sa.nro`** from the [latest CarlNX release](https://github.com/Holymagi/CarlNX/releases/tag/v0.9.1) inside `sdmc:/switch/CarlNX/`.
+Then place **`gta_sa.nro`** from the [latest CarlNX release](https://github.com/Holymagi/CarlNX/releases/tag/v1.0.0) inside `sdmc:/switch/CarlNX/`.
 
 Final folder layout on your microSD card:
 
@@ -239,6 +239,6 @@ sdmc:/switch/CarlNX/
 
 <div align="center">
   <a href="README.md">← Back to Main README</a> •
-  <a href="https://github.com/Holymagi/CarlNX/releases/tag/v0.9.1">Download CarlNX v0.9.1 BETA</a> •
+  <a href="https://github.com/Holymagi/CarlNX/releases/tag/v1.0.0">Download CarlNX v1.0.0</a> •
   <a href="https://discord.gg/zmZqHVWUhZ">Discord Support</a>
 </div>

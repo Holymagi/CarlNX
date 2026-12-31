@@ -78,6 +78,7 @@ int IsInRange10To15(int n) // real name unknown: named from what it does; nothin
 #include "../Core/TimeCycle.h"
 #include "../Collision/ColStore.h"
 #include "../Renderer/Streaming.h"
+#include "../Audio/CarlNXAudioStats.h"
 
 LONG ReadRegistryValue(const char *name, void *data, DWORD *type, DWORD size);
 LONG WriteRegistryString(const char *name, const char *value);
@@ -2174,14 +2175,19 @@ void CHud::DrawAfterFade()
 
     RwRenderStateSet(rwRENDERSTATEVERTEXALPHAENABLE, (void *)FALSE);
 
-#ifdef CARLNX_BETA_BUILD
+// a Stable build (CARLNX_BETA_BUILD off) has no watermark, but the Switch keeps its FPS counter
+#if defined(CARLNX_BETA_BUILD) || defined(__SWITCH__)
     if (!FrontEndMenuManager.m_field5c && !CTimer::m_UserPause)
     {
 #ifdef __SWITCH__
         CarlNXHudEnsurePrefs();
         // a Freecam picture and the benchmark have neither; the FPS are still counted, for the telemetry line
         const bool cleanPicture  = (CarlNXFreecamHidesHud() && !g_carlNXDebugMenuOpen) || CarlNXBenchmarkIsActive();
+#ifdef CARLNX_BETA_BUILD
         const bool drawWatermark = CarlNXHudShowWatermark() && !cleanPicture;
+#else
+        const bool drawWatermark = false;
+#endif
         const bool drawFps       = CarlNXHudShowFps() && !cleanPicture;
         if (CarlNXHudShowFps() || g_carlNXDebugMenuOpen)
             CarlNXTelemetryPoll(true);
@@ -2239,9 +2245,6 @@ void CHud::DrawAfterFade()
     // Zero telemetry overhead when both Debug Menu and ShowFPS are off: never poll svcGetInfo / mallinfo
     if (g_carlNXDebugMenuOpen || CarlNXHudShowFps())
     {
-#ifndef CARLNX_BETA_BUILD
-        CarlNXTelemetryPoll(true);
-#endif
         // the window's length is the sum of its frames': a pause, and a frame the console slept or the HOME menu
         // suspended the game in (as long as osw_linux.cpp's SWITCH_SUSPENDED_NS), aren't play and don't count
         const DWORD kSuspendedMs = 10000;
@@ -2319,6 +2322,7 @@ void CHud::DrawAfterFade()
                               avgFps, (unsigned)s_worstSpikeMs, radioBuf, freeMB, usedMB, totalMB,
                               CarlNXStreamingUsedMB(), (double)CStreaming::ms_memoryAvailable / (1024.0 * 1024.0),
                               (double)(cdBytes - s_cdBytes) / (1024.0 * 1024.0), reused, made);
+                CarlNXLogAudioStats();
                 s_cdBytes = cdBytes;
                 s_texturesReused = texturesReused;
                 s_texturesNew = texturesNew;

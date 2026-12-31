@@ -18,8 +18,8 @@
   <a href="https://github.com/Zalexanninev15/Jetpack-Downgrader/releases">
     <img src="https://img.shields.io/badge/Alat-Jetpack%20Downgrader-2EA44F?style=for-the-badge&logo=github" alt="Jetpack Downgrader">
   </a>
-  <a href="https://github.com/Holymagi/CarlNX/releases/tag/v0.9.1">
-    <img src="https://img.shields.io/badge/Rilis-CarlNX%20v0.9.1%20BETA-brightgreen?style=for-the-badge&logo=nintendoswitch&logoColor=white" alt="CarlNX v0.9.1 BETA">
+  <a href="https://github.com/Holymagi/CarlNX/releases/tag/v1.0.0">
+    <img src="https://img.shields.io/badge/Rilis-CarlNX%20v1.0.0%20Stable-brightgreen?style=for-the-badge&logo=nintendoswitch&logoColor=white" alt="CarlNX v1.0.0 Stable">
   </a>
 </p>
 
@@ -178,7 +178,7 @@ Colokkan microSD Switch ke PC (pakai *card reader* jauh lebih cepat dan aman dib
 2. Jalankan **`CarlNX_Installer.exe`** (mendukung bahasa **EN / ID**).
 3. Pilih folder sumber **`C:\GTA_SA_Dump\`** dan folder tujuan **`sdmc:/switch/CarlNX/`** di microSD kamu.
    - *Tips: Installer otomatis memeriksa PC v1.0 & ke-16 file `audio/streams` tanpa mengubah folder PC aslimu.*
-4. Setelah proses salin selesai, unduh **`gta_sa.nro`** terbaru dari [**CarlNX `v0.9.1 BETA`**](https://github.com/Holymagi/CarlNX/releases/tag/v0.9.1), lalu timpa ke `sdmc:/switch/CarlNX/gta_sa.nro`.
+4. Setelah proses salin selesai, unduh **`gta_sa.nro`** terbaru dari [**CarlNX `v1.0.0`**](https://github.com/Holymagi/CarlNX/releases/tag/v1.0.0), lalu timpa ke `sdmc:/switch/CarlNX/gta_sa.nro`.
 
 ### Cara B: Salin Manual
 Salin folder berikut dari `C:\GTA_SA_Dump\` ke `sdmc:/switch/CarlNX/`:
@@ -189,7 +189,7 @@ Salin folder berikut dari `C:\GTA_SA_Dump\` ke `sdmc:/switch/CarlNX/`:
 - `text/`
 - `movies/` *(opsional)*
 
-Lalu taruh file **`gta_sa.nro`** dari [rilis CarlNX terbaru](https://github.com/Holymagi/CarlNX/releases/tag/v0.9.1) ke dalam `sdmc:/switch/CarlNX/`.
+Lalu taruh file **`gta_sa.nro`** dari [rilis CarlNX terbaru](https://github.com/Holymagi/CarlNX/releases/tag/v1.0.0) ke dalam `sdmc:/switch/CarlNX/`.
 
 Susunan folder akhir di microSD:
 
@@ -239,6 +239,6 @@ sdmc:/switch/CarlNX/
 
 <div align="center">
   <a href="README_ID.md">← Kembali ke README Utama</a> •
-  <a href="https://github.com/Holymagi/CarlNX/releases/tag/v0.9.1">Unduh CarlNX v0.9.1 BETA</a> •
+  <a href="https://github.com/Holymagi/CarlNX/releases/tag/v1.0.0">Unduh CarlNX v1.0.0</a> •
   <a href="https://discord.gg/zmZqHVWUhZ">Bantuan Discord</a>
 </div>

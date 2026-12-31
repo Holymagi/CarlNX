@@ -23,6 +23,10 @@
 #include "eax.h"
 
 #include "AESmoothFadeThread.h"
+#ifdef __SWITCH__
+#include <stdio.h>
+#include "CarlNXAudioStats.h"
+#endif
 
 // The numbers left bare in this file (#4452), with no name in Android's or the SDKs' headers: the wave formats'
 // (16-bit samples, 44100 and 48000 Hz, a 1024-byte probe buffer), the decibel conversions (10 to the dB / 20),
@@ -213,6 +217,13 @@ void CAEAudioHardware::Service()
     m_pBankLoader->readAudioStreams();
 }
 
+#ifdef __SWITCH__
+CarlNXAudioStats g_carlNXAudioStats = {0, 0, 0, 0, 0.0f, -1, -1, -1, 1.0f, 0, 0, 0, 0, 0};
+// the sound PlaySound last gave each channel, for the log
+static Int16 s_channelSounds[AE_NUM_PHYSICAL_CHANNELS];
+static Int16 s_channelBankSlots[AE_NUM_PHYSICAL_CHANNELS];
+#endif
+
 void CAEAudioHardware::PlaySound(Int16 ClientHandle, UInt16 Channel, UInt16 SoundID, UInt16 BankSlotID,
                                  Int16 StartOffsetMs, Int16 SoundFlags, float FrequencyFac)
 {
@@ -256,6 +267,10 @@ void CAEAudioHardware::PlaySound(Int16 ClientHandle, UInt16 Channel, UInt16 Soun
                     }
 
                     m_pPhysicalAudioChannels[channel]->Play(StartOffsetMs, SoundFlags, FrequencyFac);
+#ifdef __SWITCH__
+                    s_channelSounds[channel] = SoundID;
+                    s_channelBankSlots[channel] = BankSlotID;
+#endif
 
                     m_nRequestedChannelSoundFlagsList[ClientHandle + Channel] = SoundFlags;
                     m_pPhysicalAudioChannels[channel]->SetFlags(SoundFlags);
@@ -278,7 +293,14 @@ void CAEAudioHardware::GetChannelPlayTimes(Int16 ClientHandle, Int16 *pPlayTimes
 
     if (pPlayTimes)
     {
+#ifdef __SWITCH__
+        // CarlNX v1.0.0: PC leaves the client's last channel out, so the sound manager never saw a sound there end. A
+        // sound gets that channel only when all the others play, as in the rain in a busy street, and then kept both
+        // the channel and its place among the 300 sounds until a louder sound took them
+        for (UInt32 i = firstChannel; i < firstChannel + numChannels; i++)
+#else
         for (UInt32 i = firstChannel; i < firstChannel + numChannels - 1; i++)
+#endif
             pPlayTimes[idx++] = (UInt16)m_pPhysicalAudioChannels[i]->GetPlayTime();
     }
 }
@@ -344,6 +366,25 @@ void CAEAudioHardware::RescaleChannelVolumes()
     float fLoudest = 0.0f, fLoudestFrontend = 0.0f, fTotalCompressableVolume = 0.0f;
     float fTotalUncompressableVolume = 0.0f, fCompressedHardwareScalingFactor;
     float fCompressionContribution;
+#ifdef __SWITCH__
+    int nWanted = 0, nAudible = 0, nLoudestChannel = -1;
+
+    // CarlNX v1.0.0: one volume that isn't a number silences every sound effect but not the radio, and what the last
+    // frame kept of it would hold them silent after it's gone
+    if (CarlNXIsBadVolume(m_fLoudestOverallSoundVolumeLastFrame))
+        m_fLoudestOverallSoundVolumeLastFrame = 0.0f;
+    if (CarlNXIsBadVolume(m_fLoudestFrontendSoundVolumeLastFrame))
+        m_fLoudestFrontendSoundVolumeLastFrame = 0.0f;
+    for (Channel = 0; Channel < m_nNumAudioChannels; Channel++)
+    {
+        if (CarlNXIsBadVolume(m_fRequestedChannelVolumeList[Channel]))
+        {
+            CarlNXLogBadVolume("channel", m_fRequestedChannelVolumeList[Channel], s_channelBankSlots[Channel],
+                               s_channelSounds[Channel]);
+            m_fRequestedChannelVolumeList[Channel] = AE_VOLUME_SILENT;
+        }
+    }
+#endif
 
     for (Channel = 0; Channel < m_nNumAudioChannels; Channel++)
     {
@@ -352,6 +393,9 @@ void CAEAudioHardware::RescaleChannelVolumes()
             if (m_fRequestedChannelVolumeList[Channel] > fLoudest)
             {
                 fLoudest = m_fRequestedChannelVolumeList[Channel];
+#ifdef __SWITCH__
+                nLoudestChannel = Channel;
+#endif
                 bLoudestIsSmoothDucking = (m_nRequestedChannelSoundFlagsList[Channel] & AE_CHANNEL_SMOOTH_DUCKING) != 0;
             }
 
@@ -422,7 +466,11 @@ void CAEAudioHardware::RescaleChannelVolumes()
             fCompressionContribution = m_fLinearChannelVolumeList[Channel] *
                                        (float)(SoundLengthMs - m_pPhysicalAudioChannels[Channel]->GetPlayTime()) /
                                        (float)SoundLengthMs;
+#ifdef __SWITCH__
+            if (!(fCompressionContribution >= 0.0f))  // and a sound of no length's 0 / 0
+#else
             if (fCompressionContribution < 0.0f)
+#endif
                 fCompressionContribution = 0.0f;
             else if (fCompressionContribution > m_fLinearChannelVolumeList[Channel])
                 fCompressionContribution = m_fLinearChannelVolumeList[Channel];
@@ -447,6 +495,18 @@ void CAEAudioHardware::RescaleChannelVolumes()
 
     if (fCompressedHardwareScalingFactor > 16383.0f)
         fCompressedHardwareScalingFactor = 16383.0f;
+
+#ifdef __SWITCH__
+    if (nLoudestChannel != -1 && fLoudest > g_carlNXAudioStats.m_fLoudest)
+    {
+        g_carlNXAudioStats.m_fLoudest = fLoudest;
+        g_carlNXAudioStats.m_nLoudestSlot = s_channelBankSlots[nLoudestChannel];
+        g_carlNXAudioStats.m_nLoudestSound = s_channelSounds[nLoudestChannel];
+        g_carlNXAudioStats.m_nLoudestBank = GetBankInSlot(s_channelBankSlots[nLoudestChannel]);
+    }
+    if (fCompressedHardwareScalingFactor / 16383.0f < g_carlNXAudioStats.m_fScale)
+        g_carlNXAudioStats.m_fScale = fCompressedHardwareScalingFactor / 16383.0f;
+#endif
 
     for (Channel = 0; Channel < m_nNumAudioChannels; Channel++)
     {
@@ -480,7 +540,23 @@ void CAEAudioHardware::RescaleChannelVolumes()
         if (m_pPhysicalAudioChannels[Channel])
             m_pPhysicalAudioChannels[Channel]->SetFrequencyScalingFactor(
                 m_fRequestedChannelFrequencyScalingFactors[Channel]);
+
+#ifdef __SWITCH__
+        // 0.001 of the full volume is -60 dB
+        if (m_pPhysicalAudioChannels[Channel] && !(m_nRequestedChannelSoundFlagsList[Channel] & AE_CHANNEL_STREAM) &&
+            m_fLinearChannelVolumeList[Channel] > 16383.0f * 0.001f &&
+            m_pPhysicalAudioChannels[Channel]->GetPlayTime() != -1)
+        {
+            nWanted++;
+            if (m_pPhysicalAudioChannels[Channel]->GetBufferVolume() > -60.0f)
+                nAudible++;
+        }
+#endif
     }
+#ifdef __SWITCH__
+    g_carlNXAudioStats.m_nWanted = MAX(g_carlNXAudioStats.m_nWanted, nWanted);
+    g_carlNXAudioStats.m_nAudible = MAX(g_carlNXAudioStats.m_nAudible, nAudible);
+#endif
 }
 
 void CAEAudioHardware::UpdateReverbEnvironment()
@@ -601,10 +677,16 @@ bool CAEAudioHardware::IsTrackLoading()
 {
     return m_streamThread.IsTrackLoading();
 }
+
+Int16 CAEAudioHardware::GetBankInSlot(Int16 BankSlotID)
+{
+    return m_pBankLoader ? m_pBankLoader->GetBankInSlot(BankSlotID) : -1;
+}
 #endif
 
 #ifdef __SWITCH__
 extern "C" void PortSwitchLogInfo(const char *format, ...) __attribute__((format(printf, 1, 2)));
+extern "C" void PortSwitchLogWarn(const char *format, ...) __attribute__((format(printf, 1, 2)));
 
 // CarlNX v0.7.0: PC read the track's header from its stream pack (a file opened, 8 KB read, the file closed) in every
 // GetBeatInfo: twice a frame for the frame limit, and once more for each of the beat minigames' GET_BEAT_PROXIMITY. On
@@ -627,6 +709,48 @@ tTrackHeader *CAEAudioHardware::GetBeatHeader(int TrackID)
                       (unsigned int)CAEAudioUtility::GetCurrentTimeInMilliseconds() - NowMs, m_nBeatHeaderReads,
                       m_nBeatInfoCalls);
     return m_pBeatHeader;
+}
+
+void CarlNXLogBadVolume(const char *pWhere, float fVolume, int BankSlotID, int SoundID)
+{
+    const unsigned int kMostLogged = 20;
+    static unsigned int s_nLogged = 0;
+
+    g_carlNXAudioStats.m_nBadVolumes++;
+    if (s_nLogged >= kMostLogged)
+        return;
+    s_nLogged++;
+    PortSwitchLogWarn("[Audio] bad volume %f in the %s: bank=%d slot=%d sound=%d, silenced%s", fVolume, pWhere,
+                      (int)AEAudioHardware.GetBankInSlot((Int16)BankSlotID), BankSlotID, SoundID,
+                      s_nLogged == kMostLogged ? " (no more of these are logged)" : "");
+}
+
+void CarlNXLogAudioStats()
+{
+    static const CarlNXAudioStats kEmpty = {0, 0, 0, 0, 0.0f, -1, -1, -1, 1.0f, 0, 0, 0, 0, 0};
+
+    AEAudioHardware.LogAudioStats();
+    g_carlNXAudioStats = kEmpty;
+}
+
+// the most (sounds to audible, loudest) or the least (scale) in a frame since the line before, then the counts. The
+// faders are this frame's: the menu's SFX volume, the screen fades' and the one a cutscene or the loading tune uses
+void CAEAudioHardware::LogAudioStats()
+{
+    const CarlNXAudioStats &Stats = g_carlNXAudioStats;
+    char Loudest[64];
+
+    if (Stats.m_nLoudestSound == -1)
+        strcpy(Loudest, "none");
+    else
+        snprintf(Loudest, sizeof(Loudest), "+%.1fdB(bank=%d,slot=%d,sound=%d)", Stats.m_fLoudest, Stats.m_nLoudestBank,
+                 Stats.m_nLoudestSlot, Stats.m_nLoudestSound);
+    PortSwitchLogInfo("[Audio] sounds=%d/300 channels=%d/%d wanted=%d audible=%d refused=%u duck=%s scale=%.2f "
+                      "sfx=%.2f fade=%.2f other=%.2f bad_volumes=%u rain_drops=%u rain_skipped=%u rain_restarts=%u",
+                      Stats.m_nSounds, Stats.m_nChannels, (int)m_nNumAudioChannels - 1, Stats.m_nWanted,
+                      Stats.m_nAudible, Stats.m_nRefused, Loudest, Stats.m_fScale, m_fEffectsMasterScalingFactor,
+                      m_fEffectsFaderScalingFactor, m_fNonStreamFaderScalingFactor, Stats.m_nBadVolumes,
+                      Stats.m_nRainDrops, Stats.m_nRainSkipped, Stats.m_nRainRestarts);
 }
 #endif
 

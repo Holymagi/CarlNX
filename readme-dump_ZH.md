@@ -18,8 +18,8 @@
   <a href="https://github.com/Zalexanninev15/Jetpack-Downgrader/releases">
     <img src="https://img.shields.io/badge/%E5%B7%A5%E5%85%B7-Jetpack%20Downgrader-2EA44F?style=for-the-badge&logo=github" alt="Jetpack Downgrader">
   </a>
-  <a href="https://github.com/Holymagi/CarlNX/releases/tag/v0.9.1">
-    <img src="https://img.shields.io/badge/%E5%8F%91%E5%B8%83-CarlNX%20v0.9.1%20BETA-brightgreen?style=for-the-badge&logo=nintendoswitch&logoColor=white" alt="CarlNX v0.9.1 BETA">
+  <a href="https://github.com/Holymagi/CarlNX/releases/tag/v1.0.0">
+    <img src="https://img.shields.io/badge/%E5%8F%91%E5%B8%83-CarlNX%20v1.0.0%20Stable-brightgreen?style=for-the-badge&logo=nintendoswitch&logoColor=white" alt="CarlNX v1.0.0 Stable">
   </a>
 </p>
 
@@ -177,7 +177,7 @@ DS   HC        MH         MR      NJ   RE   RG   TK
 2. 运行 **`CarlNX_Installer.exe`**（支持界面即时切换 **EN / ID**）。
 3. 源目录选择 **`C:\GTA_SA_Dump\`**，目标目录选择 microSD 卡上的 **`sdmc:/switch/CarlNX/`**。
    - *提示：安装器会自动校验 PC v1.0 与全部 16 个 `audio/streams` 文件，且不会改动你的 PC 文件。*
-4. 安装完成后，从 [**CarlNX `v0.9.1 BETA`**](https://github.com/Holymagi/CarlNX/releases/tag/v0.9.1) 下载最新的 **`gta_sa.nro`**，覆盖到 `sdmc:/switch/CarlNX/gta_sa.nro`。
+4. 安装完成后，从 [**CarlNX `v1.0.0`**](https://github.com/Holymagi/CarlNX/releases/tag/v1.0.0) 下载最新的 **`gta_sa.nro`**，覆盖到 `sdmc:/switch/CarlNX/gta_sa.nro`。
 
 ### 方法 B：手动复制
 从 `C:\GTA_SA_Dump\` 将以下文件夹直接复制到 `sdmc:/switch/CarlNX/`：
@@ -188,7 +188,7 @@ DS   HC        MH         MR      NJ   RE   RG   TK
 - `text/`
 - `movies/` *（可选）*
 
-然后将[最新版 CarlNX](https://github.com/Holymagi/CarlNX/releases/tag/v0.9.1) 的 **`gta_sa.nro`** 放入 `sdmc:/switch/CarlNX/`。
+然后将[最新版 CarlNX](https://github.com/Holymagi/CarlNX/releases/tag/v1.0.0) 的 **`gta_sa.nro`** 放入 `sdmc:/switch/CarlNX/`。
 
 最终 microSD 目录结构如下：
 
@@ -238,6 +238,6 @@ sdmc:/switch/CarlNX/
 
 <div align="center">
   <a href="README_ZH.md">← 返回主 README</a> •
-  <a href="https://github.com/Holymagi/CarlNX/releases/tag/v0.9.1">下载 CarlNX v0.9.1 BETA</a> •
+  <a href="https://github.com/Holymagi/CarlNX/releases/tag/v1.0.0">下载 CarlNX v1.0.0</a> •
   <a href="https://discord.gg/zmZqHVWUhZ">Discord 社区支持</a>
 </div>

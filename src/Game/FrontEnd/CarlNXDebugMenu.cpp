@@ -723,7 +723,9 @@ static const CarlNXDebugItem kItemsSettings[] = {
     DBG_H("OVERLAY"),
     DBG_I(IT_ACTION_LOG,    "Action Log Overlay"),
     DBG_I(IT_FPS,           "FPS Counter"),
+#ifdef CARLNX_BETA_BUILD
     DBG_I(IT_WATERMARK,     "Beta Watermark"),
+#endif
     DBG_I(IT_RATE_TRACE,    "Port Rate Trace"),
     DBG_H("PREFERENCES"),
     DBG_I(IT_SAVE,          "Save Settings"),
