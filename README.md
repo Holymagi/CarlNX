@@ -93,7 +93,7 @@ A complete `audio` folder is at least 2.4 GB and has all 16 files in `audio/stre
 The installer is still version `v0.8.1`; it only copies your game files, so it works with `v1.0.0`.
 
 1. Download `CarlNX_v0.8.1_BETA.zip` from the [v0.8.1 release](https://github.com/Holymagi/CarlNX/releases/tag/v0.8.1). Extract it, then extract `CarlNX_Installer_v0.8.1_win64.zip` inside it. Keep the `_internal` folder next to `CarlNX_Installer.exe`.
-2. Run `CarlNX_Installer.exe`. Choose your clean PC v1.0 folder and the target folder `sdmc:/switch/CarlNX/`. Your PC files are never changed.
+2. Run `CarlNX_Installer.exe`. Choose your clean PC v1.0 folder and the target folder `sdmc:/switch/CarlNX/`. Your PC files are never changed; the copy on the SD card gets a CarlNX notice on its loading screen (`models/txd/loadscs.txd`).
 3. Download `gta_sa.nro` from the [v1.0.0 release](https://github.com/Holymagi/CarlNX/releases/tag/v1.0.0) and replace `sdmc:/switch/CarlNX/gta_sa.nro`.
 
 **Linux (x86-64):** [`tools/installer/build_linux.sh`](tools/installer/build_linux.sh) builds the same installer as an `.AppImage` and a `.tar.gz` (needs `podman` or `docker`).

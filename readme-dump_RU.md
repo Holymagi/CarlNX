@@ -18,8 +18,8 @@
   <a href="https://github.com/Zalexanninev15/Jetpack-Downgrader/releases">
     <img src="https://img.shields.io/badge/%D0%A3%D1%82%D0%B8%D0%BB%D0%B8%D1%82%D0%B0-Jetpack%20Downgrader-2EA44F?style=for-the-badge&logo=github" alt="Jetpack Downgrader">
   </a>
-  <a href="https://github.com/Holymagi/CarlNX/releases/tag/v0.9.1">
-    <img src="https://img.shields.io/badge/%D0%A0%D0%B5%D0%BB%D0%B8%D0%B7-CarlNX%20v0.9.1%20BETA-brightgreen?style=for-the-badge&logo=nintendoswitch&logoColor=white" alt="CarlNX v0.9.1 BETA">
+  <a href="https://github.com/Holymagi/CarlNX/releases/tag/v1.0.0">
+    <img src="https://img.shields.io/badge/%D0%A0%D0%B5%D0%BB%D0%B8%D0%B7-CarlNX%20v1.0.0%20Stable-brightgreen?style=for-the-badge&logo=nintendoswitch&logoColor=white" alt="CarlNX v1.0.0 Stable">
   </a>
 </p>
 
@@ -177,7 +177,7 @@ DS   HC        MH         MR      NJ   RE   RG   TK
 2. Запустите **`CarlNX_Installer.exe`** (доступно переключение языка **EN / ID**).
 3. Укажите исходную папку **`C:\GTA_SA_Dump\`** и папку назначения **`sdmc:/switch/CarlNX/`** на вашей microSD-карте.
    - *Совет: установщик автоматически проверит PC v1.0 и все 16 файлов `audio/streams`, не меняя вашу копию на ПК.*
-4. После окончания копирования скачайте свежий **`gta_sa.nro`** из релиза [**CarlNX `v0.9.1 BETA`**](https://github.com/Holymagi/CarlNX/releases/tag/v0.9.1) и замените им файл `sdmc:/switch/CarlNX/gta_sa.nro`.
+4. После окончания копирования скачайте свежий **`gta_sa.nro`** из релиза [**CarlNX `v1.0.0`**](https://github.com/Holymagi/CarlNX/releases/tag/v1.0.0) и замените им файл `sdmc:/switch/CarlNX/gta_sa.nro`.
 
 ### Способ B: Копирование вручную
 Скопируйте следующие папки из `C:\GTA_SA_Dump\` в `sdmc:/switch/CarlNX/`:
@@ -188,7 +188,7 @@ DS   HC        MH         MR      NJ   RE   RG   TK
 - `text/`
 - `movies/` *(необязательно)*
 
-Затем положите **`gta_sa.nro`** из [последнего релиза CarlNX](https://github.com/Holymagi/CarlNX/releases/tag/v0.9.1) в `sdmc:/switch/CarlNX/`.
+Затем положите **`gta_sa.nro`** из [последнего релиза CarlNX](https://github.com/Holymagi/CarlNX/releases/tag/v1.0.0) в `sdmc:/switch/CarlNX/`.
 
 Итоговая структура на microSD:
 
@@ -238,6 +238,6 @@ sdmc:/switch/CarlNX/
 
 <div align="center">
   <a href="README_RU.md">← Назад к главному README</a> •
-  <a href="https://github.com/Holymagi/CarlNX/releases/tag/v0.9.1">Скачать CarlNX v0.9.1 BETA</a> •
+  <a href="https://github.com/Holymagi/CarlNX/releases/tag/v1.0.0">Скачать CarlNX v1.0.0</a> •
   <a href="https://discord.gg/zmZqHVWUhZ">Поддержка в Discord</a>
 </div>

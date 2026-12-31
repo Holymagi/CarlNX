@@ -9,13 +9,14 @@
 </p>
 
 <p>
-  <b>开源原生 Nintendo Switch (HorizonOS / ARM64) 平台移植版《侠盗猎车手：圣安地列斯》(PC v1.0)</b><br>
-  使用 C++98 / C11 (<code>libnx</code>)、<code>OpenGL ES 3.2 (Mesa)</code> 与 <code>OpenAL Soft</code> 构建 — 基于 <a href="https://github.com/Almamu/sa_modern">Almamu/sa_modern</a> 反编译项目。
+  <b>《侠盗猎车手：圣安地列斯》（PC v1.0）的 Nintendo Switch 原生 ARM64（<code>libnx</code>）移植版</b><br>
+  免费、开源，严格遵循 BYOA：游戏文件由您自备。<br>
+  基于 <a href="https://github.com/Almamu/sa_modern">Almamu/sa_modern</a> 反编译项目。
 </p>
 
 <p>
-  <a href="https://github.com/Holymagi/CarlNX/releases/tag/v0.9.1">
-    <img src="https://img.shields.io/badge/版本-v0.9.1%20BETA-brightgreen?style=for-the-badge&logo=github" alt="v0.9.1 BETA">
+  <a href="https://github.com/Holymagi/CarlNX/releases/tag/v1.0.0">
+    <img src="https://img.shields.io/badge/版本-v1.0.0%20Stable-brightgreen?style=for-the-badge&logo=github" alt="v1.0.0 Stable">
   </a>
   <a href="https://github.com/Holymagi/GantonLauncher/releases">
     <img src="https://img.shields.io/badge/OTA%20更新器-GantonLauncher-0070D1?style=for-the-badge&logo=nintendoswitch&logoColor=white" alt="GantonLauncher">
@@ -37,171 +38,283 @@
 </p>
 
 <p>
-  <a href="readme-dump_ZH.md">提取指南</a> •
-  <a href="#-下载与安装">下载与安装</a> •
-  <a href="#-当前状态v091-beta">当前状态</a> •
-  <a href="#%EF%B8%8F-架构与源码编译">源码编译</a> •
-  <a href="#-mod-支持常见问题">Mod FAQ</a> •
-  <a href="#%EF%B8%8F-杀软说明与-sha-256-校验">SHA-256</a> •
-  <a href="#%EF%B8%8F-开发路线图">路线图</a> •
-  <a href="#-社区支持与致谢">致谢</a> •
-  <a href="#-许可证">许可证</a>
+  <a href="#使用要求">使用要求</a> •
+  <a href="#安装">安装</a> •
+  <a href="#功能">功能</a> •
+  <a href="#操作">操作</a> •
+  <a href="#settingsini">settings.ini</a> •
+  <a href="#故障排除与常见问题">故障排除</a> •
+  <a href="#反馈问题">反馈问题</a> •
+  <a href="#从源码编译">编译</a> •
+  <a href="#社区与致谢">致谢</a>
 </p>
 
 </div>
 
 ---
 
+CarlNX 以自制软件（`gta_sa.nro`）的形式，直接在 Switch 上运行 PC 版《圣安地列斯》。它不是模拟器，不是串流客户端，也不是手机版或终极版的移植。游戏代码针对 Switch 的 ARM64 处理器编译，使用 `libnx`、OpenGL ES（Mesa）和 OpenAL Soft。
+
 > [!WARNING]
-> **免责声明、BYOA 与反盗版政策**
-> - **100% 免费、非商业且开源 (`GPL-3.0-or-later`)：** 请勿付费购买 CarlNX，也禁止通过付费墙或广告短链二次分发。
-> - **严格 BYOA（自备游戏资产）：** 本仓库及 `v0.9.1 BETA` 发布文件中**不包含**任何 Rockstar Games / Take-Two Interactive 版权游戏数据、游戏可执行文件、`.nsp` 安装包或 `prod.keys`。您必须自行提供合法获取的 **GTA: San Andreas PC v1.0** 文件。
-> - **支持范围：** 仅针对经验证的纯净 PC v1.0 安装提供排查支持。盗版或重度魔改版本需自行承担风险（**DWYOR**）。
-> - *“NX”* 仅指 **Nintendo Switch**（任天堂主机开发代号），与其他组织无关。
+> **不包含任何游戏文件。** CarlNX 不含 Rockstar Games / Take-Two Interactive 的数据、可执行文件、`.nsp` 安装包或密钥。您需要自备合法获得的 PC 版 GTA: San Andreas。
+>
+> CarlNX 完全免费。如果您为它付了钱，那您就是被骗了。“NX”只是任天堂对 Switch 的开发代号，本项目与任何其他组织无关。
 
+---
+
+## 使用要求
+
+### 主机
+- 运行 **Atmosphère（大气层）** 的 Nintendo Switch。
+- **FAT32** 格式的 microSD 卡，建议 A2 级，约需 5 GB 可用空间。请避免使用 **exFAT**：在运行自制软件的主机上，程序崩溃或突然断电后，exFAT 上的文件更容易损坏。
+- 通过 **Title Takeover** 启动，不要从相册启动。见[启动游戏](#启动游戏)。
+
+### 游戏文件
 > [!IMPORTANT]
-> **必须使用 Title Takeover 模式：** 启动已安装的 Switch 游戏时请按住 **`R`** 键进入 Homebrew Menu 以获取 **完整内存权限（Full RAM）**。**不支持相册（Applet Mode）模式。**
+> **请使用原版 PC 1.0 的纯净文件，不要做任何修改。**
+
+| 您的版本 | 能用吗？ |
+| :--- | :--- |
+| 原版 PC **v1.0**，纯净、无 Mod | ✅ 可以 |
+| 您自己的 PC v1.01 / v2.0 光盘版、Steam 版或 Rockstar Games Launcher 版 | ✅ 降级到 v1.0 后可以。见[提取指南](readme-dump_ZH.md) |
+| “精简版”、“重新打包版”（repack）或已内置 Mod 的整合包 | ❌ 不行。音频等文件常常缺失、被压缩或被改动 |
+| Android、iOS、PS2 或 Xbox 版 | ❌ 不行 |
+| 三部曲终极版（The Definitive Edition） | ❌ 不行 |
+
+完整的 `audio` 文件夹至少有 2.4 GB，且 `audio/streams` 中有全部 16 个文件。
+
+**第一次操作？** 分步提取指南涵盖 DVD、Steam 和 Rockstar Games Launcher 版本：[🇬🇧 English](readme-dump.md) • [🇮🇩 Bahasa Indonesia](readme-dump_ID.md) • [🇨🇳 中文](readme-dump_ZH.md) • [🇷🇺 Русский](readme-dump_RU.md)
 
 ---
 
-## ✨ 版本亮点 (`v0.9.1 BETA`)
+## 安装
 
-### `v0.9.1 BETA` 新增内容
-- **运行更流畅：** 85 个常用着色器现在在加载画面期间预先生成，不再在游戏途中生成；之后遇到的其他着色器会被记录，供下次启动使用（`user/carlnx_shaders.txt`）。小尺寸纹理会提前备好，30 FPS 锁帧在卡顿后也不再超过 30。
-- **实验性超分（默认关闭）：** `Debug Menu → SETTINGS → Upscaler / Sharpening` 提供 **SGSR v1** 与 **FSR 1.0**（3D 场景以 67% 分辨率渲染后放大），以及 **AMD CAS**（仅锐化）。HUD、菜单和文字始终保持完整分辨率。在 Switch V2 上的一次基准测试中（掌机模式、游戏 1080p、超频），SGSR v1 将甘特桥从 `42.7` 提升到 `60.0 FPS`；受 CPU 限制的场景提升较小。
-- **街机风格启动自检：** 每次启动时显示主机、系统版本、游戏文件和声音输出。10 秒后自动继续，也可按 `A` / `+` 跳过；按 `L3 + R3` 打开声音测试。如果缺少游戏文件，警告画面会列出缺失文件并发出蜂鸣声。
-- **更详细的基准测试报告：** 游戏、渲染线程与 GPU 的单帧耗时、帧率的限制因素、每次长卡顿的原因，以及所用的超分模式。
+### 首次安装：使用 PC 安装器（Windows）
+安装器仍为 `v0.8.1` 版。它只负责复制您的游戏文件，因此同样适用于 `v1.0.0`。
 
-### 来自 `v0.9.0 RC`
-- **手柄设置界面与自动识别（Controller Setup UI & Auto-Detect）：** 全新 **Joy-Con（掌机/分离）** 与 **Pro 手柄** 可视化按键图示，动态匹配 **`MODERN`** 与 **`PS2 CLASSIC`** 方案。实时 **`AUTO`** 识别会在热插拔手柄时自动切换图示与子菜单名称（`JOY-CON SETTINGS` / `PRO CON SETTINGS`），并将左摇杆反转整合为 `INVERT LEFT STICK`（`OFF / X / Y / BOTH`）。
-- **原生 `libnx` HD 震动全面重构：** 升级为双频段（低频 + 高频）HD 震动，具备平滑逐帧包络与各手柄振幅软上限，针对轻/重武器、近战、碰撞、爆炸、火车及引擎提供差异化震动反馈；新增基于视角方向的 **左右立体声（Stereo L/R）** 震动、**`VIBRATION STRENGTH`**（`LOW 50%` / `NORMAL 75%` / `STRONG 100%`）即时测试脉冲，以及暂停、HOME/休眠或切换手柄时的防卡震保护。
-- **自由视角摄影与录像模式（Freecam Photo & Video Mode）：** 支持 **三脚架 / 控制 CJ 模式（`MINUS`）** 及可选 **自动追踪 CJ（`R3`）**；内置 **24 个原版 BYOA CJ 姿势**，支持动作帧微调/定格（`L + 方向键 ↑/↓`）以及世界静止时旋转 CJ 朝向（`L + 方向键 ←/→`）；支持变焦/FOV（`方向键 ↑/↓`）、镜头倾斜 Roll（`R + 方向键 ←/→`）、**时间缩放**（`1.0x / 0.5x / 0.25x / Freeze`）、**纯净无 HUD（`Y`）** 及存档安全保护（存档前自动退出，避免慢动作写入 `GTASAsf*.b`）。
-- **基准测试模式（5 场景 Benchmark Mode）：** 位于 `Debug Menu → SETTINGS → Run Benchmark (5 Passes)`。包含 5 个确定性场景（格罗夫街、好麦坞、洛圣都市中心、甘特桥雨雾、拉斯维加斯大道夜景）及预热加载；采用 **GTA V 风格三区域覆盖层**（左上退出提示 `B`、右上分段实时 FPS 条 / `AVG / 1% Low / ms` / 动态流式内存条、底部大号 FPS）；**只读硬件遥测**（自动识别 Switch 型号 `V1 Erista / V2 Mariko / Lite / OLED` 或模拟器、HOS 系统版本，仅通过 `GetClockRate` 读取 CPU/GPU/RAM 频率，绝不修改 `sys-clk`）；完整结果汇总表并自动导出至 `sdmc:/switch/CarlNX/carlnx_benchmark.txt`，附带防穿地（Anti-"Blue Hell"）恢复机制。
+1. 从 [v0.8.1 发布页](https://github.com/Holymagi/CarlNX/releases/tag/v0.8.1)下载 `CarlNX_v0.8.1_BETA.zip`。解压后，再解压其中的 `CarlNX_Installer_v0.8.1_win64.zip`。`_internal` 文件夹必须与 `CarlNX_Installer.exe` 放在一起。
+2. 运行 `CarlNX_Installer.exe`，选择纯净的 PC v1.0 文件夹和目标文件夹 `sdmc:/switch/CarlNX/`。电脑上的文件不会被改动；SD 卡上的副本会在加载画面（`models/txd/loadscs.txd`）中加入 CarlNX 提示。
+3. 从 [v1.0.0 发布页](https://github.com/Holymagi/CarlNX/releases/tag/v1.0.0)下载 `gta_sa.nro`，覆盖 `sdmc:/switch/CarlNX/gta_sa.nro`。
 
-### 来自 `v0.8.1 BETA` 与 `v0.8.0 BETA`
-- **原生比例 16:9 宽屏修复：** HUD、雷达、菜单文字与暂停地图在 16:9 屏幕上保持 4:3 正常比例不再拉伸（`WIDESCREEN` 默认开启）。
-- **扩展调试菜单（`L3 + R3`）：** 101 个主线任务选择、31 个剧情角色皮肤、室内场景列表、35 个传送点、主机实时时钟同步与 `Cancel Mission`。
-- **自定义按键映射与可选陀螺仪瞄准：** `MODERN` / `PS2 CLASSIC` 均支持步行与载具独立改键并保存至 `settings.ini`；六轴陀螺仪瞄准适用于自由瞄准与狙击镜（默认关闭）。
-- **更流畅的流式加载与极速退出：** 动态流式内存最高 128 MB、Mesa 纹理与上传缓冲复用、不到 1 秒快速返回 HOME 菜单、缺失文件诊断界面及 5 份日志轮转。
-- **可选 Mod 支持（`CarlNX-Mods` — 实验性）：** 在 `v0.8.1` PC 安装器中可选配 ARM64 ASI Loader、沙盒化 CLEO5 与 ModLoader（默认关闭）。
+**Linux（x86-64）：** [`tools/installer/build_linux.sh`](tools/installer/build_linux.sh) 可将同一安装器构建为 `.AppImage` 和 `.tar.gz`（需要 `podman` 或 `docker`）。
 
-### 配套工具与稳定基础
-- **免电脑无线更新（[`GantonLauncher`](https://github.com/Holymagi/GantonLauncher)）：** 开源 Switch 自制启动器与 SHA-256 校验 OTA 更新器，支持通过 Wi-Fi 原子替换更新 `gta_sa.nro` 并自动回滚 — 严格 BYOA。
-- **片头视频与音频强化：** 基于 MIT [**`pl_mpeg`**](https://github.com/phoboslab/pl_mpeg) 原生解码片头视频（Switch V2 默认频率 0 丢帧）、`48000 Hz` OpenAL Soft 输出、非阻塞切台、跳跳车小游戏稳定 `30.0 FPS`、随身听模式（步行电台）与 `dr_mp3` 自定义电台。
-- **掌机原生触屏与 PC 作弊码键盘：** 支持菜单/地图/调试菜单原生触控，内置 Switch `swkbd` 原生键盘输入官方 PC v1.0 作弊码。
-- **核心诊断与桌面快捷方式指南：** Core-2 非阻塞 64 KB 日志、崩溃堆栈 `addr2line` 偏移、可选 SaltyNX 遥测、**Kenney CC0** 图标及本地自备密钥 NRO 转 NSP 指南（[`docs/nro-to-nsp-forwarder.md`](docs/nro-to-nsp-forwarder.md)）。
-
----
-
-## 📊 当前状态（`v0.9.1 BETA`）
-
-| 组件 | 状态 | 详情 |
-| :--- | :---: | :--- |
-| **启动与显示** | ✅ | Title Takeover 稳定启动；自动适配 **720p 掌机 / 1080p 底座**；16:9 宽屏 HUD/雷达/地图比例正常 |
-| **片头视频（`Logo.mpg` / `GTAtitles.mpg`）** | ✅ | 通过 MIT `pl_mpeg` 原生播放（Switch V2 默认频率 0 丢帧；缺失时自动跳过） |
-| **实机游玩与小游戏** | ✅ | 稳定 `cdstream`；轻度超频 **58–60 FPS** / 默认频率平均 **46–52 FPS**；跳跳车锁定 **30.0 FPS**；相机相册 **142–153 ms** |
-| **音频（音效、对话与电台）** | ✅ | **OpenAL Soft 1.21.1** + **Vorbis** 原生 **`48000 Hz`** 输出；非阻塞换台与室内静音卡顿已修复 |
-| **随身听与自定义音乐** | ✅ | 步行电台（调试菜单 `AUDIO` 页）+ `user/User Tracks/` 支持 `.mp3`、`.ogg`、`.wav` |
-| **操控、界面、陀螺仪与 HD 震动** | ✅ | 可视化 **Controller Setup UI** 与 **AUTO** 手柄识别、**`MODERN` / `PS2 CLASSIC`**、独立改键、可选 **陀螺仪**、双频段 **Stereo L/R HD 震动** |
-| **自由视角摄影与录像模式** | ✅ | 三脚架 / 控制 CJ（`MINUS`）、追踪 CJ（`R3`）、**24 个原版姿势**、定格微调、变焦/倾斜、时间缩放与纯净 HUD（`Y`） |
-| **基准测试与硬件遥测** | ✅ | GTA V 风格 5 场景测试（`Debug Menu → SETTINGS`）、实时 FPS/RAM 条、只读型号/HOS/频率显示、自动保存 `carlnx_benchmark.txt` |
-| **启动自检画面** | ✅ | 每次启动时进行街机风格自检（10 秒，按 `A` / `+` 跳过），含声音测试（`L3 + R3`）；缺少游戏文件时显示警告画面并蜂鸣 |
-| **超分 / 锐化** | 🧪 | **实验性**，默认关闭（`Debug Menu → SETTINGS`）：**SGSR v1**、**FSR 1.0**、**AMD CAS**；HUD 保持完整分辨率。已在 Switch V2 掌机模式测试，底座模式尚未测试 |
-| **掌机触屏** | ✅ | 原生 C11 `libnx` 触控支持菜单、地图（拖拽/双指缩放/标点）与调试菜单；实机游玩与底座模式自动禁用 |
-| **调试、作弊、换肤与刷车菜单** | ✅ | **`L3 + R3`** 呼出 — 双栏界面、`swkbd` 输入作弊码、17 个刷车作弊 + 喷气背包、快速刷车（`46` 载具）、换肤（31 剧情角色 + `RESTORE CJ`）、101 任务选择、室内与 35 传送点 |
-| **存档与读取** | ✅ | 原子写入 `sdmc:/` — 完整 **8 个 PC v1.0 槽位**（`GTASAsf1..8.b`）与 `settings.ini`（100% 兼容 PC v1.0） |
-| **SaltyNX / 状态监控** | ✅ | 直接输出实时 FPS 与分辨率（需 SaltyNX ≥ 0.7.0 并在 `settings.ini` 设置 `SaltyNXOverlay=1`；默认关闭） |
-| **诊断日志与崩溃报告** | ✅ | Core-2 非阻塞 64 KB 日志（`user/carlnx.log`，5 份轮转）、硬件/模拟器指纹及 `__libnx_exception_handler` 偏移 |
-| **PC 图形安装器（`v0.8.1`）** | ✅ | 安装器维持 **`v0.8.1`**（中英文以外支持 EN/ID、PC v1.0 校验、**Jetpack Downgrader** 链接）。首次安装后请用 **`v0.9.1 BETA`** 的 `gta_sa.nro` 覆盖 |
-| **OTA 无线更新（`GantonLauncher`）** | ✅ | 配套 Switch 启动器（[`Holymagi/GantonLauncher`](https://github.com/Holymagi/GantonLauncher)），免电脑 Wi-Fi 校验更新 `.nro` |
-| **手动文件替换 Mod 与 GXT** | ✅ | 支持直接替换 `gta3.img`、贴图、数据与 `.gxt` 语言包 |
-| **CLEO 与 ModLoader（`CarlNX-Mods`）** | 🧪 | **实验性**、默认关闭。独立仓库 [`CarlNX-Mods`](https://github.com/Holymagi/CarlNX-Mods)（与 **FuraHan** 合作开发的 ARM64 ASI Loader、沙盒 `CLEO5` 与 `ModLoader`） |
-
----
-
-## 🚀 下载与安装
-
-> [!TIP]
-> **第一次准备游戏文件，不确定如何从光盘版、Steam 或 Rockstar Games Launcher 提取 PC v1.0？** 请查看新手图文步骤指南：
->
-> [![如何提取 GTA SA PC v1.0](https://img.shields.io/badge/%E6%96%B0%E6%89%8B%E6%8C%87%E5%8D%97-%E6%8F%90%E5%8F%96%E4%B8%8E%E9%99%8D%E7%BA%A7%20PC%20v1.0%20(DVD%20%7C%20Steam%20%7C%20RGL)-2EA44F?style=for-the-badge&logo=readthedocs&logoColor=white)](readme-dump_ZH.md)
->
-> 其他语言：[🇬🇧 English](readme-dump.md) • [🇮🇩 Bahasa Indonesia](readme-dump_ID.md) • [🇨🇳 中文](readme-dump_ZH.md) • [🇷🇺 Русский](readme-dump_RU.md)
-
-### 环境要求
-- 运行 **Atmosphere 大气层 CFW** 的 Nintendo Switch
-- 正版 **GTA: San Andreas PC v1.0** 完整游戏文件（含全部 16 个 `audio/streams` 音频流文件；仅 `audio` 文件夹就应 `>= 2.4 GB`）
-  - *拥有正版 1.01、2.0 DVD、Steam 或 Rockstar Games Launcher 版本？* 可使用开源补丁工具 [**Jetpack Downgrader**](https://github.com/Zalexanninev15/Jetpack-Downgrader/releases) 降级。
-- **推荐存储：** 格式化为 **FAT32** 的 **A2 级 microSD 卡**，以获得最佳流式加载速度与系统稳定性。
-- *(可选)* **SaltyNX ≥ 0.7.0** + Status Monitor / Ultrahand（需在 `settings.ini` 中设置 `SaltyNXOverlay=1`）。
-- 官方仅发布 **`.nro`** 文件（不限系统版本，无密钥锁）。如需桌面图标请参考 [`docs/nro-to-nsp-forwarder.md`](docs/nro-to-nsp-forwarder.md)。
-
-### 方式一：老用户直接升级（`v0.9.1 BETA` — 仅 `.nro`）
-1. 从 [**`v0.9.1 BETA` GitHub Release**](https://github.com/Holymagi/CarlNX/releases/tag/v0.9.1) 下载 **`gta_sa.nro`**。
-2. 直接覆盖 microSD 卡上的 `sdmc:/switch/CarlNX/gta_sa.nro`（游戏数据、`settings.ini` 和存档均不受影响）。
-3. 通过 **Title Takeover**（按住 `R` 启动任意已安装游戏）运行 **CarlNX**。
-
-### 方式二：新用户首次安装（Windows PC 图形安装器）
-> PC 安装器沿用 **`v0.8.1`**，完成资产部署后直接替换为 `v0.9.1 BETA` 的 `.nro` 即可。
-1. 从 [`v0.8.1` 发布页](https://github.com/Holymagi/CarlNX/releases) 下载 **`CarlNX_v0.8.1_BETA.zip`**，解压其中的 **`CarlNX_Installer_v0.8.1_win64.zip`**（保持 `_internal/` 与 `CarlNX_Installer.exe` 在同一目录）。
-2. 运行 **`CarlNX_Installer.exe`**，选择纯净的 **GTA: San Andreas PC v1.0** 目录和目标 `sdmc:/switch/CarlNX/` 目录（可选导入 MP3 自定义电台）。
-3. 下载 [**`v0.9.1 BETA`**](https://github.com/Holymagi/CarlNX/releases/tag/v0.9.1) 的 **`gta_sa.nro`** 并覆盖 `sdmc:/switch/CarlNX/gta_sa.nro`。
-4. 通过 **Title Takeover** 启动 **CarlNX**！
-
-### 方式三：Switch 端免电脑无线更新（`GantonLauncher`）
-游戏资产部署完成后，可直接通过 Wi-Fi 更新 `gta_sa.nro`：
-1. 从 [**Holymagi/GantonLauncher Releases**](https://github.com/Holymagi/GantonLauncher/releases) 下载 **`GantonLauncher.nro`** 并放置于 `sdmc:/switch/GantonLauncher/GantonLauncher.nro`。
-2. 以 **Title Takeover（Full RAM）** 启动，连接 Wi-Fi 后按 **`X` (CHECK UPDATE)** 即可安全下载并校验更新。
-
-<details>
-<summary><b>方式四：手动目录结构（点击展开）</b></summary>
+### 首次安装：手动复制
+从纯净的 PC v1.0 游戏中复制文件夹，使 SD 卡内容如下：
 
 ```text
 sdmc:/switch/CarlNX/
-├── gta_sa.nro               # CarlNX v0.9.1 BETA 主程序
-├── anim/                    # [必需] 来自 PC v1.0
-├── audio/                   # [必需] 来自 PC v1.0 的 CONFIG, SFX, streams
-├── data/                    # [必需] 来自 PC v1.0
-├── models/                  # [必需] 来自 PC v1.0
-├── movies/                  # [可选] 来自 PC v1.0 的 Logo.mpg 与 GTAtitles.mpg
-├── text/                    # [必需] 来自 PC v1.0（GXT 语言包放于此处）
-├── carlnx_install.log       # 安装器日志
-├── carlnx_benchmark.txt     # 5 场景基准测试自动保存报告
-└── user/
-    ├── Gallery/             # 游戏内相机照片
-    ├── User Tracks/         # 自定义 .mp3 / .ogg / .wav 音乐
-    ├── alsoft.ini           # 自动生成的 OpenAL Soft 配置
-    ├── settings.ini         # 自动生成（按键、死区、HD 震动、SaltyNX、随身听、调试菜单）
-    ├── carlnx.log           # 非阻塞诊断日志（轮转：carlnx.prev.log .. prev4.log）
-    ├── carlnx_shaders.txt   # 下次启动时预先生成的着色器列表（自动保存）
-    └── GTASAsf1..8.b        # 存档槽位（兼容 PC v1.0）
+├── gta_sa.nro               # CarlNX，来自发布页
+├── anim/                    # 必需
+├── audio/                   # 必需：CONFIG、SFX 和 streams
+├── data/                    # 必需
+├── models/                  # 必需
+├── text/                    # 必需
+├── movies/                  # 可选：Logo.mpg 和 GTAtitles.mpg
+├── carlnx_benchmark.txt     # 由基准测试生成
+└── user/                    # 首次启动时创建
+    ├── GTASAsf1..8.b        # 存档，与 PC v1.0 兼容
+    ├── settings.ini         # CarlNX 设置
+    ├── carlnx.log           # 诊断日志，另有 carlnx.prev.log 至 prev4.log
+    ├── carlnx_shaders.txt   # 下次启动时要预先准备的着色器
+    ├── alsoft.ini           # OpenAL Soft 设置
+    ├── Gallery/             # 游戏内相机拍摄的照片
+    └── User Tracks/         # 您自己的 .mp3、.ogg 和 .wav 音乐
 ```
 
-</details>
+### 更新
+先备份 `sdmc:/switch/CarlNX/user/`，再替换 `gta_sa.nro`。游戏文件、设置和存档都不会改变。
 
-### 快捷操作
-- **`L3 + R3`**：呼出/关闭双栏 **调试、作弊、换肤、随身听（`AUDIO`）、自由视角与基准测试菜单**
-  - **`SETTINGS → Run Benchmark (5 Passes)`**：运行 5 场景 GTA V 风格基准测试（按 `B` 安全中止）
-  - **`SETTINGS → Upscaler / Sharpening`**：`OFF` / `AMD CAS` / `SGSR v1` / `FSR 1.0`（实验性）
-  - **`PLAYER → Enter PC Cheat Code (Keyboard)`**：使用 Switch 原生键盘（`swkbd`）输入官方 PC v1.0 作弊码
-- **自由视角摄影与录像模式** *（调试菜单 → `FREECAM`）*：
-  - **`MINUS`**：切换 **镜头模式 ↔ 控制 CJ（三脚架）**（三脚架模式下按 `R3` 开关 **追踪 CJ**）
-  - **`X`**：切换 **时间缩放**（`1.0x → 0.5x → 0.25x → Freeze`） | **`Y`**：开关 **纯净 HUD**
-  - **`方向键 ←/→`**：切换 24 个 CJ 姿势 | **`方向键 ↑/↓`**：变焦（FOV） | **`L + 方向键 ←/→`**：旋转 CJ | **`L + 方向键 ↑/↓`**：微调姿势帧 | **`R + 方向键 ←/→`**：镜头倾斜 | **`R + 方向键 ↑/↓`**：暂停/循环姿势与重置镜头
-- **Options → Controller Setup**：可视化 **Joy-Con / Pro 手柄** 图示（`AUTO` 识别）、**`MODERN` / `PS2 CLASSIC`**、**`VIBRATION STRENGTH`**、**`STICK DEADZONE`**、**`INVERT LEFT STICK`**、**`Redefine Controls`** 与 **`GYRO AIMING`**。
-- **`ZL` / `ZR`**：瞄准/锁定与射击 *（步行，含狙击镜）*；线性刹车/倒车与油门 *（载具）*。
+也可以用 [**GantonLauncher**](https://github.com/Holymagi/GantonLauncher) 通过 Wi-Fi 更新，无需电脑。它会校验每次下载的 SHA-256。
+
+### 启动游戏
+1. 启动任意已安装的游戏时按住 **`R`**，直到 Homebrew Menu 打开再松手。这就是 **Title Takeover**，它让 CarlNX 能使用主机的全部内存（约 3.2 GB）。
+2. 选择 **CarlNX**。
+
+> [!IMPORTANT]
+> **不要从相册（Applet Mode）启动 CarlNX。** 该模式只有约 400 MB 内存，因此不受支持。启动画面的 `UNIT MODE CHECK` 一行应显示 `TITLE TAKEOVER`。
+
+如需 HOME 菜单图标，请按[此指南](docs/nro-to-nsp-forwarder.md)自行制作转发器。官方发布只包含 `.nro`。
 
 ---
 
-## 🏗️ 架构与源码编译
+## 功能
 
-CarlNX 保持上游桌面端兼容，并将 Nintendo Switch（`#ifdef __SWITCH__`）代码隔离在清晰的平台层中：
-- **引擎与游戏核心（`src/Game/`）**：严格使用 `-std=gnu++98` 编译，包含 `CarlNXDebugMenu`、`CarlNXWalkman`、`CarlNXTouch`、`CarlNXPose` 与 `CarlNXBenchmark`。
-- **HorizonOS C11 隔离层（`port/linux/platform/switch_boot.c`, `switch_pcb.c`, `switch_saltynx.c`, `switch_diag.c`）**：通过 `extern "C"` 隔离 `libnx` 头文件、只读 `clkrst`/HOS 硬件查询、崩溃转储、`swkbd` 键盘、`48000 Hz` 音频封装、双频段 HD 震动、触屏与 SaltyNX 遥测。
-- **图形、流式、视频与音频（`port/linux/`）**：SDL2 + Mesa `libdrm_nouveau` OpenGL ES 3.2、`pread` + 互斥锁异步 `cdstream`、OpenAL Soft 1.21.1 + Vorbis + `dr_mp3` 与 MIT `pl_mpeg`。
+### 游戏
+- 完整的 PC v1.0 游戏，**8 个存档位**，与 PC v1.0 存档兼容。
+- 复制 `movies` 文件夹后，可播放原版片头视频。
+- **16:9 宽屏**下，HUD、雷达、菜单和地图保持正确比例。
 
-### 使用 devkitPro（`devkitA64`）交叉编译 `.nro`
-安装 **devkitPro**（`switch-dev`, `switch-sdl2`, `switch-mesa`, `switch-openal`, `switch-libvorbis`, `switch-libpng`, `switch-libjpeg-turbo`, `switch-zlib`），随后在 devkitPro MSYS2 / Linux 终端运行：
+### 掌机与底座模式
+- 两种模式都能运行，游戏过程中可以随时插入或拔出底座。
+- 游戏默认以 1280×720 启动，可在 Display 设置中选择 1920×1080。
+- 掌机模式支持**触摸屏**：菜单、地图（拖动、双指缩放、长按设置标记点）和 Debug Menu。
+- `VSYNC` 可开可关；帧率限制可选 25、30、60、90、120、140、300 或不限制。
+
+### 手柄
+- **Controller Setup** 界面显示 Joy-Con 和 Pro 手柄图示，并能自动识别。
+- 两种布局：**MODERN** 和 **PS2 CLASSIC**，步行和驾驶可分别改键。
+- **HD 震动**：区分左右方向，武器、碰撞、爆炸和载具各有不同手感。强度可选 50%、75% 或 100%。
+- **陀螺仪瞄准**：用于自由瞄准和带瞄准镜的武器（默认关闭）。
+
+### 音频
+- **OpenAL Soft**，48 kHz：音效、对白和所有电台。
+- **User Tracks**：将 `.mp3`、`.ogg` 或 `.wav` 文件放入 `user/User Tracks/`。
+- **Walkman Mode（随身听）**：步行时也能听电台。
+
+### Debug Menu（`L3 + R3`）
+- 作弊、武器、载具、天气、时间、游戏速度，以及用于输入 PC 作弊码的键盘。
+- 101 个剧情任务、室内场景、35 个传送点和 31 个剧情角色皮肤。
+- **Freecam（自由镜头）**，用于拍照和录像：三脚架模式、24 种 CJ 姿势、缩放、镜头倾斜、慢动作和无界面画面。
+- **基准测试**：5 个固定场景，给出平均 FPS、1% low、游戏 / 渲染线程 / GPU 的每帧耗时、卡顿及其原因，以及限制帧率的因素。报告保存到 `carlnx_benchmark.txt`。
+- **Upscaler / Sharpening（超分 / 锐化）**（实验性，默认关闭）：AMD CAS、SGSR v1 和 FSR 1.0。HUD 和菜单始终保持完整分辨率。
+
+### 启动与关闭画面
+- 街机风格的**启动检查**会显示主机、固件、游戏文件和声音输出。10 秒后自动继续，也可按 `A` / `+`。按 `L3 + R3` 可打开声音测试。
+- 如果缺少重要文件，警告画面会列出文件名并发出提示音。
+- **关闭检查**会用约 2 秒显示已保存和已停止的项目，失败的项目以红色标出。
+
+### 诊断
+- **`user/carlnx.log`** 记录主机、设置、内存、性能、卡顿和错误，并保留之前四次运行的日志。
+- 崩溃时，日志会写入地址，开发者可用 `gta_sa.elf.symbols.txt` 查出对应位置。
+- 只读取频率。CarlNX 绝不会更改您的 `sys-clk` 设置。
+- 可选：通过 **SaltyNX** 0.7.0 或更高版本，在 Status Monitor 中实时显示 FPS 和分辨率。
+
+### 性能
+`v1.0.0-rc2` 内置基准测试在两台 Switch V2 上的结果，分辨率 1280×720，关闭 VSYNC 和帧率限制：
+
+| 平均 FPS | 掌机，1020 / 307 / 1331 MHz，SGSR v1 | 底座，1020 / 768 / 1600 MHz，AMD CAS |
+| :--- | ---: | ---: |
+| Grove Street | 57.9 | 55.9 |
+| Vinewood | 42.9 | 41.4 |
+| Downtown Los Santos | 47.3 | 52.7 |
+| Gant Bridge | 86.6 | 80.2 |
+| Las Venturas Strip | 37.8 | 32.7 |
+
+频率依次为 CPU / GPU / 内存。大多数地方的瓶颈在 CPU，因此降低分辨率或使用超分的帮助可能不如预期。想要帧率平稳，请将帧率限制设为 30。
+
+---
+
+## 操作
+
+| 按键 | 功能 |
+| :--- | :--- |
+| `L3 + R3` | 打开或关闭 Debug Menu |
+| 步行时 `ZL` / `ZR` | 瞄准 / 开火 |
+| 驾驶时 `ZL` / `ZR` | 刹车和倒车 / 加速 |
+| 驾驶时 `L` / `R` / `L + R` | 向左看 / 向右看 / 向后看 |
+| 驾驶时 `A` | 手刹 |
+
+以上是 MODERN 布局的默认按键，可在 `Options → Controller Setup → Redefine Controls` 中更改。
+
+<details>
+<summary><b>Freecam 操作</b></summary>
+
+从 `Debug Menu → FREECAM` 启动。
+
+| 按键 | 功能 |
+| :--- | :--- |
+| `MINUS` | 在移动镜头和操控 CJ（三脚架）之间切换 |
+| `R3` | 三脚架模式下，镜头持续对准 CJ |
+| `X` | 时间：1.0x、0.5x、0.25x、静止 |
+| `Y` | 隐藏或显示界面 |
+| `D-pad ←/→` | 上一个 / 下一个 CJ 姿势 |
+| `D-pad ↑/↓` | 缩放 |
+| `L + D-pad ←/→` | 旋转 CJ |
+| `L + D-pad ↑/↓` | 逐步调整姿势动作 |
+| `R + D-pad ←/→` | 倾斜镜头 |
+| `R + D-pad ↑/↓` | 暂停或循环姿势 / 重置缩放和倾斜 |
+
+</details>
+
+---
+
+## settings.ini
+
+`sdmc:/switch/CarlNX/user/settings.ini` 在首次启动时创建。其中大多数设置也可在游戏菜单中更改。请仅在游戏关闭时编辑此文件。
+
+| 设置 | 默认值 | 可用值 |
+| :--- | :---: | :--- |
+| `SaltyNXOverlay` | `0` | `1` 将 FPS 和分辨率发送到 Status Monitor，需要 SaltyNX 0.7.0 或更高版本。来自 `v0.8.0` 或更早版本的文件可能仍为 `1` |
+| `Renderer` | `gles2` | OpenGL ES，Switch 版唯一的渲染器，请保持不变 |
+| `StreamingBudgetMB` | `0` | 用于加载游戏世界的内存。`0` 为自动（最多 128 MB）；`50`–`256` 为手动设置 |
+| `VSync` | `1` | `0` 为关闭 |
+| `FrameLimit` | – | 由 `Options → Display → Advanced → Frame Limiter` 写入，初始为 30。请在菜单中更改，不要在此处修改 |
+| `FXAA` | `0` | `1` 开启边缘平滑 |
+| `Vibration` | `1` | `0` 关闭 HD 震动 |
+| `VibrationStrength` | `75` | `50`、`75` 或 `100` |
+| `ControllerLayout` | `0` | `0` 为 MODERN，`1` 为 PS2 CLASSIC |
+| `StickDeadzone` | `14` | `6`–`30`（%） |
+| `CameraSensitivity`、`AimSensitivity` | `100` | `50`–`200`（%） |
+| `GyroAim` | `0` | `1` 开启陀螺仪瞄准 |
+| `GyroSensitivity` | `100` | `50`–`300`（%） |
+| `GyroInvertY` | `0` | `1` 上下反转 |
+| `ShowFPS` | `1` | `0` 隐藏 FPS 计数器，并停止在 `carlnx.log` 中记录性能。反馈问题时请保持开启 |
+| `DbgUpscaler` | `0` | `0` 关闭实验性超分，例如在它引发问题时 |
+
+---
+
+## 故障排除与常见问题
+
+### 游戏在主菜单崩溃，日志中有 `pread failed on AUDIO\SFX\GENRL`
+CarlNX 找到了声音文件，但无法读取。常见原因：
+- `audio` 文件夹已损坏：复制中断，或 SD 卡有错误
+- 文件来自精简版、重新打包版、Mod 版或其他版本的游戏
+- `audio/CONFIG` 和 `audio/SFX` 来自两份不同的游戏
+
+**核对以下大小**（在 Windows 中：右键单击文件 → 属性 → “大小”，而不是“占用空间”）：
+
+| 纯净 PC v1.0 文件 | 准确大小 |
+| :--- | ---: |
+| `audio/SFX/GENRL` | 25,170,572 字节（24.0 MB） |
+| `audio/CONFIG/BankLkup.dat` | 8,520 字节（8.32 KB） |
+| `audio/CONFIG/BankSlot.dat` | 216,902 字节（211 KB） |
+| `audio/CONFIG/PakFiles.dat` | 468 字节 |
+
+**解决方法：**
+1. 删除整个 `sdmc:/switch/CarlNX/audio/` 文件夹。存档在 `user/` 中，不受影响。
+2. 从纯净的 PC v1.0 重新复制完整的 `audio` 文件夹。不要混用不同来源的文件。
+3. 安全弹出存储卡，然后核对卡上文件的大小。
+4. 如果大小正确但错误仍然出现，很可能是存储卡的问题。请备份数据、检查卡是否有错误，然后格式化为 **FAT32**，或换一张卡再试。
+
+### 游戏一启动就关闭，或内存不足
+您可能是从相册启动的。请使用 [Title Takeover](#启动游戏)。
+
+### 启动画面显示 `CAUTION : BOOT ERROR`
+缺少游戏文件，画面上会列出文件名。请从纯净的 PC v1.0 文件夹将它们复制到 `sdmc:/switch/CarlNX/`。
+
+### 没有声音，或电台无声
+请确认 `audio/streams` 中有全部 16 个文件，且 `audio` 文件夹至少有 2.4 GB。精简版常常缺少电台和对白。
+
+### 可以使用 Mod 吗？
+请先用纯净文件确认游戏能正常运行。之后：
+- **替换文件类 Mod**（`gta3.img`、贴图、数据、`.gxt` 文本）可能可用，风险自负。请不要反馈使用 Mod 时出现的问题。
+- Windows 版的 **CLEO、ModLoader 和 ASI** 插件无法在 Switch 上运行。独立的实验性项目 [CarlNX-Mods](https://github.com/Holymagi/CarlNX-Mods)（与 FuraHan 合作）提供它们的 ARM64 版本。每个 Mod 包只适用于其对应的那个 CarlNX 版本。
+
+### 已知问题
+- 首次进入某个区域时，可能会因准备新的着色器和贴图而短暂卡顿。
+- 在 Freecam 的三脚架模式下，无法使用狙击枪、火箭筒和相机；CJ 走远后，远处细节会减少。
+- 在飞行过场动画中用 Debug Menu 炸毁客机，可能会锁住 HUD 和 `+` 键，直到其他活动将其重置。
+- SGSR v1 和 FSR 1.0 尚未在底座模式下测试。
+
+---
+
+## 反馈问题
+
+请先搜索[已有的 issue](https://github.com/Holymagi/CarlNX/issues)，没有的话再新建，并提供：
+
+1. **以附件形式上传 `sdmc:/switch/CarlNX/user/carlnx.log`，这是必需的。** 每次启动都会生成新日志，因此请在再次打开游戏前先复制它。如果已经打开过，请附上 `carlnx.prev.log`。
+2. CarlNX 版本、Switch 机型、固件和 Atmosphère 版本，掌机还是底座模式，以及是否超频。
+3. 您做了什么、预期结果和实际结果。照片或短视频会很有帮助。
+4. 性能问题请附上 `carlnx_benchmark.txt`；崩溃问题请同时附上 `sdmc:/atmosphere/crash_reports/` 中的报告。
+
+> [!CAUTION]
+> **切勿在 issue、评论或 pull request 中提及、链接或分享游戏下载网站、重新打包版或游戏文件。** 此类内容会被删除。我们只为纯净的 PC v1.0 提供支持。
+
+---
+
+## 从源码编译
+
+安装 devkitPro 以及 `switch-dev`、`switch-sdl2`、`switch-mesa`、`switch-openal`、`switch-libvorbis`、`switch-libpng`、`switch-libjpeg-turbo` 和 `switch-zlib`。然后在 devkitPro 终端中运行：
 
 ```bash
 export PKG_CONFIG_LIBDIR=/opt/devkitpro/portlibs/switch/lib/pkgconfig
@@ -214,134 +327,85 @@ cmake -G "Unix Makefiles" -S port/linux -B build/switch \
   -DGTASA_PORT_MOVIES=plmpeg \
   -DGTASA_PORT_AUDIO=openal \
   -DGTASA_PORT_USERTRACKS=drmp3 \
-  -DCARLNX_BETA_BUILD=ON \
-  -DGTASA_NRO_VERSION=1.0.0-rc2
+  -DCARLNX_BETA_BUILD=OFF \
+  -DGTASA_NRO_VERSION=1.0.0
 
 cmake --build build/switch --target gta_sa_nro -j$(nproc)
 ```
 
-输出文件：`build/switch/gta_sa.nro`。代码规范与 PR 指南请参阅 [`CONTRIBUTING.md`](CONTRIBUTING.md)。
+生成的文件为 `build/switch/gta_sa.nro`。
+
+| 文件夹 | 内容 |
+| :--- | :--- |
+| `src/Game/` | 游戏代码（C++98），Switch 相关改动位于 `#ifdef __SWITCH__` 内 |
+| `port/linux/platform/` | 平台层。`libnx` 调用集中在 `switch_boot.c`、`switch_diag.c` 等 C11 文件中 |
+| `port/linux/renderer/` | OpenGL ES 渲染器 |
+| `tools/installer/` | PC 安装器（Python） |
+
+提交 pull request 前，请先阅读 [`CONTRIBUTING.md`](CONTRIBUTING.md)。
 
 ---
 
-## 🧩 Mod 支持常见问题
-- **手动替换文件类 Mod 可用吗？**
-  **可用。** 在拷贝到 Switch 前直接修改 PC v1.0 的 `models/gta3.img`、贴图、数据或 `.gxt` 语言包即可生效。*（重度 Mod 需自担风险，通常帧率在 38–45 FPS 左右。）*
-- **支持 CLEO 和 ModLoader（`.asi`）吗？**
-  **积极开发 / 实验性支持。** 标准 Windows x86 `.asi` 无法直接在 Switch 运行；独立项目 [`CarlNX-Mods`](https://github.com/Holymagi/CarlNX-Mods) 与 **FuraHan** 合作提供原生 ARM64 **Ultimate ASI Loader**（`CarlNX-ASI.nro`）、沙盒 **CLEO5** 与 **ModLoader**。使用前请务必备份存档并确保符号表版本匹配。
+## 校验和
 
----
-
-## 🛡️ 杀软说明与 SHA-256 校验
-
-### `v0.9.1 BETA` 二进制文件（当前版本）
-| 文件（`v0.9.1 BETA`） | 大小 | SHA-256 |
-| :--- | :---: | :--- |
-| `gta_sa.nro` | `12.99 MiB`（`13,622,385` 字节） | `a7c5e079ae1bdf52c1457d0310355b8328feffe2cad1089a8ac042132bd6cd4d` |
-| `gta_sa.elf.symbols.txt` *（用于崩溃报告与 Mod，游玩时不需要）* | `2.80 MiB`（`2,941,059` 字节） | `683779fb757cae584b02fcb9c17a6c95d9517c12c5ffb50eee29f1852a3d197f` |
+`gta_sa.nro` 和 `gta_sa.elf.symbols.txt` 的大小与 SHA-256 见 [v1.0.0 发布页](https://github.com/Holymagi/CarlNX/releases/tag/v1.0.0)。符号文件只在分析崩溃报告和使用 Mod 时需要。
 
 <details>
-<summary><b>v0.8.1 BETA PC 图形安装器校验值与杀软误报说明（点击展开）</b></summary>
+<summary><b>PC 安装器（v0.8.1）校验和与杀毒软件说明</b></summary>
 
-> [!NOTE]
-> **`CarlNX_Installer` 误报说明：** Windows 安装器采用 **PyInstaller `--onedir --noupx`** 打包，因开源项目未购买商业代码签名证书，少数启发式杀毒引擎可能出现误报（在 Windows Defender、BitDefender、CrowdStrike、Avast、AVG、ClamAV 等主流引擎中均无报毒）。您随时可以直接审查或运行 Python 源码：[`tools/installer/carlnx_installer.py`](tools/installer/carlnx_installer.py)。
+Windows 安装器是开源的，使用 PyInstaller 打包，没有数字签名，因此部分杀毒软件可能会误报。您可以自行查看或运行源代码：[`tools/installer/carlnx_installer.py`](tools/installer/carlnx_installer.py)。
 
-| 文件（`v0.8.1 BETA`） | 大小 | SHA-256 |
-| :--- | :---: | :--- |
-| `CarlNX_v0.8.1_BETA.zip` *（完整包）* | `21.98 MiB` | `876af8862d256cc8588f73f7ea271c4ca3419f00aadd3c77a210ab758308ada3` |
-| `CarlNX_Installer_v0.8.1_win64.zip` | `15.53 MiB` | `c8bc40bd0c40f0950d0fe6ea80789f7efa04cbb3671e7fe7f0439238fc233948` |
-| `CarlNX_Installer.exe` | `3.36 MiB` | `1bbccceb4ae53cf48f8e878eb18ec9b0db78a8ddc9bc82d1db9d66b2fbacf5f1` |
-| `gta_sa.nro` *（v0.8.1）* | `12.77 MiB` | `c85fb50cc464f137fd0fa674588485a939265b43416a0e0308302beb3c814285` |
-| `gta_sa.elf.symbols.txt` *（v0.8.1，Mod 用）* | `2.78 MiB` | `6096ec7edf5d720c5b7cb8c37f2847977e6cb2f933ef2f4724f2a3777b8af8b6` |
+| 文件 | 大小 | SHA-256 |
+| :--- | ---: | :--- |
+| `CarlNX_v0.8.1_BETA.zip` | 21.98 MiB | `876af8862d256cc8588f73f7ea271c4ca3419f00aadd3c77a210ab758308ada3` |
+| `CarlNX_Installer_v0.8.1_win64.zip` | 15.53 MiB | `c8bc40bd0c40f0950d0fe6ea80789f7efa04cbb3671e7fe7f0439238fc233948` |
+| `CarlNX_Installer.exe` | 3.36 MiB | `1bbccceb4ae53cf48f8e878eb18ec9b0db78a8ddc9bc82d1db9d66b2fbacf5f1` |
 
 </details>
 
 ---
 
-## 🐞 已知问题
-- 快速传送或在旧金山高速驾驶时偶尔因 Mesa/nouveau 纹理上传出现轻微卡顿（已通过上传缓冲池、纹理复用和 128 MB 流式预算显著缓解）。
-- 自由视角三脚架模式下，狙击枪、RPG 与照相机因依赖第一人称视角而无法使用；CJ 离三脚架过远时远处细节会自然降低。
-- 飞行过场动画期间若通过调试菜单炸毁客机，可能导致 HUD 和 Start 键暂时锁定，需进入其他活动重置。
-- 实验性超分尚未在底座模式下测试，包括启用超分时插入或拔出底座。如遇问题，请在 `settings.ini` 中设置 `DbgUpscaler=0`。
-- `CarlNX-Mods` 为实验性功能，需要匹配对应版本的符号文件。
+## 路线图
+
+- **`v1.0.1`**：支持中文、日文和韩文文本
+- **`v1.2.0`**：可选的 PlayStation 2 菜单风格
+- **研究中**：`deko3d` 渲染器、Opus 格式的 User Tracks，以及更多 CarlNX-Mods 工具
+
+以往版本的更新内容见[发布页](https://github.com/Holymagi/CarlNX/releases)。
 
 ---
 
-## 🛠️ 开发路线图
+## 社区与致谢
 
-### 进行中与后续计划
-- **`v0.9.1 BETA`（更流畅的运行、启动自检与实验性超分）— `v1.0.0` 之前的最后一次功能更新**
-  - [x] **着色器与纹理预备**：85 个内置着色器、玩家专属着色器列表，以及用于减少卡顿的小纹理储备
-  - [x] **街机风格启动自检**：主机与游戏文件检查、声音测试，以及带蜂鸣的缺失文件警告画面
-  - [x] **实验性超分（默认关闭）**：调试菜单中的 AMD CAS、SGSR v1 与 FSR 1.0 *（受 Tegra X1 硬件限制，明确跳过帧生成 FG）*
-  - [x] **功能冻结**：从现在到 `v1.0.0` 只修复 Bug
-- **`v1.0.0 RC1 – RC3`（发布候选版）**
-  - [ ] **两个小选项（测试中）**：`Options → Display → Advanced` 中的 `VSYNC`，以及调试菜单中用于 SGSR v1 与 FSR 1.0 的 `Upscaler Mode`（QUALITY 67% / BALANCED 59% / PERF 50% / ULTRA 33%）
-  - [ ] **全机型实机压力测试与 QA**：Switch V1/V2/Lite/OLED 长时间测试、主线任务、小游戏、休眠唤醒与 PC v1.0 存档兼容性验证
-  - [ ] **仅修复严重阻塞 Bug**：稳定收敛，不再改动底层架构
-- **`v1.0.0 Stable`（首个正式稳定版）**
-  - [ ] **正式稳定版原生移植**：最终稳定版 `gta_sa.nro`、BYOA 安装器与正式发布预告片
-  - [ ] **官方 `CarlNX-Mods` 配套生态**：与 **FuraHan** 联合推出原生 ARM64 沙盒 **CLEO5**、**ModLoader** 与 **Ultimate ASI Loader**
-- **`v1.0.0` 之后（`v1.0.1` / `v1.2.0` 与长期探索）**
-  - [ ] **`v1.0.1`**：`CText` 支持 UTF-8/GBK 中日韩多语言 + 动态 TTF 字体图集（`stb_truetype` / FreeType）
-  - [ ] **`v1.2.0`**：完整 C++98 安全移植 **PlayStation 2 菜单风格** 与显示设置界面
-  - [ ] **长期研究**：评估 **`deko3d`** 图形后端迁移、**Opus** 自定义音乐编码及扩展 Mod 工具链
+- **Discord**（Ganton Project / NS3DX+ / CarlNX）：[discord.gg/zmZqHVWUhZ](https://discord.gg/zmZqHVWUhZ)
+- **WhatsApp**：[群组](https://chat.whatsapp.com/LQ6Cns1es4vDcpIZIrSj9H) • [频道](https://whatsapp.com/channel/0029VbEK9YIJJhzdSMyR4B3L)
+- **捐赠**（自愿）：[Tako](https://tako.id/hananookleafproject/gift)。CarlNX 永远免费。
 
-<details>
-<summary><b>已完成历史版本（v0.2.0 – v0.9.0 RC）</b></summary>
+### 团队
+- **Kishishako Magi / Holymagi（MoeDev / Project Ganton）** — 主开发者，负责 Switch 移植与维护
+- **[FuraHan](https://github.com/FuraHan)（NS3DX+）** — 联合开发与测试（GInput、来自 `Fura3DXPlus` 的诊断日志参考、CarlNX-Mods）
+- **测试者与社区** — Poro、Makiii、wwwwwe4331、Young Fellas、Rain（`rainftp`）、multifucctional、TwinFauza、StevensND（SaltyNX 自制软件叠加层参考）、Maulana Alif Ramadhan（已在 CarlNX 上测试的印尼语 GXT Mod），以及 Ganton Project / NS3DX+ / CarlNX 社区的每一位成员
+- **Claude** 和 **Gemini** — AI 贡献者（代码、调试、日志分析和文档）
 
-- [x] **`v0.9.0 RC`**：带自动识别的手柄设置界面、双频段与立体声 HD 震动（`VIBRATION STRENGTH`）、自由视角摄影与录像模式（24 个原版 CJ 姿势），以及带只读遥测的 5 场景基准测试
-- [x] **`v0.8.1 BETA`**：16:9 宽屏比例修复、扩展调试菜单（101 任务、31 剧情皮肤、室内、35 传送点、Freecam）、128 MB 流式内存与纹理复用、秒退 HOME 菜单、5 份日志轮转与可选 `CarlNX-Mods` 安装支持
-- [x] **`v0.8.0 BETA`**：步行/载具独立改键、可选六轴陀螺仪瞄准、Mesa 64 KB 上传缓冲池与手柄断连/生命周期修复
-- [x] **`v0.7.0 BETA`**：Core-2 非阻塞日志与崩溃偏移、`pl_mpeg` 片头视频（0 丢帧）、跳跳车 30 FPS 缓存、`48000 Hz` OpenAL 封装、非阻塞换台、`swkbd` 作弊码键盘与 `SPAWNER` 分页
-- [x] **`v0.6.0 BETA`**：双栏调试/作弊菜单、换肤器、随身听模式、掌机原生触屏、`ES2Shader::Select()` 越界修复与 NRO 转 NSP 指南
-- [x] **`v0.5.0 BETA`**：室内静音卡顿修复、`alsoft.ini`、`MODERN`/`PS2 CLASSIC` 切换、SaltyNX 遥测与 `--onedir` 安装器
-- [x] **`v0.2.0 – v0.4.1 BETA`**：Switch 实机启动、8 槽原子存档、OpenAL Soft + Vorbis、`dr_mp3`、Kenney 图标、HD 震动、稳定 `cdstream` 与双语图形安装器
-
-</details>
+### 使用的项目
+- **[Almamu/sa_modern](https://github.com/Almamu/sa_modern)** — GTA: San Andreas PC v1.0 反编译项目
+- **devkitPro / libnx** — Switch 自制软件工具链
+- **OpenAL Soft** — 音频
+- **[pl_mpeg](https://github.com/phoboslab/pl_mpeg)**（Dominic Szablewski）— 片头视频
+- **dr_mp3**（mackron）— MP3 格式的 User Tracks
+- **[AMD FidelityFX](https://github.com/GPUOpen-Effects) CAS 与 FSR 1.0**（MIT）、**[Snapdragon GSR](https://github.com/SnapdragonGameStudios/snapdragon-gsr)**（Qualcomm，BSD-3-Clause）— 超分着色器（[许可证](docs/third-party.md)）
+- **[MasaGratoR](https://github.com/masagrator)** — SaltyNX 与 Status Monitor
+- **[Kenney](https://kenney.nl/assets/input-prompts)** — Switch 按键图标（CC0）
+- **[Jetpack Downgrader](https://github.com/Zalexanninev15/Jetpack-Downgrader/releases)** — PC v1.0 降级工具（仅提供链接，未内置）
 
 ---
 
-## 🐛 问题反馈
-提交崩溃、卡顿或音频问题时，请附上：
-1. Switch 机型、系统/大气层版本、microSD 卡信息及频率配置（默认或超频）。
-2. 清晰的复现步骤。
-3. `sdmc:/switch/CarlNX/user/` 下的 `carlnx.log`（崩溃时附上 `carlnx.prev.log` 与大气层崩溃日志），性能问题可附带 `sdmc:/switch/CarlNX/carlnx_benchmark.txt`。
+## 许可证
 
----
+CarlNX 平台层（`port/linux/`）、构建脚本、安装器和文档：**Copyright © 2026 Kishishako Magi / Holymagi (Project Ganton)**。引擎基于 [Almamu/sa_modern](https://github.com/Almamu/sa_modern) 及其贡献者的成果。
 
-## 🤝 社区、支持与致谢
+此处所有原创源代码和工具均为自由软件，采用 **GNU 通用公共许可证 v3.0 或更高版本**（`GPL-3.0-or-later`）。见 [LICENSE](LICENSE)。
 
-欢迎 **实机测试者** 与 **C++ / Switch 自制软件开发者** 加入！提交 PR 前请先阅读 [`CONTRIBUTING.md`](CONTRIBUTING.md)。
-
-- **配套 OTA 更新中心（`GantonLauncher`）**：[https://github.com/Holymagi/GantonLauncher](https://github.com/Holymagi/GantonLauncher)
-- **Discord** *（Ganton Project / NS3DX+ / CarlNX）*：[https://discord.gg/zmZqHVWUhZ](https://discord.gg/zmZqHVWUhZ)
-- **WhatsApp 群组**：[https://chat.whatsapp.com/LQ6Cns1es4vDcpIZIrSj9H](https://chat.whatsapp.com/LQ6Cns1es4vDcpIZIrSj9H)
-- **WhatsApp 频道**：[https://whatsapp.com/channel/0029VbEK9YIJJhzdSMyR4B3L](https://whatsapp.com/channel/0029VbEK9YIJJhzdSMyR4B3L)
-- **自愿赞助（Tako）**：[https://tako.id/hananookleafproject/gift](https://tako.id/hananookleafproject/gift) — 支持 **印尼及国际支付**（银行卡、QRIS、电子钱包）*（完全自愿 — CarlNX 永远免费开源）*
-
-### 致谢
-- **[Almamu/sa_modern](https://github.com/Almamu/sa_modern)** — GTA: San Andreas PC v1.0 上游 C++ 反编译项目
-- **devkitPro / libnx** — Nintendo Switch 自制工具链
-- **OpenAL Soft** — 音频播放后端
-- **[pl_mpeg](https://github.com/phoboslab/pl_mpeg) (Dominic Szablewski)** — MIT 单头文件 MPEG-1/MP2 片头视频解码器
-- **[MasaGratoR](https://github.com/masagrator)** — SaltyNX 与 Status Monitor Overlay 协议
-- **[AMD FidelityFX](https://github.com/GPUOpen-Effects) CAS 与 FSR 1.0**（`MIT`）和 **[Snapdragon GSR](https://github.com/SnapdragonGameStudios/snapdragon-gsr)（Qualcomm）**（`BSD-3-Clause`）— 实验性超分所用着色器（[`docs/third-party.md`](docs/third-party.md)）
-- **[Kenney](https://kenney.nl/assets/input-prompts)** — Nintendo Switch 按键图标（`CC0`）
-- **dr_mp3 (mackron)** — 自定义音乐 MP3 单头文件解码器
-- **[Jetpack Downgrader](https://github.com/Zalexanninev15/Jetpack-Downgrader/releases)** — 开源补丁式 PC v1.0 降级工具（仅外链推荐，未内置）
-- **Kishishako Magi / Holymagi (MoeDev / Project Ganton)** — 主开发者、Switch 平台移植与维护
-- **[FuraHan](https://github.com/FuraHan) (NS3DX+)** — 联合开发与实机测试（GInput、日志参考与 **`CarlNX-Mods`** ARM64 移植）
-- **测试者与社区成员** — **Poro**、**Makiii**、**wwwwwe4331**、**Young Fellas**、**Rain (`rainftp`)**、**multifucctional**、**TwinFauza**、**StevensND**、**Maulana Alif Ramadhan** 及 Ganton Project / NS3DX+ / CarlNX 社区全体成员
-- **Claude** — AI 贡献者（移植、架构、排错与代码协助）
-- **Gemini** — AI 贡献者（排错、遥测日志分析、版本规划与文档撰写）
-
----
-
-## 📄 许可证
-
-- **CarlNX (Project Ganton)** Nintendo Switch 平台层（`port/linux/`）、构建脚本、BYOA 安装器（`tools/installer/`）与文档：
-  **Copyright © 2026 Kishishako Magi / Holymagi (Project Ganton)**
-- **上游引擎基础（`sa_modern`）**：基于 **[Almamu/sa_modern](https://github.com/Almamu/sa_modern)** 及其贡献者。
-
-本仓库所有原创源码与工具均依据 **GNU General Public License v3.0 or later (`GPL-3.0-or-later`)** 协议开源 — 详见 [LICENSE](LICENSE)。本许可证不包含 Rockstar Games / Take-Two Interactive 的任何原始游戏资产（**严格 BYOA**），第三方库与素材保留其各自原有许可证。
+本许可证**不**涵盖：
+- **Grand Theft Auto: San Andreas。** 游戏及其可执行文件、数据和音频归 Rockstar Games 与 Take-Two Interactive 所有，本仓库不包含其中任何内容。
+- **第三方库、工具和素材**，它们沿用各自的许可证。
