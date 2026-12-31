@@ -33,7 +33,7 @@
     <img src="https://img.shields.io/badge/Discord-Сообщество-5865F2?style=for-the-badge&logo=discord&logoColor=white" alt="Discord">
   </a>
   <a href="https://tako.id/hananookleafproject/gift">
-    <img src="https://img.shields.io/badge/Поддержать-Tako-FF5E5B?style=for-the-badge&logo=heart&logoColor=white" alt="Поддержать на Tako">
+    <img src="https://img.shields.io/badge/Support-Tako%20(Worldwide%20%2F%20PayPal)-FF5E5B?style=for-the-badge&logo=heart&logoColor=white" alt="Support on Tako (Worldwide & Indonesia)">
   </a>
 </p>
 
@@ -378,7 +378,7 @@ cmake --build build/switch --target gta_sa_nro -j$(nproc)
 
 - **Discord** (Ganton Project / NS3DX+ / CarlNX): [discord.gg/zmZqHVWUhZ](https://discord.gg/zmZqHVWUhZ)
 - **WhatsApp**: [группа](https://chat.whatsapp.com/LQ6Cns1es4vDcpIZIrSj9H) • [канал](https://whatsapp.com/channel/0029VbEK9YIJJhzdSMyR4B3L)
-- **Пожертвования** (по желанию): [Tako](https://tako.id/hananookleafproject/gift). CarlNX всегда будет бесплатным.
+- **Пожертвования** (необязательно): [Tako](https://tako.id/hananookleafproject/gift) — работает по всему миру, не только в Индонезии (поддерживаются международные платежи через PayPal и Visa/Mastercard через PayPal, а также локальные кошельки и QRIS). CarlNX всегда будет бесплатным.
 
 ### Команда
 - **Kishishako Magi / Holymagi (MoeDev / Project Ganton)** — ведущая разработка, порт на Switch и поддержка

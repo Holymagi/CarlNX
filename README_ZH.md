@@ -33,7 +33,7 @@
     <img src="https://img.shields.io/badge/Discord-加入社区-5865F2?style=for-the-badge&logo=discord&logoColor=white" alt="Discord">
   </a>
   <a href="https://tako.id/hananookleafproject/gift">
-    <img src="https://img.shields.io/badge/赞助支持-Tako-FF5E5B?style=for-the-badge&logo=heart&logoColor=white" alt="Tako 赞助">
+    <img src="https://img.shields.io/badge/Support-Tako%20(Worldwide%20%2F%20PayPal)-FF5E5B?style=for-the-badge&logo=heart&logoColor=white" alt="Support on Tako (Worldwide & Indonesia)">
   </a>
 </p>
 
@@ -378,7 +378,7 @@ Windows 安装器是开源的，使用 PyInstaller 打包，没有数字签名�
 
 - **Discord**（Ganton Project / NS3DX+ / CarlNX）：[discord.gg/zmZqHVWUhZ](https://discord.gg/zmZqHVWUhZ)
 - **WhatsApp**：[群组](https://chat.whatsapp.com/LQ6Cns1es4vDcpIZIrSj9H) • [频道](https://whatsapp.com/channel/0029VbEK9YIJJhzdSMyR4B3L)
-- **捐赠**（自愿）：[Tako](https://tako.id/hananookleafproject/gift)。CarlNX 永远免费。
+- **捐赠支持**（可选）：[Tako](https://tako.id/hananookleafproject/gift) — 支持全球用户，不限于印度尼西亚（支持国际 PayPal 以及通过 PayPal 使用 Visa/Mastercard，也支持印尼及地区电子钱包与 QRIS）。CarlNX 将永久免费。
 
 ### 团队
 - **Kishishako Magi / Holymagi（MoeDev / Project Ganton）** — 主开发者，负责 Switch 移植与维护
