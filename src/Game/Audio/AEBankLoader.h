@@ -100,6 +100,15 @@ public:
     char *GetBankSlotBuffer(UInt16 BankSlotID, UInt32 *pNumBytes);
     float GetSoundHeadroom(UInt16 SoundID, Int16 BankSlotID);
     void UpdateVirtualChannels(tVirtualChannelSettings *pSettings, Int16 *pSoundLengths, Int16 *pLoopTimes);
+#ifdef __SWITCH__
+    // the bank a slot holds, for the log; -1 for none
+    Int16 GetBankInSlot(Int16 BankSlotID)
+    {
+        if (!m_bInitialised || BankSlotID < 0 || BankSlotID >= m_nBankSlotCount)
+            return -1;
+        return m_pBankSlotData[BankSlotID].Bank;
+    }
+#endif
 
 protected:
     tBankLookup *GetBankLookup(UInt16 BankID);

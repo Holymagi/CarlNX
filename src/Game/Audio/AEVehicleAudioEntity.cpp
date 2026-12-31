@@ -34,6 +34,8 @@
 #include "../Core/ModelIds.h"
 #include "../Control/replay.h"
 #ifdef __SWITCH__
+#include "AEAudioEnvironment.h"
+#include "CarlNXAudioStats.h"
 #include "CarlNXWalkman.h"
 #endif
 
@@ -4515,6 +4517,35 @@ float CAEVehicleAudioEntity::GetVehicleNonDriveWheelSkidValue(CVehicle *pVehicle
 // clock, PC's frame at its 25 fps, so at 25 fps nothing changes
 #define AE_RAIN_HIT_FRAME_MS 40
 
+#ifdef __SWITCH__
+// CarlNX v1.0.0: in the rain in a busy street the drops still took most of the 47 channels, from the steps, the engines
+// and the voices. Past 30 m the distance alone takes 40 dB off a drop, against the rain's own loops at the volume the
+// drop starts from, so those can't be heard and aren't played. The rest are held to a number, with a few kept for the
+// vehicles right by the camera. A drop lasts about 0.45 s and a vehicle has 8 a second, so one has 3 or 4 at a time
+#define AE_RAIN_HIT_MAX_DISTANCE 30.0f
+#define AE_RAIN_HIT_NEAR_DISTANCE 12.0f
+#define AE_RAIN_HIT_MAX_SOUNDS 12
+#define AE_RAIN_HIT_MAX_SOUNDS_NEAR 20
+
+static bool IsRainHitWorthPlaying(CEntity *pEntity)
+{
+    CVector vRelativePosition;
+
+    CAEAudioEnvironment::GetPositionRelativeToCamera(&vRelativePosition, pEntity);
+    const float fDistance = vRelativePosition.Magnitude();
+
+    if (fDistance > AE_RAIN_HIT_MAX_DISTANCE ||
+        AESoundManager.CountSoundsOfThisEvent(AUDIO_EVENT_RAIN_COLLISION) >=
+            (fDistance < AE_RAIN_HIT_NEAR_DISTANCE ? AE_RAIN_HIT_MAX_SOUNDS_NEAR : AE_RAIN_HIT_MAX_SOUNDS))
+    {
+        g_carlNXAudioStats.m_nRainSkipped++;
+        return false;
+    }
+    g_carlNXAudioStats.m_nRainDrops++;
+    return true;
+}
+#endif
+
 void CAEVehicleAudioEntity::ProcessRainOnVehicle(cVehicleParams &VehicleParams)
 {
     float fVolume;
@@ -4536,6 +4567,11 @@ void CAEVehicleAudioEntity::ProcessRainOnVehicle(cVehicleParams &VehicleParams)
         if (m_nRainHitCount >= AE_VEHICLE_RAIN_MAX_COUNT)
         {
             m_nRainHitCount = 0;
+
+#ifdef __SWITCH__
+            if (!IsRainHitWorthPlaying(m_pGameEntity))
+                return;
+#endif
 
             RandomRainSample =
                 CAEAudioUtility::GetRandomNumberInRange(SND_GENRL_RAIN_RAINCAR01, SND_GENRL_RAIN_RAINCAR04);

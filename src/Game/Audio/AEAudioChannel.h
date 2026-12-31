@@ -55,6 +55,16 @@ public:
     Bool8 SetReverbAndDepth(Int8 Reverb, Int32 Depth);
     void UpdateEnvironmentWithSoundType(Bool8 bSomething);
     void SetFlags(UInt32 dwFlags) { m_dwFlags = dwFlags; }
+#ifdef __SWITCH__
+    // the volume the buffer has now, in dB: a fade can hold it away from GetVolume's, which is the one asked for
+    float GetBufferVolume()
+    {
+        LONG Volume = DSBVOLUME_MIN;
+        if (m_pDirectSoundBuffer)
+            m_pDirectSoundBuffer->GetVolume(&Volume);
+        return Volume * 0.01f;
+    }
+#endif
 
 protected:
     void UpdateStatus();

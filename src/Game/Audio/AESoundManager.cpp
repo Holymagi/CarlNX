@@ -6,6 +6,9 @@
 #include "../Core/Camera.h"
 #include "../Core/Entity.h"
 #include "../Core/Timer.h"
+#ifdef __SWITCH__
+#include "CarlNXAudioStats.h"
+#endif
 
 static float AE_SLOW_MO_FREQ_SCALING_FACTOR = 0.5f;
 // the Doppler shift's shortest interval (CAESound::SetPosition, #4923): PC's 25 fps frame, 40 ms
@@ -751,6 +754,23 @@ void CAESoundManager::Service()
         if (m_VirtuallyPlayingSoundList[i].GetCurrentlyInUse())
         {
             m_VirtuallyPlayingSoundList[i].CalculateVolume();
+#ifdef __SWITCH__
+            // CarlNX v1.0.0: here the sound a bad volume comes from is known. Left alone it would also go ahead of every
+            // other sound below, where each is compared with it. An emitted volume that's bad is put right too, as the
+            // wind's and the city noise's are stepped from their last
+            if (CarlNXIsBadVolume(m_VirtuallyPlayingSoundList[i].m_ListenerVolume))
+            {
+                CarlNXLogBadVolume(CarlNXIsBadVolume(m_VirtuallyPlayingSoundList[i].m_EmittedVolume)
+                                       ? "sound's own volume"
+                                       : "sound's distance or headroom",
+                                   m_VirtuallyPlayingSoundList[i].m_ListenerVolume,
+                                   m_VirtuallyPlayingSoundList[i].GetBankSlotID(),
+                                   m_VirtuallyPlayingSoundList[i].GetSoundID());
+                if (CarlNXIsBadVolume(m_VirtuallyPlayingSoundList[i].m_EmittedVolume))
+                    m_VirtuallyPlayingSoundList[i].m_EmittedVolume = AE_VOLUME_SILENT;
+                m_VirtuallyPlayingSoundList[i].m_ListenerVolume = AE_VOLUME_SILENT;
+            }
+#endif
         }
     }
 
@@ -939,6 +959,22 @@ void CAESoundManager::Service()
 
     AEAudioHardware.Service();
 
+#ifdef __SWITCH__
+    int nSounds = 0, nChannels = 0;
+    for (i = 0; i < MAX_VIRTUAL_SOUNDS; i++)
+    {
+        if (m_VirtuallyPlayingSoundList[i].GetCurrentlyInUse())
+            nSounds++;
+    }
+    for (i = 0; i < m_AllocatedPhysicalChannels; i++)
+    {
+        if (m_PhysicallyPlayingSoundList[i].GetSoundReference() != -1)
+            nChannels++;
+    }
+    g_carlNXAudioStats.m_nSounds = MAX(g_carlNXAudioStats.m_nSounds, nSounds);
+    g_carlNXAudioStats.m_nChannels = MAX(g_carlNXAudioStats.m_nChannels, nChannels);
+#endif
+
     for (i = 0; i < MAX_VIRTUAL_SOUNDS; i++)
     {
         if (m_VirtuallyPlayingSoundList[i].GetCurrentlyInUse())
@@ -982,8 +1018,27 @@ CAESound *CAESoundManager::RequestNewSound(CAESound *pRequestedSound)
     if (i < MAX_VIRTUAL_SOUNDS)
         return &m_VirtuallyPlayingSoundList[i];
 
+#ifdef __SWITCH__
+    g_carlNXAudioStats.m_nRefused++;
+#endif
     return NULL;
 }
+
+#ifdef __SWITCH__
+Int16 CAESoundManager::CountSoundsOfThisEvent(tAudioEvent AudioEvent)
+{
+    Int16 nSounds = 0;
+
+    for (Int16 i = 0; i < MAX_VIRTUAL_SOUNDS; i++)
+    {
+        if (m_VirtuallyPlayingSoundList[i].GetCurrentlyInUse() &&
+            m_VirtuallyPlayingSoundList[i].GetAudioEvent() == AudioEvent)
+            nSounds++;
+    }
+
+    return nSounds;
+}
+#endif
 
 Int16 CAESoundManager::AreSoundsPlayingInBankSlot(Int16 BankSlotID)
 {

@@ -134,6 +134,8 @@ public:
     int GetPlayingTrackID();
 #ifdef __SWITCH__
     bool IsTrackLoading();
+    Int16 GetBankInSlot(Int16 BankSlotID);
+    void LogAudioStats();
 #endif
     void LoadSoundBank(UInt16 BankID, Int16 BankSlotID);
     Bool8 IsSoundBankLoaded(UInt16 BankID, Int16 BankSlotID);

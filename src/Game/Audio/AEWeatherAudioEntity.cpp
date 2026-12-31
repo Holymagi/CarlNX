@@ -19,6 +19,9 @@
 #include "../Core/player.h"
 #include "../Peds/PlayerPed.h"
 #include "../Vehicles/Vehicle.h"
+#ifdef __SWITCH__
+#include "CarlNXAudioStats.h"
+#endif
 
 // the weather's own tags for its sounds (CAESound::SetAudioEvent), which UpdateParameters tests: GameAudioEvents'
 // values, but not its names (AddAudioEvent's AUDIO_EVENT_THUNDER is one); real names unknown: named as Android's
@@ -44,6 +47,34 @@ CAETwinLoopSoundEntity CAEWeatherAudioEntity::m_sRainSoundR;
 // The float literals left bare in this file are tuning (forces, speeds, distances, times, scales) and arithmetic, most
 // used once with no meaning beyond it. Android's AEWeatherAudioEntity.cpp has 87 of their 87 values as literals too,
 // and no name is known for them, so they stay numbers (#4452).
+
+#ifdef __SWITCH__
+// CarlNX v1.0.0: nothing on PC starts the rain's loops again once one of their sounds is lost, so the rain stayed quiet
+// until the next shower. The pair is let go here, and Service starts a new one. Not more often than this, as the 300
+// sounds may all still be in use
+#define AE_RAIN_LOOP_RETRY_MS 500
+
+static void ForgetRainLoopsThatLostASound(CAETwinLoopSoundEntity &Left, CAETwinLoopSoundEntity &Right)
+{
+    static UInt32 s_nLastTime = 0;
+
+    if ((!Left.HasLostSound() && !Right.HasLostSound()) ||
+        CTimer::GetTimeInMilliseconds() - s_nLastTime < AE_RAIN_LOOP_RETRY_MS)
+        return;
+    s_nLastTime = CTimer::GetTimeInMilliseconds();
+
+    if (Left.HasLostSound())
+    {
+        Left.StopSoundAndForget();
+        g_carlNXAudioStats.m_nRainRestarts++;
+    }
+    if (Right.HasLostSound())
+    {
+        Right.StopSoundAndForget();
+        g_carlNXAudioStats.m_nRainRestarts++;
+    }
+}
+#endif
 
 void CAEWeatherAudioEntity::StaticReset()
 {
@@ -147,6 +178,9 @@ void CAEWeatherAudioEntity::Service()
     }
     else
     {
+#ifdef __SWITCH__
+        ForgetRainLoopsThatLostASound(m_sRainSoundL, m_sRainSoundR);
+#endif
         if (!m_sRainSoundL.GetCurrentlyInUse())
         {
             if (!AEAudioHardware.IsSoundBankLoaded(SND_BANK_GENRL_RAIN, SND_BANK_SLOT_WEATHER))

@@ -233,6 +233,10 @@ Bool8 CAESoundManager::Initialise()
 
     m_PhysicallyPlayingSoundList = new CAEPhysicallyPlayingSound[m_AllocatedPhysicalChannels];
     m_ChannelPosition = new Int16[m_AllocatedPhysicalChannels];
+#ifdef __SWITCH__
+    for (i = 0; i < m_AllocatedPhysicalChannels; i++)
+        m_ChannelPosition[i] = -1;  // nothing plays there yet
+#endif
     m_PrioritisedSoundList = new tSoundReference[m_AllocatedPhysicalChannels];
 
     for (i = 0; i < MAX_VIRTUAL_SOUNDS; i++)

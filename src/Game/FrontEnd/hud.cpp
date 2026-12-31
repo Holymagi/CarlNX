@@ -78,6 +78,7 @@ int IsInRange10To15(int n) // real name unknown: named from what it does; nothin
 #include "../Core/TimeCycle.h"
 #include "../Collision/ColStore.h"
 #include "../Renderer/Streaming.h"
+#include "../Audio/CarlNXAudioStats.h"
 
 LONG ReadRegistryValue(const char *name, void *data, DWORD *type, DWORD size);
 LONG WriteRegistryString(const char *name, const char *value);
@@ -2319,6 +2320,7 @@ void CHud::DrawAfterFade()
                               avgFps, (unsigned)s_worstSpikeMs, radioBuf, freeMB, usedMB, totalMB,
                               CarlNXStreamingUsedMB(), (double)CStreaming::ms_memoryAvailable / (1024.0 * 1024.0),
                               (double)(cdBytes - s_cdBytes) / (1024.0 * 1024.0), reused, made);
+                CarlNXLogAudioStats();
                 s_cdBytes = cdBytes;
                 s_texturesReused = texturesReused;
                 s_texturesNew = texturesNew;
