@@ -90,11 +90,10 @@ A complete `audio` folder is at least 2.4 GB and has all 16 files in `audio/stre
 ## Installation
 
 ### First install, with the PC installer (Windows)
-The installer is still version `v0.8.1`; it only copies your game files, so it works with `v1.0.0`.
+The installer checks your PC copy, including the sound files, and copies it to the SD card together with `gta_sa.nro`.
 
-1. Download `CarlNX_v0.8.1_BETA.zip` from the [v0.8.1 release](https://github.com/Holymagi/CarlNX/releases/tag/v0.8.1). Extract it, then extract `CarlNX_Installer_v0.8.1_win64.zip` inside it. Keep the `_internal` folder next to `CarlNX_Installer.exe`.
+1. Download `CarlNX_v1.0.0.zip` from the [v1.0.0 release](https://github.com/Holymagi/CarlNX/releases/tag/v1.0.0). Extract it, then extract `CarlNX_Installer_v1.0.0_win64.zip` inside it. Keep the `_internal` folder next to `CarlNX_Installer.exe`.
 2. Run `CarlNX_Installer.exe`. Choose your clean PC v1.0 folder and the target folder `sdmc:/switch/CarlNX/`. Your PC files are never changed; the copy on the SD card gets a CarlNX notice on its loading screen (`models/txd/loadscs.txd`).
-3. Download `gta_sa.nro` from the [v1.0.0 release](https://github.com/Holymagi/CarlNX/releases/tag/v1.0.0) and replace `sdmc:/switch/CarlNX/gta_sa.nro`.
 
 **Linux (x86-64):** [`tools/installer/build_linux.sh`](tools/installer/build_linux.sh) builds the same installer as an `.AppImage` and a `.tar.gz` (needs `podman` or `docker`).
 
@@ -351,15 +350,15 @@ Read [`CONTRIBUTING.md`](CONTRIBUTING.md) before opening a pull request.
 The size and SHA-256 of `gta_sa.nro` and `gta_sa.elf.symbols.txt` are on the [v1.0.0 release page](https://github.com/Holymagi/CarlNX/releases/tag/v1.0.0). You only need the symbols file for crash reports and mods.
 
 <details>
-<summary><b>PC installer (v0.8.1) checksums and antivirus notice</b></summary>
+<summary><b>PC installer (v1.0.0) checksums and antivirus notice</b></summary>
 
 The Windows installer is open source, made with PyInstaller, and not code-signed, so some antivirus programs may flag it by mistake. You can read or run the source yourself: [`tools/installer/carlnx_installer.py`](tools/installer/carlnx_installer.py).
 
 | File | Size | SHA-256 |
 | :--- | ---: | :--- |
-| `CarlNX_v0.8.1_BETA.zip` | 21.98 MiB | `876af8862d256cc8588f73f7ea271c4ca3419f00aadd3c77a210ab758308ada3` |
-| `CarlNX_Installer_v0.8.1_win64.zip` | 15.53 MiB | `c8bc40bd0c40f0950d0fe6ea80789f7efa04cbb3671e7fe7f0439238fc233948` |
-| `CarlNX_Installer.exe` | 3.36 MiB | `1bbccceb4ae53cf48f8e878eb18ec9b0db78a8ddc9bc82d1db9d66b2fbacf5f1` |
+| `CarlNX_v1.0.0.zip` | 22.20 MiB | `b55092d678a6180a63f831ca4bd3c1672d0dbb5182d631ed68cd2845a16fae44` |
+| `CarlNX_Installer_v1.0.0_win64.zip` | 15.54 MiB | `953a5047e6689ee1b0221711564a207830f2db1d31c51144261fe92d84cef085` |
+| `CarlNX_Installer.exe` | 3.37 MiB | `d128a752bf5962b013615e90359b7f971b342d9011cdeb5db43721165f3cd235` |
 
 </details>
 

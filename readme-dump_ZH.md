@@ -173,11 +173,11 @@ DS   HC        MH         MR      NJ   RE   RG   TK
 使用读卡器将 Switch 的 microSD 卡连接到电脑（速度更快且更稳妥），然后二选一：
 
 ### 方法 A：PC 图形安装器（最推荐新手）
-1. 从 [`v0.8.1` 发布页](https://github.com/Holymagi/CarlNX/releases) 下载 **`CarlNX_v0.8.1_BETA.zip`**，并解压 **`CarlNX_Installer_v0.8.1_win64.zip`**（*保持 `_internal/` 与 `CarlNX_Installer.exe` 在同一目录*）。
+1. 从 [`v1.0.0` 发布页](https://github.com/Holymagi/CarlNX/releases) 下载 **`CarlNX_v1.0.0.zip`**，并解压 **`CarlNX_Installer_v1.0.0_win64.zip`**（*保持 `_internal/` 与 `CarlNX_Installer.exe` 在同一目录*）。
 2. 运行 **`CarlNX_Installer.exe`**（支持界面即时切换 **EN / ID**）。
 3. 源目录选择 **`C:\GTA_SA_Dump\`**，目标目录选择 microSD 卡上的 **`sdmc:/switch/CarlNX/`**。
    - *提示：安装器会自动校验 PC v1.0 与全部 16 个 `audio/streams` 文件，且不会改动你的 PC 文件。*
-4. 安装完成后，从 [**CarlNX `v1.0.0`**](https://github.com/Holymagi/CarlNX/releases/tag/v1.0.0) 下载最新的 **`gta_sa.nro`**，覆盖到 `sdmc:/switch/CarlNX/gta_sa.nro`。
+4. 安装器还会复制压缩包中的 **`gta_sa.nro`**。完成后，请确认 `sdmc:/switch/CarlNX/gta_sa.nro` 已存在。
 
 ### 方法 B：手动复制
 从 `C:\GTA_SA_Dump\` 将以下文件夹直接复制到 `sdmc:/switch/CarlNX/`：

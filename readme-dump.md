@@ -174,11 +174,11 @@ DS   HC        MH         MR      NJ   RE   RG   TK
 Insert your Switch microSD card into your PC (via card reader is fastest and safest). Then choose **one** method:
 
 ### Method A: PC GUI Installer (Recommended for Beginners)
-1. Download **`CarlNX_v0.8.1_BETA.zip`** from the [CarlNX `v0.8.1` release](https://github.com/Holymagi/CarlNX/releases) and extract **`CarlNX_Installer_v0.8.1_win64.zip`** *(keep the `_internal/` folder next to `CarlNX_Installer.exe`)*.
+1. Download **`CarlNX_v1.0.0.zip`** from the [CarlNX `v1.0.0` release](https://github.com/Holymagi/CarlNX/releases) and extract **`CarlNX_Installer_v1.0.0_win64.zip`** *(keep the `_internal/` folder next to `CarlNX_Installer.exe`)*.
 2. Run **`CarlNX_Installer.exe`** (supports live **EN / ID** language toggle).
 3. Select your clean PC v1.0 folder (**`C:\GTA_SA_Dump\`**) as the source and **`sdmc:/switch/CarlNX/`** on your microSD card as the destination.
    - *Tip: The installer automatically checks PC v1.0 & all 16 `audio/streams` files and leaves your PC copy untouched.*
-4. After copying completes, download the latest **`gta_sa.nro`** from [**CarlNX `v1.0.0`**](https://github.com/Holymagi/CarlNX/releases/tag/v1.0.0) and overwrite `sdmc:/switch/CarlNX/gta_sa.nro`.
+4. The installer also copies **`gta_sa.nro`** from the package. When it finishes, check that `sdmc:/switch/CarlNX/gta_sa.nro` is there.
 
 ### Method B: Manual Copy
 Copy these folders directly from `C:\GTA_SA_Dump\` into `sdmc:/switch/CarlNX/`:

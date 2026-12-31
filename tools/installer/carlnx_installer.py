@@ -3,6 +3,7 @@ import json
 import os
 import re
 import shutil
+import struct
 import subprocess
 import sys
 import threading
@@ -36,7 +37,13 @@ except ImportError:
 # 1. KONFIGURASI & KONSTANTA
 # ==============================================================================
 class AppConfig:
-    APP_VERSION = "v0.8.1"
+    APP_VERSION = "v1.0.0"
+    APP_CHANNEL = "Stable"
+    # gta_sa.nro & symbols dari rilis CarlNX di atas: hasil cek dicatat di log, build lain tetap boleh dipasang
+    RELEASE_SHA256 = {
+        "gta_sa.nro": "5495f390d71b6abe7b0f960f4e9c80c065bc205d3decf3fe6b27697dae83bffd",
+        "gta_sa.elf.symbols.txt": "43a8abb9cc3a7f4c136419e9422cb85165f4375dc00ee1849bb194184ec7a7c1",
+    }
     DISCORD_INVITE_URL = "https://discord.gg/zmZqHVWUhZ"
     # Sole donation link: Indonesia & International (cards, QRIS, e-wallets)
     TAKO_URL = "https://tako.id/hananookleafproject/gift"
@@ -54,7 +61,14 @@ class AppConfig:
     REQUIRED_RADIO_STREAMS = ["CH", "CO", "CR", "DS", "HC", "MH", "MR", "NJ", "RE", "RG", "TK"]
     REQUIRED_STREAMS = REQUIRED_BASE_STREAMS + REQUIRED_RADIO_STREAMS
     MIN_STREAM_BYTES = 1 * 1024 * 1024  # 1 MB per stream (cegah dummy / 0 KB)
-    MIN_AUDIO_DIR_GB = 2.4              # Minimal 3.0 GB total folder audio (cegah versi RIP)
+    MIN_AUDIO_DIR_GB = 2.4              # Minimal 2.4 GB total folder audio (cegah versi RIP)
+
+    # audio/CONFIG PC v1.0: ukuran tetap, engine memakai 710 bank (12 byte per bank di BankLkup.dat)
+    AUDIO_CONFIG_SIZES = {"BankLkup.dat": 8520, "BankSlot.dat": 216902, "PakFiles.dat": 468}
+    # audio/SFX sesuai urutan PakFiles.dat. Ukuran tiap file harus sama dengan akhir bank terakhirnya di BankLkup.dat
+    SFX_FILES = ["FEET", "GENRL", "PAIN_A", "SCRIPT", "SPC_EA", "SPC_FA", "SPC_GA", "SPC_NA", "SPC_PA"]
+    SFX_BANK_HEADER_BYTES = 4804
+    V10_GENRL_BYTES = 25170572
 
     # Folder & file inti game yang disalin (movies/ di-skip secara default)
     FOLDERS_TO_COPY = ["anim", "audio", "data", "models", "text"]
@@ -77,8 +91,8 @@ class AppConfig:
 
     BUILD_PROFILES = {
         "Standard (CarlNX)": {
-            "window_title": f"CarlNX Installer {APP_VERSION} — Project Ganton",
-            "header_title": f"CarlNX Installer {APP_VERSION}",
+            "window_title": f"CarlNX Installer {APP_VERSION} {APP_CHANNEL} — Project Ganton",
+            "header_title": f"CarlNX Installer {APP_VERSION} {APP_CHANNEL}",
             "nro_name": "gta_sa.nro",
             "symbols_name": "gta_sa.elf.symbols.txt",
             "folder_name": "CarlNX",
@@ -232,6 +246,13 @@ I18N: Dict[str, Dict[str, str]] = {
         "aud_missing_streams": "Missing radio/stream files ({missing}/{total}): {names}.",
         "aud_corrupt_streams": "Empty/dummy radio/stream files (<1 MB): {names}.",
         "aud_rip_detected": "RIP version / Incomplete audio ({audio_gb:.2f} GB < {min_gb:.1f} GB).",
+        "aud_missing_file": "Bad dump: audio/{name} is missing.",
+        "aud_wrong_size": "Bad dump: audio/{name} is {size:,} bytes, expected {expected:,}.",
+        "log_nro_release": "{nro} is the official CarlNX {version} (SHA-256 matches).",
+        "log_nro_other": (
+            "WARNING: {nro} is not the official CarlNX {version} (another version, or a damaged download). "
+            "Installing it anyway."
+        ),
         "val_select_valid": "Please select a valid GTA: San Andreas PC folder first.",
         "val_no_models": "BLOCKED — 'models' folder not found. Make sure this is the GTA SA root folder.",
         "val_alt_exe": (
@@ -365,6 +386,13 @@ I18N: Dict[str, Dict[str, str]] = {
         "aud_missing_streams": "File radio/stream hilang ({missing}/{total}): {names}.",
         "aud_corrupt_streams": "File radio/stream kosong/dummy (<1 MB): {names}.",
         "aud_rip_detected": "Versi RIP / Audio tidak lengkap ({audio_gb:.2f} GB < {min_gb:.1f} GB).",
+        "aud_missing_file": "Dump rusak: audio/{name} tidak ada.",
+        "aud_wrong_size": "Dump rusak: audio/{name} berukuran {size:,} byte, seharusnya {expected:,}.",
+        "log_nro_release": "{nro} adalah CarlNX {version} resmi (SHA-256 cocok).",
+        "log_nro_other": (
+            "PERINGATAN: {nro} bukan CarlNX {version} resmi (versi lain, atau unduhan rusak). "
+            "Tetap dipasang."
+        ),
         "val_select_valid": "Pilih folder GTA: San Andreas PC yang valid terlebih dahulu.",
         "val_no_models": "DIBLOKIR — Folder 'models' tidak ditemukan. Pastikan ini root folder GTA SA.",
         "val_alt_exe": (
@@ -507,6 +535,8 @@ class AssetManager:
             ("switch", folder_name, nro_name),
             ("..", nro_name),
             ("..", "switch", folder_name, nro_name),
+            # "Extract All" di Windows membuat folder ganda, jadi isi zip rilis ada dua tingkat di atas
+            ("..", "..", nro_name),
         )
         for directory in search_roots:
             for parts in rel_patterns:
@@ -869,6 +899,13 @@ class GameValidator:
         if vorbis_file and os.path.isfile(vorbis_file) and cls._is_asi_loader_vorbis(vorbis_file):
             findings.append("asi_loader:vorbisFile.dll(patched)")
 
+        # Mod suara yang BankLkup.dat-nya ikut disesuaikan (yang tidak cocok sudah diblokir check_sound_banks)
+        audio_dir = cls.find_child_ci(game_dir, "audio")
+        sfx_dir = cls.find_child_ci(audio_dir, "SFX") if audio_dir else None
+        genrl = cls.find_child_ci(sfx_dir, "GENRL") if sfx_dir else None
+        if genrl and os.path.getsize(genrl) != AppConfig.V10_GENRL_BYTES:
+            findings.append("modified:audio/SFX/GENRL")
+
         return findings
 
     @classmethod
@@ -944,7 +981,42 @@ class GameValidator:
                 tr(lang, "aud_rip_detected", audio_gb=audio_gb, min_gb=AppConfig.MIN_AUDIO_DIR_GB),
             )
 
+        bank_error = cls.check_sound_banks(audio_dir, sfx_dir, lang=lang)
+        if bank_error:
+            return False, valid_streams, audio_gb, bank_error
+
         return True, valid_streams, audio_gb, "OK"
+
+    @classmethod
+    def check_sound_banks(cls, audio_dir: str, sfx_dir: str, lang: str = "EN") -> Optional[str]:
+        """Pesan error jika CONFIG & SFX tidak cocok satu sama lain (di Switch: "pread failed" di menu utama)."""
+        config_dir = cls.find_child_ci(audio_dir, "CONFIG") or ""
+        try:
+            for name, expected in AppConfig.AUDIO_CONFIG_SIZES.items():
+                path = cls.find_child_ci(config_dir, name)
+                if not path:
+                    return tr(lang, "aud_missing_file", name=f"CONFIG/{name}")
+                size = os.path.getsize(path)
+                if size != expected:
+                    return tr(lang, "aud_wrong_size", name=f"CONFIG/{name}", size=size, expected=expected)
+
+            # Tiap bank di BankLkup.dat: nomor file SFX, 3 byte kosong, offset, ukuran data setelah header
+            sfx_ends = [0] * len(AppConfig.SFX_FILES)
+            with open(cls.find_child_ci(config_dir, "BankLkup.dat") or "", "rb") as f:
+                for pak, offset, length in struct.iter_unpack("<B3xII", f.read()):
+                    if pak < len(sfx_ends):
+                        sfx_ends[pak] = max(sfx_ends[pak], offset + AppConfig.SFX_BANK_HEADER_BYTES + length)
+
+            for name, expected in zip(AppConfig.SFX_FILES, sfx_ends):
+                path = cls.find_child_ci(sfx_dir, name)
+                if not path:
+                    return tr(lang, "aud_missing_file", name=f"SFX/{name}")
+                size = os.path.getsize(path)
+                if size != expected:
+                    return tr(lang, "aud_wrong_size", name=f"SFX/{name}", size=size, expected=expected)
+        except OSError as exc:
+            return str(exc)
+        return None
 
     @classmethod
     def validate(cls, game_dir: str, lang: str = "EN") -> ValidationResult:
@@ -1101,6 +1173,7 @@ class InstallLogWriter:
         mp3_copied: bool,
         copied_files_count: int,
         symbols_copied: bool = False,
+        nro_official: bool = False,
         mods_version: Optional[str] = None,
     ) -> str:
         os.makedirs(target_dir, exist_ok=True)
@@ -1132,6 +1205,7 @@ class InstallLogWriter:
             f"total_dump_size_gb={dump_total_gb}",
             f"total_copied_files={copied_files_count}",
             f"nro_copied={nro_copied}",
+            f"nro_official={nro_official}",
             f"mp3_copied={mp3_copied}",
             f"symbols_copied={symbols_copied}",
             f"carlnx_mods={mods_version or 'none'}",
@@ -1233,8 +1307,8 @@ class CarlNXInstallerApp(ctk.CTk):
 
         self.title_label = ctk.CTkLabel(
             top_row,
-            text=f"CarlNX Installer {AppConfig.APP_VERSION}",
-            font=ctk.CTkFont(size=22, weight="bold"),
+            text=f"CarlNX Installer {AppConfig.APP_VERSION} {AppConfig.APP_CHANNEL}",
+            font=ctk.CTkFont(size=18, weight="bold"),
             text_color="#22C55E",
         )
         self.title_label.grid(row=0, column=0, sticky="w")
@@ -1961,6 +2035,7 @@ class CarlNXInstallerApp(ctk.CTk):
 
             # 3. Binary .nro (jika ada & dicentang)
             nro_copied = False
+            nro_official = False
             symbols_copied = False
             symbols_name = prof.get("symbols_name")
             # Pasangan yang akan ada di SD Card setelah instalasi (dari installer, atau yang sudah ada di sana)
@@ -1972,6 +2047,16 @@ class CarlNXInstallerApp(ctk.CTk):
                     files_to_copy.append((candidate_nro, final_nro))
                     final_nro = candidate_nro
                     nro_copied = True
+                    official = AppConfig.RELEASE_SHA256.get(prof["nro_name"])
+                    if official:
+                        nro_official = sha256_file(candidate_nro) == official
+                        self._append_log(
+                            self._t(
+                                "log_nro_release" if nro_official else "log_nro_other",
+                                nro=prof["nro_name"],
+                                version=AppConfig.APP_VERSION,
+                            )
+                        )
                     # Symbols harus dari build yang sama, jadi hanya diambil dari folder .nro itu sendiri
                     if symbols_name and final_symbols:
                         candidate_symbols = os.path.join(os.path.dirname(candidate_nro), symbols_name)
@@ -2113,6 +2198,7 @@ class CarlNXInstallerApp(ctk.CTk):
                 mp3_copied=mp3_copied,
                 copied_files_count=total_files,
                 symbols_copied=symbols_copied,
+                nro_official=nro_official,
                 mods_version=mods.version if mods is not None else None,
             )
 
@@ -2201,8 +2287,8 @@ def _self_test_install(tmpdir: str) -> List[str]:
     put(game, "stream.ini", b"memory 13500\n")
 
     bundle = os.path.join(tmpdir, "e2e_bundle")
-    nro = put(bundle, "gta_sa.nro", b"NRO0 v0.8.1")
-    symbols = put(bundle, "gta_sa.elf.symbols.txt", b"# symbols v0.8.1\n")
+    nro = put(bundle, "gta_sa.nro", b"NRO0 v1.0.0")
+    symbols = put(bundle, "gta_sa.elf.symbols.txt", b"# symbols v1.0.0\n")
 
     sd = os.path.join(tmpdir, "e2e_sd")
     put(sd, "switch/CarlNX/user/GTASAsf1.b", b"SAVE")
@@ -2210,7 +2296,7 @@ def _self_test_install(tmpdir: str) -> List[str]:
     put(sd, "switch/CarlNX/gta_sa.nro", b"NRO0 old")
     user_files = {k: v for k, v in tree(sd).items() if "/user/" in k}
 
-    package = os.path.join(tmpdir, "e2e_parent", "CarlNX-Mods_v0.8.1", "CarlNX-Mods_v0.8.1")
+    package = os.path.join(tmpdir, "e2e_parent", "CarlNX-Mods_v1.0.0", "CarlNX-Mods_v1.0.0")
     content = {
         "switch/CarlNX-ASI/CarlNX-ASI.nro": b"NRO0 loader",
         "switch/CarlNX/modloader.asi": b"modloader",
@@ -2220,7 +2306,7 @@ def _self_test_install(tmpdir: str) -> List[str]:
     entries = [{"path": p, "sha256": sha256_file(put(package, p, data))} for p, data in content.items()]
     manifest = {
         "schema_version": 1,
-        "version": "0.8.1",
+        "version": "1.0.0",
         "game": {"gta_sa.nro": sha256_file(nro), "gta_sa.elf.symbols.txt": sha256_file(symbols)},
         "files": entries,
     }
@@ -2299,7 +2385,7 @@ def _self_test_install(tmpdir: str) -> List[str]:
         check({k: v for k, v in after.items() if "/user/" in k} == user_files, "user/ was changed")
         with open(os.path.join(sd, "switch", "CarlNX", "carlnx_install.log"), encoding="utf-8") as f:
             log_text = f.read()
-        check("\ncarlnx_mods=0.8.1\n" in log_text and "\nsymbols_copied=True\n" in log_text, "log lacks mods/symbols")
+        check("\ncarlnx_mods=1.0.0\n" in log_text and "\nsymbols_copied=True\n" in log_text, "log lacks mods/symbols")
         install(False)
         check(tr("EN", "log_mods_old") in app.log_box.get("1.0", "end"), "no warning about older plugins")
     finally:
@@ -2309,8 +2395,55 @@ def _self_test_install(tmpdir: str) -> List[str]:
     return failed
 
 
+def _self_test_sound_banks(tmpdir: str) -> List[str]:
+    """Cek CONFIG & SFX: salinan yang cocok lolos, yang terpotong, tertukar, atau hilang ditolak dengan nama filenya."""
+    failed: List[str] = []
+    audio = os.path.join(tmpdir, "banks_audio")
+    config, sfx = os.path.join(audio, "CONFIG"), os.path.join(audio, "SFX")
+    os.makedirs(config)
+    os.makedirs(sfx)
+
+    def put(path: str, size: int, data: bytes = b"") -> None:
+        with open(path, "wb") as f:
+            f.write(data.ljust(size, b"\x00"))
+
+    def expect(label: str, name: Optional[str]) -> None:
+        for lang in I18N:
+            error = GameValidator.check_sound_banks(audio, sfx, lang=lang)
+            if (error is None) != (name is None) or (name and name not in str(error)):
+                failed.append(f"{label} ({lang}): {error!r}")
+
+    pak_count = len(AppConfig.SFX_FILES)
+    bank_count = AppConfig.AUDIO_CONFIG_SIZES["BankLkup.dat"] // 12
+    bank_bytes = AppConfig.SFX_BANK_HEADER_BYTES + 100
+    lookup = b"".join(struct.pack("<B3xII", i % pak_count, i // pak_count * bank_bytes, 100) for i in range(bank_count))
+    sfx_sizes = {
+        name: len(range(pak, bank_count, pak_count)) * bank_bytes for pak, name in enumerate(AppConfig.SFX_FILES)
+    }
+
+    def reset() -> None:
+        for name, size in AppConfig.AUDIO_CONFIG_SIZES.items():
+            put(os.path.join(config, name), size, lookup if name == "BankLkup.dat" else b"")
+        for name, size in sfx_sizes.items():
+            put(os.path.join(sfx, name), size)
+
+    reset()
+    expect("matching sound banks refused", None)
+    put(os.path.join(sfx, "GENRL"), sfx_sizes["GENRL"] - 1)
+    expect("short GENRL accepted", "SFX/GENRL")
+    put(os.path.join(sfx, "GENRL"), sfx_sizes["GENRL"] + 1)
+    expect("another copy's GENRL accepted", "SFX/GENRL")
+    os.remove(os.path.join(sfx, "GENRL"))
+    expect("missing GENRL accepted", "SFX/GENRL")
+    reset()
+    put(os.path.join(config, "BankLkup.dat"), 4644, lookup[:4644])
+    expect("short BankLkup.dat accepted", "CONFIG/BankLkup.dat")
+    os.remove(os.path.join(config, "BankLkup.dat"))
+    expect("missing BankLkup.dat accepted", "CONFIG/BankLkup.dat")
+    return failed
+
+
 def _run_self_test(out_path: str) -> int:
-    import struct
     import tempfile
 
     report: Dict[str, object] = {
@@ -2330,6 +2463,7 @@ def _run_self_test(out_path: str) -> int:
         "txd_patch_ok": False,
         "txd_patched_names": [],
         "nro_lookup_ok": False,
+        "sound_bank_check_ok": False,
         "install_and_mods_ok": False,
         "errors": [],
     }
@@ -2489,8 +2623,25 @@ def _run_self_test(out_path: str) -> int:
             )
             if not report["nro_lookup_ok"]:
                 errors.append(f"find_nro_source relative lookup mismatch: got={found_nro!r}, expected={nro_rel!r}")
+            os.remove(nro_rel)
+            nro_zip = os.path.join(tmpdir, "bundle_root", "gta_sa.nro")
+            with open(nro_zip, "wb") as f:
+                f.write(b"NRO0")
+            am.base_dirs = [os.path.join(sub_dir, "nested")]
+            os.makedirs(am.base_dirs[0])
+            found_nro = am.find_nro_source("gta_sa.nro", "CarlNX")
+            if found_nro is None or not os.path.samefile(found_nro, nro_zip):
+                report["nro_lookup_ok"] = False
+                errors.append(f"find_nro_source missed the release zip's gta_sa.nro: got={found_nro!r}")
         except Exception as exc:
             errors.append(f"find_nro_source test failed: {exc}")
+
+        try:
+            bank_errors = _self_test_sound_banks(tmpdir)
+            report["sound_bank_check_ok"] = not bank_errors
+            errors.extend(f"sound bank test: {e}" for e in bank_errors)
+        except Exception as exc:
+            errors.append(f"sound bank test failed: {type(exc).__name__}: {exc}")
 
         try:
             install_errors = _self_test_install(tmpdir)
