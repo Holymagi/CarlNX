@@ -43,6 +43,12 @@
 
 #include "../Core/Globals.h"
 
+#ifdef __SWITCH__
+#include "CarlNXLightingLog.h"
+
+static CarlNXLightingFrame s_lightingFrame;  // Render's and SpeedFX's, for carlnx.log
+#endif
+
 // the globals set at startup (their static initialisers)
 float CPostEffects::m_fNightVisionSwitchOnFXCount = m_fNightVisionSwitchOnFXTime;
 Int32 CPostEffects::m_HeatHazeFXScanSizeX = STRETCH_HUD_X(24.0f);
@@ -680,6 +686,18 @@ void CPostEffects::Render()
     if (m_bColorEnable)
         ColourFilter(col, col2);
 
+#ifdef __SWITCH__
+    // the filter adds the picture twice more, by each colour and its alpha
+    const float filterAlpha = m_bColorEnable ? col.alpha / (255.0f * 255.0f) : 0.0f;
+    const float filterAlpha2 = m_bColorEnable ? col2.alpha / (255.0f * 255.0f) : 0.0f;
+    s_lightingFrame.filter[0] = 1.0f + col.red * filterAlpha + col2.red * filterAlpha2;
+    s_lightingFrame.filter[1] = 1.0f + col.green * filterAlpha + col2.green * filterAlpha2;
+    s_lightingFrame.filter[2] = 1.0f + col.blue * filterAlpha + col2.blue * filterAlpha2;
+    s_lightingFrame.extraMultiplier = extraMultiplier;
+    s_lightingFrame.speedFXLayers = 0;
+    s_lightingFrame.speedFXCopied = false;
+#endif
+
     if (m_bDarknessFilter && !m_bNightVision && !m_bInfraredVision)
     {
         DarknessFilter(m_DarknessFilterAlpha);
@@ -732,6 +750,11 @@ void CPostEffects::Render()
             SpeedFX(m_fSpeedFXManualSpeedCurrentFrame);
         }
     }
+
+#ifdef __SWITCH__
+    s_lightingFrame.speedFXManual = m_fSpeedFXManualSpeedCurrentFrame != 0.0f;
+    CarlNXLightingLogFrame(s_lightingFrame);
+#endif
 
     m_fSpeedFXManualSpeedCurrentFrame = 0.0f;
     m_bSpeedFXUserFlagCurrentFrame = true;
@@ -1690,6 +1713,32 @@ void CPostEffects::SpeedFX(float speed)
 
     if (fxLoop <= 0)
         return;
+
+#if defined(__SWITCH__) || defined(CARLNX_FEATURE_COMMON)
+    // CarlNX v1.0.1, a fix of PC's own. The front buffer was copied at Render's start, before the colour filter, which
+    // makes the picture up to twice as bright and warmer. Each quad below laid 36/255 of that unfiltered copy over the
+    // filtered picture, so the whole screen went darker and less yellow by a step at each of FX_SPEED_VARS' speeds, and
+    // came back at once on braking or a crash: 5% with one quad, 20% with five. Copied again here, filtered, the blur is
+    // the same and the brightness stays. Only while the blur is drawn, so no other frame pays for the copy.
+    // Night and infrared vision and the radiosity read the first copy after this, and keep it, with PC's blur. The heat
+    // haze and the CCTV lines make their own. The copy itself takes an upscaler's smaller scene as the first one does
+    // (PortRendererBlitFromBackBuffer)
+    if (!m_bNightVision && !m_bInfraredVision && (!m_bRadiosity || m_bDarknessFilter))
+    {
+        RwRenderStateSet(rwRENDERSTATETEXTUREADDRESS, (void *)rwTEXTUREADDRESSCLAMP);
+        RwCameraEndUpdate(Scene.camera);
+        RwRasterPushContext(pRasterFrontBuffer);
+        RwRasterRenderFast(RwCameraGetRaster(Scene.camera), 0, 0);
+        RwRasterPopContext();
+        RsCameraBeginUpdate(Scene.camera);
+#ifdef __SWITCH__
+        s_lightingFrame.speedFXCopied = true;
+#endif
+    }
+#endif
+#ifdef __SWITCH__
+    s_lightingFrame.speedFXLayers = fxLoop;
+#endif
 
     ImmediateModeRenderStatesStore();
     ImmediateModeRenderStatesSet();
