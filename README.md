@@ -33,7 +33,7 @@
     <img src="https://img.shields.io/badge/Discord-Join%20Community-5865F2?style=for-the-badge&logo=discord&logoColor=white" alt="Discord">
   </a>
   <a href="https://tako.id/hananookleafproject/gift">
-    <img src="https://img.shields.io/badge/Support-Tako-FF5E5B?style=for-the-badge&logo=heart&logoColor=white" alt="Support on Tako">
+    <img src="https://img.shields.io/badge/Support-Tako%20(Worldwide%20%2F%20PayPal)-FF5E5B?style=for-the-badge&logo=heart&logoColor=white" alt="Support on Tako (Worldwide & Indonesia)">
   </a>
 </p>
 
@@ -378,7 +378,7 @@ Changes in earlier versions are on the [releases page](https://github.com/Holyma
 
 - **Discord** (Ganton Project / NS3DX+ / CarlNX): [discord.gg/zmZqHVWUhZ](https://discord.gg/zmZqHVWUhZ)
 - **WhatsApp**: [group](https://chat.whatsapp.com/LQ6Cns1es4vDcpIZIrSj9H) • [channel](https://whatsapp.com/channel/0029VbEK9YIJJhzdSMyR4B3L)
-- **Donations** (optional): [Tako](https://tako.id/hananookleafproject/gift). CarlNX will always be free.
+- **Donations** (optional): [Tako](https://tako.id/hananookleafproject/gift) — works worldwide, not just in Indonesia (supports international payments via PayPal and Visa/Mastercard via PayPal, as well as Indonesian/regional e-wallets and QRIS). CarlNX will always be free.
 
 ### Team
 - **Kishishako Magi / Holymagi (MoeDev / Project Ganton)** — lead developer, Switch port and maintenance
