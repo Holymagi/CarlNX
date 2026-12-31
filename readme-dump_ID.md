@@ -174,11 +174,11 @@ DS   HC        MH         MR      NJ   RE   RG   TK
 Colokkan microSD Switch ke PC (pakai *card reader* jauh lebih cepat dan aman dibanding transfer nirkabel). Pilih salah satu cara:
 
 ### Cara A: PC GUI Installer (Paling Disarankan untuk Pemula)
-1. Unduh **`CarlNX_v0.8.1_BETA.zip`** dari [rilis `v0.8.1`](https://github.com/Holymagi/CarlNX/releases) dan ekstrak **`CarlNX_Installer_v0.8.1_win64.zip`** *(biarkan folder `_internal/` tetap satu folder dengan `CarlNX_Installer.exe`)*.
+1. Unduh **`CarlNX_v1.0.0.zip`** dari [rilis `v1.0.0`](https://github.com/Holymagi/CarlNX/releases) dan ekstrak **`CarlNX_Installer_v1.0.0_win64.zip`** *(biarkan folder `_internal/` tetap satu folder dengan `CarlNX_Installer.exe`)*.
 2. Jalankan **`CarlNX_Installer.exe`** (mendukung bahasa **EN / ID**).
 3. Pilih folder sumber **`C:\GTA_SA_Dump\`** dan folder tujuan **`sdmc:/switch/CarlNX/`** di microSD kamu.
    - *Tips: Installer otomatis memeriksa PC v1.0 & ke-16 file `audio/streams` tanpa mengubah folder PC aslimu.*
-4. Setelah proses salin selesai, unduh **`gta_sa.nro`** terbaru dari [**CarlNX `v1.0.0`**](https://github.com/Holymagi/CarlNX/releases/tag/v1.0.0), lalu timpa ke `sdmc:/switch/CarlNX/gta_sa.nro`.
+4. Installer juga menyalin **`gta_sa.nro`** dari paket itu. Setelah selesai, pastikan `sdmc:/switch/CarlNX/gta_sa.nro` sudah ada.
 
 ### Cara B: Salin Manual
 Salin folder berikut dari `C:\GTA_SA_Dump\` ke `sdmc:/switch/CarlNX/`:

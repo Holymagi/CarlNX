@@ -90,11 +90,10 @@ CarlNX запускает ПК-версию San Andreas прямо на Switch �
 ## Установка
 
 ### Первая установка через установщик для ПК (Windows)
-Установщик по-прежнему версии `v0.8.1`. Он только копирует файлы игры, поэтому подходит и для `v1.0.0`.
+Установщик проверяет вашу копию игры, включая звуковые файлы, и копирует её на SD-карту вместе с `gta_sa.nro`.
 
-1. Скачайте `CarlNX_v0.8.1_BETA.zip` из [релиза v0.8.1](https://github.com/Holymagi/CarlNX/releases/tag/v0.8.1). Распакуйте его, затем распакуйте лежащий внутри `CarlNX_Installer_v0.8.1_win64.zip`. Папка `_internal` должна оставаться рядом с `CarlNX_Installer.exe`.
+1. Скачайте `CarlNX_v1.0.0.zip` из [релиза v1.0.0](https://github.com/Holymagi/CarlNX/releases/tag/v1.0.0). Распакуйте его, затем распакуйте лежащий внутри `CarlNX_Installer_v1.0.0_win64.zip`. Папка `_internal` должна оставаться рядом с `CarlNX_Installer.exe`.
 2. Запустите `CarlNX_Installer.exe`. Выберите папку с чистой PC v1.0 и целевую папку `sdmc:/switch/CarlNX/`. Файлы на ПК не изменяются; в копию на SD-карте добавляется уведомление CarlNX на экране загрузки (`models/txd/loadscs.txd`).
-3. Скачайте `gta_sa.nro` из [релиза v1.0.0](https://github.com/Holymagi/CarlNX/releases/tag/v1.0.0) и замените им `sdmc:/switch/CarlNX/gta_sa.nro`.
 
 **Linux (x86-64):** [`tools/installer/build_linux.sh`](tools/installer/build_linux.sh) собирает тот же установщик в виде `.AppImage` и `.tar.gz` (нужен `podman` или `docker`).
 
@@ -351,15 +350,15 @@ cmake --build build/switch --target gta_sa_nro -j$(nproc)
 Размер и SHA-256 файлов `gta_sa.nro` и `gta_sa.elf.symbols.txt` указаны на [странице релиза v1.0.0](https://github.com/Holymagi/CarlNX/releases/tag/v1.0.0). Файл символов нужен только для отчётов о вылетах и модов.
 
 <details>
-<summary><b>Контрольные суммы установщика (v0.8.1) и примечание об антивирусах</b></summary>
+<summary><b>Контрольные суммы установщика (v1.0.0) и примечание об антивирусах</b></summary>
 
 Установщик для Windows имеет открытый код, собран с помощью PyInstaller и не подписан цифровой подписью, поэтому некоторые антивирусы могут ошибочно на него реагировать. Исходный код можно прочитать или запустить самостоятельно: [`tools/installer/carlnx_installer.py`](tools/installer/carlnx_installer.py).
 
 | Файл | Размер | SHA-256 |
 | :--- | ---: | :--- |
-| `CarlNX_v0.8.1_BETA.zip` | 21.98 MiB | `876af8862d256cc8588f73f7ea271c4ca3419f00aadd3c77a210ab758308ada3` |
-| `CarlNX_Installer_v0.8.1_win64.zip` | 15.53 MiB | `c8bc40bd0c40f0950d0fe6ea80789f7efa04cbb3671e7fe7f0439238fc233948` |
-| `CarlNX_Installer.exe` | 3.36 MiB | `1bbccceb4ae53cf48f8e878eb18ec9b0db78a8ddc9bc82d1db9d66b2fbacf5f1` |
+| `CarlNX_v1.0.0.zip` | 22.20 MiB | `b55092d678a6180a63f831ca4bd3c1672d0dbb5182d631ed68cd2845a16fae44` |
+| `CarlNX_Installer_v1.0.0_win64.zip` | 15.54 MiB | `953a5047e6689ee1b0221711564a207830f2db1d31c51144261fe92d84cef085` |
+| `CarlNX_Installer.exe` | 3.37 MiB | `d128a752bf5962b013615e90359b7f971b342d9011cdeb5db43721165f3cd235` |
 
 </details>
 

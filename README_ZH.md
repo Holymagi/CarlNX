@@ -90,11 +90,10 @@ CarlNX 以自制软件（`gta_sa.nro`）的形式，直接在 Switch 上运行 P
 ## 安装
 
 ### 首次安装：使用 PC 安装器（Windows）
-安装器仍为 `v0.8.1` 版。它只负责复制您的游戏文件，因此同样适用于 `v1.0.0`。
+安装器会检查您的 PC 版游戏文件（包括音频文件），并将其与 `gta_sa.nro` 一起复制到 SD 卡。
 
-1. 从 [v0.8.1 发布页](https://github.com/Holymagi/CarlNX/releases/tag/v0.8.1)下载 `CarlNX_v0.8.1_BETA.zip`。解压后，再解压其中的 `CarlNX_Installer_v0.8.1_win64.zip`。`_internal` 文件夹必须与 `CarlNX_Installer.exe` 放在一起。
+1. 从 [v1.0.0 发布页](https://github.com/Holymagi/CarlNX/releases/tag/v1.0.0)下载 `CarlNX_v1.0.0.zip`。解压后，再解压其中的 `CarlNX_Installer_v1.0.0_win64.zip`。`_internal` 文件夹必须与 `CarlNX_Installer.exe` 放在一起。
 2. 运行 `CarlNX_Installer.exe`，选择纯净的 PC v1.0 文件夹和目标文件夹 `sdmc:/switch/CarlNX/`。电脑上的文件不会被改动；SD 卡上的副本会在加载画面（`models/txd/loadscs.txd`）中加入 CarlNX 提示。
-3. 从 [v1.0.0 发布页](https://github.com/Holymagi/CarlNX/releases/tag/v1.0.0)下载 `gta_sa.nro`，覆盖 `sdmc:/switch/CarlNX/gta_sa.nro`。
 
 **Linux（x86-64）：** [`tools/installer/build_linux.sh`](tools/installer/build_linux.sh) 可将同一安装器构建为 `.AppImage` 和 `.tar.gz`（需要 `podman` 或 `docker`）。
 
@@ -351,15 +350,15 @@ cmake --build build/switch --target gta_sa_nro -j$(nproc)
 `gta_sa.nro` 和 `gta_sa.elf.symbols.txt` 的大小与 SHA-256 见 [v1.0.0 发布页](https://github.com/Holymagi/CarlNX/releases/tag/v1.0.0)。符号文件只在分析崩溃报告和使用 Mod 时需要。
 
 <details>
-<summary><b>PC 安装器（v0.8.1）校验和与杀毒软件说明</b></summary>
+<summary><b>PC 安装器（v1.0.0）校验和与杀毒软件说明</b></summary>
 
 Windows 安装器是开源的，使用 PyInstaller 打包，没有数字签名，因此部分杀毒软件可能会误报。您可以自行查看或运行源代码：[`tools/installer/carlnx_installer.py`](tools/installer/carlnx_installer.py)。
 
 | 文件 | 大小 | SHA-256 |
 | :--- | ---: | :--- |
-| `CarlNX_v0.8.1_BETA.zip` | 21.98 MiB | `876af8862d256cc8588f73f7ea271c4ca3419f00aadd3c77a210ab758308ada3` |
-| `CarlNX_Installer_v0.8.1_win64.zip` | 15.53 MiB | `c8bc40bd0c40f0950d0fe6ea80789f7efa04cbb3671e7fe7f0439238fc233948` |
-| `CarlNX_Installer.exe` | 3.36 MiB | `1bbccceb4ae53cf48f8e878eb18ec9b0db78a8ddc9bc82d1db9d66b2fbacf5f1` |
+| `CarlNX_v1.0.0.zip` | 22.20 MiB | `b55092d678a6180a63f831ca4bd3c1672d0dbb5182d631ed68cd2845a16fae44` |
+| `CarlNX_Installer_v1.0.0_win64.zip` | 15.54 MiB | `953a5047e6689ee1b0221711564a207830f2db1d31c51144261fe92d84cef085` |
+| `CarlNX_Installer.exe` | 3.37 MiB | `d128a752bf5962b013615e90359b7f971b342d9011cdeb5db43721165f3cd235` |
 
 </details>
 

@@ -4,7 +4,7 @@ param(
 
 $ErrorActionPreference = "Stop"
 
-$Version         = "v0.8.1"
+$Version         = "v1.0.0"
 $ScriptDir       = Split-Path -Parent $MyInvocation.MyCommand.Path
 $RepoRoot        = (Resolve-Path (Join-Path $ScriptDir "..\..")).Path
 $EntryScript     = Join-Path $ScriptDir "carlnx_installer.py"
