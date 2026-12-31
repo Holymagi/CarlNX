@@ -177,7 +177,7 @@ add_library(gtasa_port_flags INTERFACE)
 # PLATFORM_LINUX: the OS-specific code. The fixes of PC's own bugs and the ports' changes are always built (sa_modern
 # has no GTA_FIXES or GTA_PORT switch any more: src/ holds only those forms)
 target_compile_definitions(gtasa_port_flags INTERFACE PLATFORM_LINUX NOASM)
-option(CARLNX_BETA_BUILD "Show CarlNX Beta build watermark and FPS counter overlay" ON)
+option(CARLNX_BETA_BUILD "Show the CarlNX Beta watermark (the FPS counter stays on the Switch either way)" ON)
 if(CARLNX_BETA_BUILD)
   target_compile_definitions(gtasa_port_flags INTERFACE CARLNX_BETA_BUILD)
 endif()

@@ -2175,14 +2175,19 @@ void CHud::DrawAfterFade()
 
     RwRenderStateSet(rwRENDERSTATEVERTEXALPHAENABLE, (void *)FALSE);
 
-#ifdef CARLNX_BETA_BUILD
+// a Stable build (CARLNX_BETA_BUILD off) has no watermark, but the Switch keeps its FPS counter
+#if defined(CARLNX_BETA_BUILD) || defined(__SWITCH__)
     if (!FrontEndMenuManager.m_field5c && !CTimer::m_UserPause)
     {
 #ifdef __SWITCH__
         CarlNXHudEnsurePrefs();
         // a Freecam picture and the benchmark have neither; the FPS are still counted, for the telemetry line
         const bool cleanPicture  = (CarlNXFreecamHidesHud() && !g_carlNXDebugMenuOpen) || CarlNXBenchmarkIsActive();
+#ifdef CARLNX_BETA_BUILD
         const bool drawWatermark = CarlNXHudShowWatermark() && !cleanPicture;
+#else
+        const bool drawWatermark = false;
+#endif
         const bool drawFps       = CarlNXHudShowFps() && !cleanPicture;
         if (CarlNXHudShowFps() || g_carlNXDebugMenuOpen)
             CarlNXTelemetryPoll(true);
@@ -2240,9 +2245,6 @@ void CHud::DrawAfterFade()
     // Zero telemetry overhead when both Debug Menu and ShowFPS are off: never poll svcGetInfo / mallinfo
     if (g_carlNXDebugMenuOpen || CarlNXHudShowFps())
     {
-#ifndef CARLNX_BETA_BUILD
-        CarlNXTelemetryPoll(true);
-#endif
         // the window's length is the sum of its frames': a pause, and a frame the console slept or the HOME menu
         // suspended the game in (as long as osw_linux.cpp's SWITCH_SUSPENDED_NS), aren't play and don't count
         const DWORD kSuspendedMs = 10000;
