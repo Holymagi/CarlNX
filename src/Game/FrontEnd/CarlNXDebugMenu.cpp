@@ -58,6 +58,7 @@
 #include "../Core/ModelIds.h"
 #include "../Core/Stats.h"
 #include "CarlNXBenchmark.h"
+#include "CarlNXFrameOverlay.h"
 #include "CarlNXPose.h"
 #include "Frontend.h"
 #include "menusystem.h"
@@ -722,7 +723,7 @@ static const CarlNXDebugItem kItemsCredits[] = {
 static const CarlNXDebugItem kItemsSettings[] = {
     DBG_H("OVERLAY"),
     DBG_I(IT_ACTION_LOG,    "Action Log Overlay"),
-    DBG_I(IT_FPS,           "FPS Counter"),
+    DBG_I(IT_FPS,           "FPS Bar"),
 #ifdef CARLNX_BETA_BUILD
     DBG_I(IT_WATERMARK,     "Beta Watermark"),
 #endif
@@ -961,7 +962,7 @@ static const CarlNXDebugItem *GetCategoryItems(int cat, int *outCount)
 // ---------------------------------------------------------------------------------------------------------------------
 
 static bool s_hudPrefsLoaded = false;
-static bool s_showFps        = true;
+static int  s_overlayMode    = CARLNX_OVERLAY_FPS;  // the FPS bar (CarlNXFrameOverlay.h)
 static bool s_showWatermark  = true;
 static bool s_showActionLog  = true;
 static bool s_neverWanted    = false;
@@ -1067,8 +1068,8 @@ static bool   s_fcPrevA = false, s_fcPrevB = false, s_fcPrevX = false, s_fcPrevY
 static bool   s_fcPrevR3 = false, s_fcPrevMinus = false;
 static bool   s_fcPrevDpadU = false, s_fcPrevDpadD = false, s_fcPrevDpadL = false, s_fcPrevDpadR = false;
 
-// Throttled telemetry cache (0.75s interval; NEVER polled when both Debug Menu and ShowFPS are off)
-static const DWORD  kTelemetryIntervalMs = 750;
+// Throttled telemetry cache, for the menu and the FPS bar's DETAILS: the console is asked for nothing without either
+static const DWORD  kTelemetryIntervalMs = 500;
 static DWORD        s_telemLastPollMs    = 0;
 static unsigned int s_telemFrameAccum    = 0;
 static unsigned int s_telemCachedFps     = 0;
@@ -1081,7 +1082,6 @@ static int          s_telemCpuMHz        = -1;
 static int          s_telemGpuMHz        = -1;
 static int          s_telemTempC         = -1;
 static int          s_telemBatteryPct    = -1;
-static char         s_fpsOverlayText[24] = "FPS --";
 static char         s_telemLine1[128]    = "FPS --";
 
 // v0.7.0: the PC cheat keyboard. The menu asks for it (KB_REQUESTED); osw_linux.cpp's loop shows it between frames
@@ -1153,7 +1153,9 @@ static void EnsureDebugPrefsLoaded()
     if (s_hudPrefsLoaded)
         return;
     s_hudPrefsLoaded = true;
-    s_showFps        = ReadIniBool("ShowFPS", true);
+    s_overlayMode    = ReadIniInt("ShowFPS", CARLNX_OVERLAY_FPS);
+    if (s_overlayMode < 0 || s_overlayMode >= CARLNX_OVERLAY_MODES)
+        s_overlayMode = CARLNX_OVERLAY_FPS;
     s_showWatermark  = ReadIniBool("ShowWatermark", true);
     s_showActionLog  = ReadIniBool("DbgActionLog", true);
     int cat          = ReadIniInt("DbgLastCategory", CAT_PLAYER);
@@ -1164,9 +1166,24 @@ static void EnsureDebugPrefsLoaded()
     SyncActiveCheatMask();
 }
 
+static const char *OverlayModeName()
+{
+    static const char *const names[CARLNX_OVERLAY_MODES] = { "OFF", "FPS", "DETAILS" };
+    return names[s_overlayMode];
+}
+
+static void SetOverlayMode(int mode)
+{
+    if (s_overlayMode == CARLNX_OVERLAY_OFF)
+        CarlNXOverlayRestart();  // the frames from before it was off are old
+    s_overlayMode = mode;
+}
+
 static void SaveDebugHudPrefs()
 {
-    WriteRegistryString("ShowFPS",       s_showFps ? "1" : "0");
+    char mode[12];
+    snprintf(mode, sizeof(mode), "%d", s_overlayMode);
+    WriteRegistryString("ShowFPS",       mode);
     WriteRegistryString("ShowWatermark", s_showWatermark ? "1" : "0");
 }
 
@@ -3548,6 +3565,7 @@ static bool IsAdjustableItem(int item)
     case IT_TIME:
     case IT_SPEED:
     case IT_WEATHER:
+    case IT_FPS:
     case IT_UPSCALER:
     case IT_UPSCALER_MODE:
     case IT_WALKMAN_STATION:
@@ -3711,6 +3729,11 @@ static void AdjustItemValue(int item, int dir)
             s_weatherSel = kWeatherNameCount - 1;
         if (s_weatherSel >= kWeatherNameCount)
             s_weatherSel = -1;
+    }
+    else if (item == IT_FPS)
+    {
+        SetOverlayMode((s_overlayMode + dir + CARLNX_OVERLAY_MODES) % CARLNX_OVERLAY_MODES);
+        SaveDebugHudPrefs();
     }
     else if (item == IT_UPSCALER)
     {
@@ -4066,9 +4089,10 @@ static int ExecuteItem(int item)
         DebugMenuOk(s_showActionLog ? "Action Log: ON" : "Action Log: OFF");
         break;
     case IT_FPS:
-        s_showFps = !s_showFps;
+        SetOverlayMode((s_overlayMode + 1) % CARLNX_OVERLAY_MODES);
         SaveDebugHudPrefs();
-        DebugMenuOk(s_showFps ? "FPS Counter: ON" : "FPS Counter: OFF");
+        DebugMenuOk(s_overlayMode == CARLNX_OVERLAY_OFF ? "FPS Bar: OFF" :
+                    s_overlayMode == CARLNX_OVERLAY_FPS ? "FPS Bar: FPS" : "FPS Bar: DETAILS");
         break;
     case IT_WATERMARK:
         s_showWatermark = !s_showWatermark;
@@ -4084,7 +4108,7 @@ static int ExecuteItem(int item)
         ActionLog("SETTINGS -> SAVED");
         break;
     case IT_DEFAULTS:
-        s_showFps       = true;
+        SetOverlayMode(CARLNX_OVERLAY_FPS);
         s_showWatermark = true;
         s_showActionLog = true;
         s_category      = CAT_PLAYER;
@@ -4224,16 +4248,20 @@ static void QueryTelemetry()
 {
     PortSwitchQuerySysInfo(NULL, &s_telemCachedDocked, &s_telemFreeMB, &s_telemUsedMB, &s_telemTotalMB);
     s_telemHasMemSample = true;
-    // clocks / temperature / battery are only of use in the menu's header
-    if (g_carlNXDebugMenuOpen)
-        PortSwitchQueryHwInfo(&s_telemCpuMHz, &s_telemGpuMHz, &s_telemTempC, &s_telemBatteryPct);
+    // the battery is only of use in the menu's header
+    PortSwitchQueryHwInfo(&s_telemCpuMHz, &s_telemGpuMHz, &s_telemTempC,
+                          g_carlNXDebugMenuOpen ? &s_telemBatteryPct : NULL);
 }
 
-// Shared throttled telemetry poller (750ms). NEVER runs when both Debug Menu and ShowFPS are off.
+// Shared throttled telemetry poller. NEVER runs when both the Debug Menu and the FPS bar are off, and asks the console
+// for its memory, clocks and temperature only for those that show them: the menu and the bar's DETAILS
 static void PollCarlNXTelemetryImpl(bool countFrame)
 {
-    if (!g_carlNXDebugMenuOpen && !s_showFps)
+    if (!g_carlNXDebugMenuOpen && s_overlayMode == CARLNX_OVERLAY_OFF)
         return;
+    const bool showsHardware = g_carlNXDebugMenuOpen || s_overlayMode == CARLNX_OVERLAY_DETAILS;
+    if (!showsHardware)
+        s_telemHasMemSample = false;  // it's getting old: the [Telemetry] line takes its own
 
     if (countFrame)
         s_telemFrameAccum++;
@@ -4242,7 +4270,7 @@ static void PollCarlNXTelemetryImpl(bool countFrame)
     if (s_telemLastPollMs == 0)
     {
         s_telemLastPollMs = nowMs;
-        if (g_carlNXDebugMenuOpen)
+        if (showsHardware)
         {
             QueryTelemetry();
             FormatTelemetryLine1();
@@ -4258,10 +4286,11 @@ static void PollCarlNXTelemetryImpl(bool countFrame)
     s_telemFrameAccum = 0;
     s_telemLastPollMs = nowMs;
 
-    snprintf(s_fpsOverlayText, sizeof(s_fpsOverlayText), "FPS %u", s_telemCachedFps);
-
-    QueryTelemetry();
-    FormatTelemetryLine1();
+    if (showsHardware)
+    {
+        QueryTelemetry();
+        FormatTelemetryLine1();
+    }
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -4516,7 +4545,11 @@ static void GetItemDisplay(int item, const char *tableLabel, bool sel, const Car
         case IT_NEVER_WANTED: right = OnOff(s_neverWanted, &col); break;
         case IT_INF_AMMO:     right = OnOff(s_infAmmo, &col); break;
         case IT_ACTION_LOG:   right = OnOff(s_showActionLog, &col); break;
-        case IT_FPS:          right = OnOff(s_showFps, &col); break;
+        case IT_FPS:
+            snprintf(rightBuf, sizeof(rightBuf), "~<~ %s ~>~", OverlayModeName());
+            right = rightBuf;
+            col   = s_overlayMode != CARLNX_OVERLAY_OFF ? kColOn : kColOff;
+            break;
         case IT_WATERMARK:    right = OnOff(s_showWatermark, &col); break;
         case IT_RATE_TRACE:
             right = portRateTrace ? "AUTO ON" : "AUTO OFF";
@@ -5064,9 +5097,20 @@ void CarlNXHudEnsurePrefs()
     EnsureDebugPrefsLoaded();
 }
 
-bool CarlNXHudShowFps()
+int CarlNXOverlayMode()
 {
-    return s_showFps;
+    return s_overlayMode;
+}
+
+// the FPS bar, with the last telemetry sample. Returns where it ends, in the screen's pixels
+float CarlNXHudDrawOverlay()
+{
+    CarlNXOverlayHardware hardware;
+    hardware.cpuMHz = s_telemCpuMHz;
+    hardware.gpuMHz = s_telemGpuMHz;
+    hardware.tempC  = s_telemTempC;
+    hardware.usedMB = s_telemUsedMB;
+    return CarlNXOverlayDraw(hardware);
 }
 
 bool CarlNXHudShowWatermark()
@@ -5077,11 +5121,6 @@ bool CarlNXHudShowWatermark()
 void CarlNXTelemetryPoll(bool countFrame)
 {
     PollCarlNXTelemetryImpl(countFrame);
-}
-
-const char *CarlNXTelemetryFpsText()
-{
-    return s_fpsOverlayText;
 }
 
 bool CarlNXTelemetryGetMem(double *outFreeMB, double *outUsedMB, double *outTotalMB)
@@ -5157,8 +5196,8 @@ extern "C" void CarlNXDebugMenuOnToggle(int open)
         if (CGame::currArea == AREA_MAIN_MAP && !CEntryExitManager::CarlNXTransitionActive())
             s_outsideDoor = NULL;  // the player is out again
 
-        // Trigger an immediate fresh telemetry sample on the next rendered frame if ShowFPS wasn't already polling
-        if (!s_showFps)
+        // Trigger an immediate fresh telemetry sample on the next rendered frame unless DETAILS was already polling
+        if (s_overlayMode != CARLNX_OVERLAY_DETAILS)
         {
             s_telemLastPollMs = 0;
             s_telemFrameAccum = 0;
@@ -5446,7 +5485,7 @@ extern "C" int CarlNXCheatKeyboardRun(void)
 extern "C" int CarlNXTelemetryEnabled()
 {
     EnsureDebugPrefsLoaded();
-    return (g_carlNXDebugMenuOpen || s_showFps) ? 1 : 0;
+    return (g_carlNXDebugMenuOpen || s_overlayMode != CARLNX_OVERLAY_OFF) ? 1 : 0;
 }
 
 #endif  // __SWITCH__

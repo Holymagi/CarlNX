@@ -16,6 +16,7 @@
 #include "../Audio/AudioEngine.h"
 #include "../Animation/CutsceneMgr.h"
 #include "../Collision/ColModel.h"
+#include "../FrontEnd/CarlNXFrameOverlay.h"
 #include "../FrontEnd/Frontend.h"
 #include "../ModelInfo/AtomicModelInfo.h"
 #include "../ModelInfo/ModelInfo.h"
@@ -553,7 +554,13 @@ void CGame::Process()
     g_LoadMonitor.BeginFrame();
 
     millisecondTimer = CTimer::GetCurrentTimeInMilleseconds();
+#ifdef __SWITCH__
+    CarlNXOverlayStreamBegin();
+#endif
     CStreaming::Update();
+#ifdef __SWITCH__
+    CarlNXOverlayStreamEnd();
+#endif
     millisecondTimer = CTimer::GetCurrentTimeInMilleseconds() - millisecondTimer;
 
     CCutsceneMgr::Update();

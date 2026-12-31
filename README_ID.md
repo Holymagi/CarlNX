@@ -248,7 +248,7 @@ Mulai dari `Debug Menu → FREECAM`.
 | `GyroAim` | `0` | `1` menyalakan bidik gyro |
 | `GyroSensitivity` | `100` | `50`–`300` (%) |
 | `GyroInvertY` | `0` | `1` membalik atas dan bawah |
-| `ShowFPS` | `1` | `0` menyembunyikan penghitung FPS dan mematikan catatan performa di `carlnx.log`. Biarkan menyala saat melaporkan masalah |
+| `ShowFPS` | `1` | Bar FPS: `1` satu baris, `2` menambah rincian waktu frame, clock, suhu, dan memori. `0` menyembunyikannya dan mematikan catatan performa di `carlnx.log`. Biarkan menyala saat melaporkan masalah |
 | `DbgUpscaler` | `0` | `0` mematikan upscaler eksperimental, misalnya kalau menimbulkan masalah |
 
 ---

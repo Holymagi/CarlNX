@@ -48,6 +48,7 @@
 #include "Core/Main.h"
 #include "FrontEnd/Frontend.h"
 #include "FrontEnd/CarlNXBenchmark.h"
+#include "FrontEnd/CarlNXFrameOverlay.h"
 #include "FrontEnd/loadingscreen.h"
 #include "RwStuff/MemoryMgr.h"
 #include "RwStuff/setup.h"
@@ -2275,10 +2276,12 @@ static void SwitchTraceFrame(unsigned long long loopStart, unsigned long long li
     unsigned long long now = PortNanoseconds();
     unsigned long long rqMs[SWITCH_RQ_KINDS];
     unsigned rqDone[SWITCH_RQ_KINDS];
+    unsigned long long rqFrameNs[SWITCH_RQ_KINDS];
     for (int i = 0; i < SWITCH_RQ_KINDS; i++) {
         unsigned long long ns = __atomic_load_n(&portRqTimedNs[i], __ATOMIC_RELAXED);
         unsigned count = __atomic_load_n(&portRqTimedCount[i], __ATOMIC_RELAXED);
-        rqMs[i] = (ns - rqNs[i]) / 1000000ull;
+        rqFrameNs[i] = ns - rqNs[i];
+        rqMs[i] = rqFrameNs[i] / 1000000ull;
         rqDone[i] = count - rqCount[i];
         rqNs[i] = ns;
         rqCount[i] = count;
@@ -2367,6 +2370,21 @@ static void SwitchTraceFrame(unsigned long long loopStart, unsigned long long li
                           rqMs[1], rqDone[1], textureKB, rqMs[2], rqDone[2], rqMs[3], rqMs[4],
                           frameHits, frameMisses, frameOthers, frameNewMs, frameStorages, frameStorageMs, rqMs[5],
                           rqDone[5], rqMs[6], rqDone[6], frameRecycled, frameMadeNew);
+    }
+
+    // the FPS bar's (CarlNXFrameOverlay.cpp): frames in play alone, as above
+    if (CarlNXOverlayMode() != CARLNX_OVERLAY_OFF && !skip && !wasAway && now - loopStart < SWITCH_SUSPENDED_NS &&
+        !CarlNXBenchmarkIsActive()) {
+        const bool marked = switchIdleMarks[0] >= idleStart && switchIdleMarks[1] >= switchIdleMarks[0];
+        CarlNXOverlayFrame frame;
+        frame.frameNs = now - loopStart;
+        frame.processNs = marked ? switchIdleMarks[0] - idleStart : 0;
+        frame.cardNs = portRateCdWait - cdWait;
+        frame.audioNs = marked ? switchIdleMarks[1] - switchIdleMarks[0] : 0;
+        frame.waitNs = idleStart - loopStart + (portRateQueueWait - queueWait);
+        frame.swapNs = rqFrameNs[3];
+        frame.idleNs = rqFrameNs[4];
+        CarlNXOverlayAddFrame(frame);
     }
 
     lastEnd = now;

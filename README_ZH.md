@@ -248,7 +248,7 @@ sdmc:/switch/CarlNX/
 | `GyroAim` | `0` | `1` 开启陀螺仪瞄准 |
 | `GyroSensitivity` | `100` | `50`–`300`（%） |
 | `GyroInvertY` | `0` | `1` 上下反转 |
-| `ShowFPS` | `1` | `0` 隐藏 FPS 计数器，并停止在 `carlnx.log` 中记录性能。反馈问题时请保持开启 |
+| `ShowFPS` | `1` | FPS 栏：`1` 为一行，`2` 另外显示帧耗时明细、频率、温度和内存。`0` 隐藏它，并停止在 `carlnx.log` 中记录性能。反馈问题时请保持开启 |
 | `DbgUpscaler` | `0` | `0` 关闭实验性超分，例如在它引发问题时 |
 
 ---

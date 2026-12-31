@@ -248,7 +248,7 @@ Start it from `Debug Menu → FREECAM`.
 | `GyroAim` | `0` | `1` turns on gyro aiming |
 | `GyroSensitivity` | `100` | `50`–`300` (%) |
 | `GyroInvertY` | `0` | `1` inverts up and down |
-| `ShowFPS` | `1` | `0` hides the FPS counter and turns off the performance lines in `carlnx.log`. Keep it on when reporting a problem |
+| `ShowFPS` | `1` | The FPS bar: `1` is one line, `2` adds where the time goes, the clocks, the temperature and the memory. `0` hides it and turns off the performance lines in `carlnx.log`. Keep it on when reporting a problem |
 | `DbgUpscaler` | `0` | `0` turns the experimental upscaler off, for example if it causes trouble |
 
 ---
