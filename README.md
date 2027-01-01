@@ -277,6 +277,14 @@ CarlNX found the sound file but could not read it. The usual reasons are:
 3. Eject the card safely, and check the sizes on the card.
 4. If the error comes back with the right sizes, the card is the likely cause. Back it up, check it for errors, and format it as **FAT32** or try another card.
 
+### Which microSD card should I use?
+Use a genuine card from a known brand:
+- **Format:** **FAT32**, not exFAT.
+- **Class:** **A1** or **A2**. Choose **A2** for the best performance while you play: the game reads many small files as you move around.
+- **Speed rating:** **U3 / V30**.
+
+Avoid generic or counterfeit cards and cards without an A1 or A2 mark (sometimes called "A0"). They can fail while the game is reading, which shows up as I/O errors on audio files such as `AUDIO\SFX\GENRL`, stutter, or a crash.
+
 ### It closes at start, or runs out of memory
 You probably started it from the Album. Use [Title Takeover](#launching).
 

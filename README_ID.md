@@ -277,6 +277,14 @@ CarlNX menemukan file suaranya, tetapi tidak bisa membacanya. Penyebab yang umum
 3. Lepaskan kartu dengan aman (Eject), lalu cek ukuran file di kartunya.
 4. Kalau ukurannya sudah benar tetapi error tetap muncul, kemungkinan besar kartunya yang bermasalah. Cadangkan isinya, periksa kartunya, lalu format ke **FAT32** atau coba kartu lain.
 
+### Kartu microSD apa yang sebaiknya dipakai?
+Pakai kartu asli dari merek yang jelas:
+- **Format:** **FAT32**, bukan exFAT.
+- **Kelas:** **A1** atau **A2**. Utamakan **A2** untuk performa terbaik saat bermain, karena game membaca banyak file kecil selama Anda berpindah tempat.
+- **Rating kecepatan:** **U3 / V30**.
+
+Hindari kartu generik atau palsu, serta kartu tanpa tanda A1 atau A2 (kadang disebut "A0"). Kartu seperti itu bisa gagal saat game sedang membaca data. Akibatnya bisa berupa I/O error pada file audio seperti `AUDIO\SFX\GENRL`, patah-patah, atau crash.
+
 ### Game langsung tertutup saat dibuka, atau kehabisan memori
 Kemungkinan Anda membukanya dari Album. Pakai [Title Takeover](#menjalankan-game).
 
