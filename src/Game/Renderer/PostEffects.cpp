@@ -43,12 +43,6 @@
 
 #include "../Core/Globals.h"
 
-#ifdef __SWITCH__
-#include "CarlNXLightingLog.h"
-
-static CarlNXLightingFrame s_lightingFrame;  // Render's and SpeedFX's, for carlnx.log
-#endif
-
 // the globals set at startup (their static initialisers)
 float CPostEffects::m_fNightVisionSwitchOnFXCount = m_fNightVisionSwitchOnFXTime;
 Int32 CPostEffects::m_HeatHazeFXScanSizeX = STRETCH_HUD_X(24.0f);
@@ -686,18 +680,6 @@ void CPostEffects::Render()
     if (m_bColorEnable)
         ColourFilter(col, col2);
 
-#ifdef __SWITCH__
-    // the filter adds the picture twice more, by each colour and its alpha
-    const float filterAlpha = m_bColorEnable ? col.alpha / (255.0f * 255.0f) : 0.0f;
-    const float filterAlpha2 = m_bColorEnable ? col2.alpha / (255.0f * 255.0f) : 0.0f;
-    s_lightingFrame.filter[0] = 1.0f + col.red * filterAlpha + col2.red * filterAlpha2;
-    s_lightingFrame.filter[1] = 1.0f + col.green * filterAlpha + col2.green * filterAlpha2;
-    s_lightingFrame.filter[2] = 1.0f + col.blue * filterAlpha + col2.blue * filterAlpha2;
-    s_lightingFrame.extraMultiplier = extraMultiplier;
-    s_lightingFrame.speedFXLayers = 0;
-    s_lightingFrame.speedFXCopied = false;
-#endif
-
     if (m_bDarknessFilter && !m_bNightVision && !m_bInfraredVision)
     {
         DarknessFilter(m_DarknessFilterAlpha);
@@ -750,11 +732,6 @@ void CPostEffects::Render()
             SpeedFX(m_fSpeedFXManualSpeedCurrentFrame);
         }
     }
-
-#ifdef __SWITCH__
-    s_lightingFrame.speedFXManual = m_fSpeedFXManualSpeedCurrentFrame != 0.0f;
-    CarlNXLightingLogFrame(s_lightingFrame);
-#endif
 
     m_fSpeedFXManualSpeedCurrentFrame = 0.0f;
     m_bSpeedFXUserFlagCurrentFrame = true;
@@ -1731,13 +1708,7 @@ void CPostEffects::SpeedFX(float speed)
         RwRasterRenderFast(RwCameraGetRaster(Scene.camera), 0, 0);
         RwRasterPopContext();
         RsCameraBeginUpdate(Scene.camera);
-#ifdef __SWITCH__
-        s_lightingFrame.speedFXCopied = true;
-#endif
     }
-#endif
-#ifdef __SWITCH__
-    s_lightingFrame.speedFXLayers = fxLoop;
 #endif
 
     ImmediateModeRenderStatesStore();
