@@ -237,6 +237,7 @@ Start it from `Debug Menu → FREECAM`.
 | `Renderer` | `gles2` | OpenGL ES, the only renderer in the Switch build. Leave it as it is |
 | `StreamingBudgetMB` | `0` | Memory for loading the world. `0` is automatic (up to 128 MB); `50`–`256` sets it by hand |
 | `VSync` | `1` | `0` turns it off |
+| `SkyTheme` | `1` | The sky colours: `1` is CarlNX's own, `0` is PC's. Also `Options → Display → SKY THEME`. With a modded `timecyc.dat` the mod's colours are always used |
 | `FrameLimit` | – | Written by `Options → Display → Advanced → Frame Limiter`, which starts at 30. Change it there, not here |
 | `FXAA` | `0` | `1` turns on edge smoothing |
 | `Vibration` | `1` | `0` turns HD Rumble off |
@@ -247,7 +248,7 @@ Start it from `Debug Menu → FREECAM`.
 | `GyroAim` | `0` | `1` turns on gyro aiming |
 | `GyroSensitivity` | `100` | `50`–`300` (%) |
 | `GyroInvertY` | `0` | `1` inverts up and down |
-| `ShowFPS` | `1` | `0` hides the FPS counter and turns off the performance lines in `carlnx.log`. Keep it on when reporting a problem |
+| `ShowFPS` | `1` | The FPS bar: `1` is one line, `2` adds where the time goes, the clocks, the temperature and the memory. `0` hides it and turns off the performance lines in `carlnx.log`. Keep it on when reporting a problem |
 | `DbgUpscaler` | `0` | `0` turns the experimental upscaler off, for example if it causes trouble |
 
 ---
@@ -274,6 +275,14 @@ CarlNX found the sound file but could not read it. The usual reasons are:
 2. Copy the complete `audio` folder again from a clean PC v1.0 copy. Don't mix files from different copies.
 3. Eject the card safely, and check the sizes on the card.
 4. If the error comes back with the right sizes, the card is the likely cause. Back it up, check it for errors, and format it as **FAT32** or try another card.
+
+### Which microSD card should I use?
+Use a genuine card from a known brand:
+- **Format:** **FAT32**, not exFAT.
+- **Class:** **A1** or **A2**. Choose **A2** for the best performance while you play: the game reads many small files as you move around.
+- **Speed rating:** **U3 / V30**.
+
+Avoid generic or counterfeit cards and cards without an A1 or A2 mark (sometimes called "A0"). They can fail while the game is reading, which shows up as I/O errors on audio files such as `AUDIO\SFX\GENRL`, stutter, or a crash.
 
 ### It closes at start, or runs out of memory
 You probably started it from the Album. Use [Title Takeover](#launching).

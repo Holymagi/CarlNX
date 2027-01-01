@@ -76,6 +76,7 @@ int CarlNXGetSwitchGyroSensitivityPercent(void);
 int CarlNXGetSwitchGyroInvertY(void);
 }
 bool8 GetVSyncSetting();  // Frontend_PC.cpp
+#include "../Core/CarlNXSkyTheme.h"
 #endif
 #include "../RwStuff/TexturePool.h"
 #include <stdio.h>
@@ -1274,6 +1275,17 @@ void CMenuManager::DrawStandardMenus(bool8 DrawingCurrentScreen)
                 AsciiToGxtChar("VSYNC", gGxtString);
                 pMainString = gGxtString;
                 pExtraString = TheText.Get(GetVSyncSetting() ? "FEM_ON" : "FEM_OFF");
+                break;
+            case MENUOPT_SWITCH_SKY_THEME:
+                AsciiToGxtChar("SKY THEME", gGxtString);
+                pMainString = gGxtString;
+                if (CarlNXSkyThemeHasTimecycMod())
+                {
+                    pExtraString = (char *)"VANILLA (MOD)";
+                    CFont::SetColor(CRGBA(14, 30, 47, 255));  // no choice: the mod's colours are kept
+                }
+                else
+                    pExtraString = (char *)(CarlNXSkyThemeChosen() ? "CARLNX" : "VANILLA PC");
                 break;
             case MENUOPT_SWITCH_GYRO_INVERT_Y:
                 AsciiToGxtChar("GYRO INVERT Y", gGxtString);

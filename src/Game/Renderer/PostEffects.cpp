@@ -1691,6 +1691,26 @@ void CPostEffects::SpeedFX(float speed)
     if (fxLoop <= 0)
         return;
 
+#if defined(__SWITCH__) || defined(CARLNX_FEATURE_COMMON)
+    // CarlNX v1.0.1, a fix of PC's own. The front buffer was copied at Render's start, before the colour filter, which
+    // makes the picture up to twice as bright and warmer. Each quad below laid 36/255 of that unfiltered copy over the
+    // filtered picture, so the whole screen went darker and less yellow by a step at each of FX_SPEED_VARS' speeds, and
+    // came back at once on braking or a crash: 5% with one quad, 20% with five. Copied again here, filtered, the blur is
+    // the same and the brightness stays. Only while the blur is drawn, so no other frame pays for the copy.
+    // Night and infrared vision and the radiosity read the first copy after this, and keep it, with PC's blur. The heat
+    // haze and the CCTV lines make their own. The copy itself takes an upscaler's smaller scene as the first one does
+    // (PortRendererBlitFromBackBuffer)
+    if (!m_bNightVision && !m_bInfraredVision && (!m_bRadiosity || m_bDarknessFilter))
+    {
+        RwRenderStateSet(rwRENDERSTATETEXTUREADDRESS, (void *)rwTEXTUREADDRESSCLAMP);
+        RwCameraEndUpdate(Scene.camera);
+        RwRasterPushContext(pRasterFrontBuffer);
+        RwRasterRenderFast(RwCameraGetRaster(Scene.camera), 0, 0);
+        RwRasterPopContext();
+        RsCameraBeginUpdate(Scene.camera);
+    }
+#endif
+
     ImmediateModeRenderStatesStore();
     ImmediateModeRenderStatesSet();
 

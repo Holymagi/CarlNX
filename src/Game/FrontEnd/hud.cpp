@@ -18,6 +18,7 @@
 #include "../Control/script.h"
 #include "../Vehicles/Vehicle.h"
 #include "../ModelInfo/VehicleModelInfo.h"
+#include "CarlNXFrameOverlay.h"
 #include "Frontend.h"
 #include "Radar.h"
 #include "menusystem.h"
@@ -2108,10 +2109,9 @@ void CHud::DrawMissionTitle()
 // overlay through these
 extern "C" int g_carlNXDebugMenuOpen;
 void        CarlNXHudEnsurePrefs();
-bool        CarlNXHudShowFps();
 bool        CarlNXHudShowWatermark();
+float       CarlNXHudDrawOverlay();
 void        CarlNXTelemetryPoll(bool countFrame);
-const char *CarlNXTelemetryFpsText();
 bool        CarlNXTelemetryGetMem(double *outFreeMB, double *outUsedMB, double *outTotalMB);
 void        CarlNXDebugMenuDraw();
 void        CarlNXFreecamDrawHint();
@@ -2188,11 +2188,15 @@ void CHud::DrawAfterFade()
 #else
         const bool drawWatermark = false;
 #endif
-        const bool drawFps       = CarlNXHudShowFps() && !cleanPicture;
-        if (CarlNXHudShowFps() || g_carlNXDebugMenuOpen)
+        // the FPS bar (CarlNXFrameOverlay.cpp). Not under the Debug Menu, whose panel covers its place and has the FPS
+        const bool drawFps       = false;  // the other builds' plain text
+        float watermarkY         = SCALE_HUD_Y(10.0f);
+        if (CarlNXOverlayMode() != CARLNX_OVERLAY_OFF || g_carlNXDebugMenuOpen)
             CarlNXTelemetryPoll(true);
-        const char *fpsText = CarlNXTelemetryFpsText();
+        if (CarlNXOverlayMode() != CARLNX_OVERLAY_OFF && !g_carlNXDebugMenuOpen && !cleanPicture)
+            watermarkY = CarlNXHudDrawOverlay() + SCALE_HUD_Y(2.0f);  // the watermark goes under the bar
 #else
+        const float watermarkY   = SCALE_HUD_Y(10.0f);
         const bool drawWatermark = true;
         const bool drawFps       = true;
         static DWORD lastTick = 0;
@@ -2225,16 +2229,18 @@ void CHud::DrawAfterFade()
             {
                 CFont::SetColor(CRGBA(255, 255, 255, 255));
 #ifdef GTASA_NRO_VERSION_STR
-                CFont::PrintString(SCALE_HUD_X(14.0f), SCALE_HUD_Y(10.0f), (char *)"CARLNX v" GTASA_NRO_VERSION_STR " ~r~BETA");
+                CFont::PrintString(SCALE_HUD_X(14.0f), watermarkY, (char *)"CARLNX v" GTASA_NRO_VERSION_STR " ~r~BETA");
 #else
-                CFont::PrintString(SCALE_HUD_X(14.0f), SCALE_HUD_Y(10.0f), (char *)"CARLNX v0.9.0 ~r~BETA");
+                CFont::PrintString(SCALE_HUD_X(14.0f), watermarkY, (char *)"CARLNX v0.9.0 ~r~BETA");
 #endif
             }
+#ifndef __SWITCH__
             if (drawFps)
             {
                 CFont::SetColor(HudColour.GetRGB(HUD_COLOUR_GREEN, 255));
                 CFont::PrintString(SCALE_HUD_X(14.0f), SCALE_HUD_Y(drawWatermark ? 24.0f : 10.0f), (char *)fpsText);
             }
+#endif
             CFont::SetEdge(0);
             CFont::RenderFontBuffer();
         }
@@ -2243,7 +2249,7 @@ void CHud::DrawAfterFade()
 
 #ifdef __SWITCH__
     // Zero telemetry overhead when both Debug Menu and ShowFPS are off: never poll svcGetInfo / mallinfo
-    if (g_carlNXDebugMenuOpen || CarlNXHudShowFps())
+    if (g_carlNXDebugMenuOpen || CarlNXOverlayMode() != CARLNX_OVERLAY_OFF)
     {
         // the window's length is the sum of its frames': a pause, and a frame the console slept or the HOME menu
         // suspended the game in (as long as osw_linux.cpp's SWITCH_SUSPENDED_NS), aren't play and don't count

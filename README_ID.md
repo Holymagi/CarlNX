@@ -237,6 +237,7 @@ Mulai dari `Debug Menu → FREECAM`.
 | `Renderer` | `gles2` | OpenGL ES, satu-satunya renderer di build Switch. Biarkan apa adanya |
 | `StreamingBudgetMB` | `0` | Memori untuk memuat dunia game. `0` otomatis (sampai 128 MB); `50`–`256` untuk mengatur sendiri |
 | `VSync` | `1` | `0` mematikannya |
+| `SkyTheme` | `1` | Warna langit: `1` khas CarlNX, `0` bawaan PC. Bisa juga lewat `Options → Display → SKY THEME`. Kalau `timecyc.dat` kamu dari mod, warna mod itu yang selalu dipakai |
 | `FrameLimit` | – | Ditulis oleh `Options → Display → Advanced → Frame Limiter`, yang awalnya 30. Ubah di sana, bukan di sini |
 | `FXAA` | `0` | `1` menyalakan penghalus tepi |
 | `Vibration` | `1` | `0` mematikan HD Rumble |
@@ -247,7 +248,7 @@ Mulai dari `Debug Menu → FREECAM`.
 | `GyroAim` | `0` | `1` menyalakan bidik gyro |
 | `GyroSensitivity` | `100` | `50`–`300` (%) |
 | `GyroInvertY` | `0` | `1` membalik atas dan bawah |
-| `ShowFPS` | `1` | `0` menyembunyikan penghitung FPS dan mematikan catatan performa di `carlnx.log`. Biarkan menyala saat melaporkan masalah |
+| `ShowFPS` | `1` | Bar FPS: `1` satu baris, `2` menambah rincian waktu frame, clock, suhu, dan memori. `0` menyembunyikannya dan mematikan catatan performa di `carlnx.log`. Biarkan menyala saat melaporkan masalah |
 | `DbgUpscaler` | `0` | `0` mematikan upscaler eksperimental, misalnya kalau menimbulkan masalah |
 
 ---
@@ -274,6 +275,14 @@ CarlNX menemukan file suaranya, tetapi tidak bisa membacanya. Penyebab yang umum
 2. Salin ulang folder `audio` secara lengkap dari PC v1.0 yang bersih. Jangan mencampur file dari salinan berbeda.
 3. Lepaskan kartu dengan aman (Eject), lalu cek ukuran file di kartunya.
 4. Kalau ukurannya sudah benar tetapi error tetap muncul, kemungkinan besar kartunya yang bermasalah. Cadangkan isinya, periksa kartunya, lalu format ke **FAT32** atau coba kartu lain.
+
+### Kartu microSD apa yang sebaiknya dipakai?
+Pakai kartu asli dari merek yang jelas:
+- **Format:** **FAT32**, bukan exFAT.
+- **Kelas:** **A1** atau **A2**. Utamakan **A2** untuk performa terbaik saat bermain, karena game membaca banyak file kecil selama Anda berpindah tempat.
+- **Rating kecepatan:** **U3 / V30**.
+
+Hindari kartu generik atau palsu, serta kartu tanpa tanda A1 atau A2 (kadang disebut "A0"). Kartu seperti itu bisa gagal saat game sedang membaca data. Akibatnya bisa berupa I/O error pada file audio seperti `AUDIO\SFX\GENRL`, patah-patah, atau crash.
 
 ### Game langsung tertutup saat dibuka, atau kehabisan memori
 Kemungkinan Anda membukanya dari Album. Pakai [Title Takeover](#menjalankan-game).

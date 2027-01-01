@@ -52,6 +52,7 @@
 #include "World.h"
 #include "player.h"
 #include "FileLoader.h"
+#include "CarlNXSkyTheme.h"
 #include "Stats.h"
 #include "Clock.h"
 #include "ropes.h"
@@ -1606,6 +1607,9 @@ void CTimeCycle::Initialise(bool bPalFile)
     fid = CFileMgr::OpenFile("TIMECYC.DAT", "rb");
     CFileMgr::SetDir("");
 
+#ifdef __SWITCH__
+    CarlNXSkyThemeReadBegin();
+#endif
     for (i = 0; i < NUM_TIMECYCLE_WEATHERS; i++)
     {
         for (Weathers = 0; Weathers < NUM_TIMECYCLE_HOURS; Weathers++)
@@ -1614,6 +1618,9 @@ void CTimeCycle::Initialise(bool bPalFile)
                  pLine = CFileLoader::LoadLine(fid))
                 ;
 
+#ifdef __SWITCH__
+            CarlNXSkyThemeReadLine(pLine);
+#endif
             // Fix from SilentPatch (MIT, by Silent): PC's timecyc.dat has no directional light multiplier (the last
             // value) on any line, so fDirLightMult kept whatever the stack held; it defaults to 1.0 now. And its
             // RAINY_COUNTRYSIDE 8PM line has one value where the ambient colour's three should be, so every value after
@@ -1713,6 +1720,9 @@ void CTimeCycle::Initialise(bool bPalFile)
             m_nDirectionalMult[Weathers][i] = fDirLightMult * 100.0f;
         }
     }
+#ifdef __SWITCH__
+    CarlNXSkyThemeReadEnd();
+#endif
 
     CFileMgr::CloseFile(fid);
 
