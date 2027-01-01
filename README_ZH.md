@@ -15,8 +15,8 @@
 </p>
 
 <p>
-  <a href="https://github.com/Holymagi/CarlNX/releases/tag/v1.0.0">
-    <img src="https://img.shields.io/badge/版本-v1.0.0%20Stable-brightgreen?style=for-the-badge&logo=github" alt="v1.0.0 Stable">
+  <a href="https://github.com/Holymagi/CarlNX/releases/tag/v1.0.1">
+    <img src="https://img.shields.io/badge/版本-v1.0.1%20Stable-brightgreen?style=for-the-badge&logo=github" alt="v1.0.1 Stable">
   </a>
   <a href="https://github.com/Holymagi/GantonLauncher/releases">
     <img src="https://img.shields.io/badge/OTA%20更新器-GantonLauncher-0070D1?style=for-the-badge&logo=nintendoswitch&logoColor=white" alt="GantonLauncher">
@@ -94,6 +94,7 @@ CarlNX 以自制软件（`gta_sa.nro`）的形式，直接在 Switch 上运行 P
 
 1. 从 [v1.0.0 发布页](https://github.com/Holymagi/CarlNX/releases/tag/v1.0.0)下载 `CarlNX_v1.0.0.zip`。解压后，再解压其中的 `CarlNX_Installer_v1.0.0_win64.zip`。`_internal` 文件夹必须与 `CarlNX_Installer.exe` 放在一起。
 2. 运行 `CarlNX_Installer.exe`，选择纯净的 PC v1.0 文件夹和目标文件夹 `sdmc:/switch/CarlNX/`。电脑上的文件不会被改动；SD 卡上的副本会在加载画面（`models/txd/loadscs.txd`）中加入 CarlNX 提示。
+3. 从 [v1.0.1 发布页](https://github.com/Holymagi/CarlNX/releases/tag/v1.0.1)下载 `gta_sa.nro`，替换 `sdmc:/switch/CarlNX/gta_sa.nro`。安装器仍为 `v1.0.0` 版，它复制的 `gta_sa.nro` 也是该版本。
 
 **Linux（x86-64）：** [`tools/installer/build_linux.sh`](tools/installer/build_linux.sh) 可将同一安装器构建为 `.AppImage` 和 `.tar.gz`（需要 `podman` 或 `docker`）。
 
@@ -142,6 +143,13 @@ sdmc:/switch/CarlNX/
 - 完整的 PC v1.0 游戏，**8 个存档位**，与 PC v1.0 存档兼容。
 - 复制 `movies` 文件夹后，可播放原版片头视频。
 - **16:9 宽屏**下，HUD、雷达、菜单和地图保持正确比例。
+
+### CarlNX Signature Sky
+- CarlNX 专属天空配色，按城市、时间和天气分别设定。可在 `Options → Display → SKY THEME` 中选择 `CARLNX` 或 `VANILLA PC`（[settings.ini](#settingsini) 中的 `SkyTheme`）。您的 `timecyc.dat` 不会被改动。
+
+![02:00 至 22:30、13 种天气下的天空颜色对比：PC 原版、PS2 原版与 CarlNX](https://imglink.cc/cdn/JPosqrq2Gd.png)
+
+*按公式计算的天空颜色。左：PC 原版；中：PS2 原版；右：CarlNX，颜色溢出（clipping）为 0%（PC 原版 38.5%，PS2 10.0%）。*
 
 ### 掌机与底座模式
 - 两种模式都能运行，游戏过程中可以随时插入或拔出底座。
@@ -336,7 +344,7 @@ cmake -G "Unix Makefiles" -S port/linux -B build/switch \
   -DGTASA_PORT_AUDIO=openal \
   -DGTASA_PORT_USERTRACKS=drmp3 \
   -DCARLNX_BETA_BUILD=OFF \
-  -DGTASA_NRO_VERSION=1.0.0
+  -DGTASA_NRO_VERSION=1.0.1
 
 cmake --build build/switch --target gta_sa_nro -j$(nproc)
 ```
@@ -356,7 +364,12 @@ cmake --build build/switch --target gta_sa_nro -j$(nproc)
 
 ## 校验和
 
-`gta_sa.nro` 和 `gta_sa.elf.symbols.txt` 的大小与 SHA-256 见 [v1.0.0 发布页](https://github.com/Holymagi/CarlNX/releases/tag/v1.0.0)。符号文件只在分析崩溃报告和使用 Mod 时需要。
+`gta_sa.nro` 和 `gta_sa.elf.symbols.txt` 的大小与 SHA-256 见 [v1.0.1 发布页](https://github.com/Holymagi/CarlNX/releases/tag/v1.0.1)。符号文件只在分析崩溃报告和使用 Mod 时需要。
+
+| 文件 | 大小 | SHA-256 |
+| :--- | ---: | :--- |
+| `gta_sa.nro` (v1.0.1) | 13,638,769 字节 | `462ee70af695d04a70cc62eb22832359856ee3bd7f3a6cc69511e191ebfe6c10` |
+| `gta_sa.elf.symbols.txt` (v1.0.1) | 2,946,837 字节 | `f80da3e81403f52a823036eb965f44c7a9ffdd204b0f6d556494d0fd52d6b9fe` |
 
 <details>
 <summary><b>PC 安装器（v1.0.0）校验和与杀毒软件说明</b></summary>
@@ -375,7 +388,7 @@ Windows 安装器是开源的，使用 PyInstaller 打包，没有数字签名�
 
 ## 路线图
 
-- **`v1.0.1`**：支持中文、日文和韩文文本
+- **`v1.0.2`**：支持中文、日文和韩文文本
 - **`v1.2.0`**：可选的 PlayStation 2 菜单风格
 - **研究中**：`deko3d` 渲染器、Opus 格式的 User Tracks，以及更多 CarlNX-Mods 工具
 

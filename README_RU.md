@@ -15,8 +15,8 @@
 </p>
 
 <p>
-  <a href="https://github.com/Holymagi/CarlNX/releases/tag/v1.0.0">
-    <img src="https://img.shields.io/badge/Релиз-v1.0.0%20Stable-brightgreen?style=for-the-badge&logo=github" alt="v1.0.0 Stable">
+  <a href="https://github.com/Holymagi/CarlNX/releases/tag/v1.0.1">
+    <img src="https://img.shields.io/badge/Релиз-v1.0.1%20Stable-brightgreen?style=for-the-badge&logo=github" alt="v1.0.1 Stable">
   </a>
   <a href="https://github.com/Holymagi/GantonLauncher/releases">
     <img src="https://img.shields.io/badge/OTA%20Обновление-GantonLauncher-0070D1?style=for-the-badge&logo=nintendoswitch&logoColor=white" alt="GantonLauncher">
@@ -94,6 +94,7 @@ CarlNX запускает ПК-версию San Andreas прямо на Switch �
 
 1. Скачайте `CarlNX_v1.0.0.zip` из [релиза v1.0.0](https://github.com/Holymagi/CarlNX/releases/tag/v1.0.0). Распакуйте его, затем распакуйте лежащий внутри `CarlNX_Installer_v1.0.0_win64.zip`. Папка `_internal` должна оставаться рядом с `CarlNX_Installer.exe`.
 2. Запустите `CarlNX_Installer.exe`. Выберите папку с чистой PC v1.0 и целевую папку `sdmc:/switch/CarlNX/`. Файлы на ПК не изменяются; в копию на SD-карте добавляется уведомление CarlNX на экране загрузки (`models/txd/loadscs.txd`).
+3. Скачайте `gta_sa.nro` из [релиза v1.0.1](https://github.com/Holymagi/CarlNX/releases/tag/v1.0.1) и замените им `sdmc:/switch/CarlNX/gta_sa.nro`. Установщик пока версии `v1.0.0`, и копирует он `gta_sa.nro` той же версии.
 
 **Linux (x86-64):** [`tools/installer/build_linux.sh`](tools/installer/build_linux.sh) собирает тот же установщик в виде `.AppImage` и `.tar.gz` (нужен `podman` или `docker`).
 
@@ -142,6 +143,13 @@ sdmc:/switch/CarlNX/
 - Игра PC v1.0 со всеми **8 слотами сохранений**, совместимыми с сохранениями PC v1.0.
 - Оригинальные вступительные ролики, если вы скопируете папку `movies`.
 - Пропорциональные HUD, радар, меню и карта на **широком экране 16:9**.
+
+### CarlNX Signature Sky
+- Собственные цвета неба CarlNX для каждого города, времени суток и погоды. Выберите `CARLNX` или `VANILLA PC` в `Options → Display → SKY THEME` (`SkyTheme` в [settings.ini](#settingsini)). Ваш `timecyc.dat` не изменяется.
+
+![Цвета неба с 02:00 до 22:30 при 13 видах погоды, рядом: Vanilla PC, оригинальная PS2 и CarlNX](https://imglink.cc/cdn/JPosqrq2Gd.png)
+
+*Расчётные цвета неба. Слева: Vanilla PC. В центре: оригинальная PS2. Справа: CarlNX, где пересвета цвета (clipping) 0% (Vanilla PC — 38,5%, PS2 — 10,0%).*
 
 ### Портативный режим и док
 - Работает в обоих режимах; консоль можно ставить в док и вынимать прямо во время игры.
@@ -336,7 +344,7 @@ cmake -G "Unix Makefiles" -S port/linux -B build/switch \
   -DGTASA_PORT_AUDIO=openal \
   -DGTASA_PORT_USERTRACKS=drmp3 \
   -DCARLNX_BETA_BUILD=OFF \
-  -DGTASA_NRO_VERSION=1.0.0
+  -DGTASA_NRO_VERSION=1.0.1
 
 cmake --build build/switch --target gta_sa_nro -j$(nproc)
 ```
@@ -356,7 +364,12 @@ cmake --build build/switch --target gta_sa_nro -j$(nproc)
 
 ## Контрольные суммы
 
-Размер и SHA-256 файлов `gta_sa.nro` и `gta_sa.elf.symbols.txt` указаны на [странице релиза v1.0.0](https://github.com/Holymagi/CarlNX/releases/tag/v1.0.0). Файл символов нужен только для отчётов о вылетах и модов.
+Размер и SHA-256 файлов `gta_sa.nro` и `gta_sa.elf.symbols.txt` указаны на [странице релиза v1.0.1](https://github.com/Holymagi/CarlNX/releases/tag/v1.0.1). Файл символов нужен только для отчётов о вылетах и модов.
+
+| Файл | Размер | SHA-256 |
+| :--- | ---: | :--- |
+| `gta_sa.nro` (v1.0.1) | 13 638 769 байт | `462ee70af695d04a70cc62eb22832359856ee3bd7f3a6cc69511e191ebfe6c10` |
+| `gta_sa.elf.symbols.txt` (v1.0.1) | 2 946 837 байт | `f80da3e81403f52a823036eb965f44c7a9ffdd204b0f6d556494d0fd52d6b9fe` |
 
 <details>
 <summary><b>Контрольные суммы установщика (v1.0.0) и примечание об антивирусах</b></summary>
@@ -375,7 +388,7 @@ cmake --build build/switch --target gta_sa_nro -j$(nproc)
 
 ## Планы
 
-- **`v1.0.1`**: поддержка китайского, японского и корейского текста
+- **`v1.0.2`**: поддержка китайского, японского и корейского текста
 - **`v1.2.0`**: стиль меню PlayStation 2 (по желанию)
 - **Исследования**: рендерер `deko3d`, User Tracks в Opus и новые инструменты CarlNX-Mods
 

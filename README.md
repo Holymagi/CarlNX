@@ -15,8 +15,8 @@
 </p>
 
 <p>
-  <a href="https://github.com/Holymagi/CarlNX/releases/tag/v1.0.0">
-    <img src="https://img.shields.io/badge/Release-v1.0.0%20Stable-brightgreen?style=for-the-badge&logo=github" alt="v1.0.0 Stable">
+  <a href="https://github.com/Holymagi/CarlNX/releases/tag/v1.0.1">
+    <img src="https://img.shields.io/badge/Release-v1.0.1%20Stable-brightgreen?style=for-the-badge&logo=github" alt="v1.0.1 Stable">
   </a>
   <a href="https://github.com/Holymagi/GantonLauncher/releases">
     <img src="https://img.shields.io/badge/OTA%20Updater-GantonLauncher-0070D1?style=for-the-badge&logo=nintendoswitch&logoColor=white" alt="GantonLauncher">
@@ -94,6 +94,7 @@ The installer checks your PC copy, including the sound files, and copies it to t
 
 1. Download `CarlNX_v1.0.0.zip` from the [v1.0.0 release](https://github.com/Holymagi/CarlNX/releases/tag/v1.0.0). Extract it, then extract `CarlNX_Installer_v1.0.0_win64.zip` inside it. Keep the `_internal` folder next to `CarlNX_Installer.exe`.
 2. Run `CarlNX_Installer.exe`. Choose your clean PC v1.0 folder and the target folder `sdmc:/switch/CarlNX/`. Your PC files are never changed; the copy on the SD card gets a CarlNX notice on its loading screen (`models/txd/loadscs.txd`).
+3. Download `gta_sa.nro` from the [v1.0.1 release](https://github.com/Holymagi/CarlNX/releases/tag/v1.0.1) and replace `sdmc:/switch/CarlNX/gta_sa.nro` with it. The installer is still version `v1.0.0`, and the `gta_sa.nro` it copies is too.
 
 **Linux (x86-64):** [`tools/installer/build_linux.sh`](tools/installer/build_linux.sh) builds the same installer as an `.AppImage` and a `.tar.gz` (needs `podman` or `docker`).
 
@@ -142,6 +143,13 @@ For a HOME Menu icon, make your own forwarder with [this guide](docs/nro-to-nsp-
 - The PC v1.0 game with all **8 save slots**, compatible with PC v1.0 saves.
 - The original intro videos, if you copy the `movies` folder.
 - Proportional **16:9 widescreen** HUD, radar, menus, and map.
+
+### CarlNX Signature Sky
+- CarlNX's own sky colours for each city, hour, and weather. Choose `CARLNX` or `VANILLA PC` in `Options → Display → SKY THEME` (`SkyTheme` in [settings.ini](#settingsini)). Your `timecyc.dat` is never changed.
+
+![Sky colours from 02:00 to 22:30 in 13 kinds of weather, side by side: Vanilla PC, original PS2, and CarlNX](https://imglink.cc/cdn/JPosqrq2Gd.png)
+
+*Calculated sky colours. Left: Vanilla PC. Middle: original PS2. Right: CarlNX, with 0% colour clipping (Vanilla PC 38.5%, PS2 10.0%).*
 
 ### Handheld and Docked
 - Works in both modes and handles docking and undocking while you play.
@@ -336,7 +344,7 @@ cmake -G "Unix Makefiles" -S port/linux -B build/switch \
   -DGTASA_PORT_AUDIO=openal \
   -DGTASA_PORT_USERTRACKS=drmp3 \
   -DCARLNX_BETA_BUILD=OFF \
-  -DGTASA_NRO_VERSION=1.0.0
+  -DGTASA_NRO_VERSION=1.0.1
 
 cmake --build build/switch --target gta_sa_nro -j$(nproc)
 ```
@@ -356,7 +364,12 @@ Read [`CONTRIBUTING.md`](CONTRIBUTING.md) before opening a pull request.
 
 ## Checksums
 
-The size and SHA-256 of `gta_sa.nro` and `gta_sa.elf.symbols.txt` are on the [v1.0.0 release page](https://github.com/Holymagi/CarlNX/releases/tag/v1.0.0). You only need the symbols file for crash reports and mods.
+The size and SHA-256 of `gta_sa.nro` and `gta_sa.elf.symbols.txt` are on the [v1.0.1 release page](https://github.com/Holymagi/CarlNX/releases/tag/v1.0.1). You only need the symbols file for crash reports and mods.
+
+| File | Size | SHA-256 |
+| :--- | ---: | :--- |
+| `gta_sa.nro` (v1.0.1) | 13,638,769 bytes | `462ee70af695d04a70cc62eb22832359856ee3bd7f3a6cc69511e191ebfe6c10` |
+| `gta_sa.elf.symbols.txt` (v1.0.1) | 2,946,837 bytes | `f80da3e81403f52a823036eb965f44c7a9ffdd204b0f6d556494d0fd52d6b9fe` |
 
 <details>
 <summary><b>PC installer (v1.0.0) checksums and antivirus notice</b></summary>
@@ -375,7 +388,7 @@ The Windows installer is open source, made with PyInstaller, and not code-signed
 
 ## Roadmap
 
-- **`v1.0.1`**: Chinese, Japanese, and Korean text support
+- **`v1.0.2`**: Chinese, Japanese, and Korean text support
 - **`v1.2.0`**: optional PlayStation 2 menu style
 - **Research**: a `deko3d` renderer, Opus User Tracks, and more CarlNX-Mods tools
 

@@ -15,8 +15,8 @@
 </p>
 
 <p>
-  <a href="https://github.com/Holymagi/CarlNX/releases/tag/v1.0.0">
-    <img src="https://img.shields.io/badge/Rilis-v1.0.0%20Stable-brightgreen?style=for-the-badge&logo=github" alt="v1.0.0 Stable">
+  <a href="https://github.com/Holymagi/CarlNX/releases/tag/v1.0.1">
+    <img src="https://img.shields.io/badge/Rilis-v1.0.1%20Stable-brightgreen?style=for-the-badge&logo=github" alt="v1.0.1 Stable">
   </a>
   <a href="https://github.com/Holymagi/GantonLauncher/releases">
     <img src="https://img.shields.io/badge/OTA%20Updater-GantonLauncher-0070D1?style=for-the-badge&logo=nintendoswitch&logoColor=white" alt="GantonLauncher">
@@ -94,6 +94,7 @@ Installer memeriksa salinan PC Anda, termasuk file suaranya, lalu menyalinnya ke
 
 1. Unduh `CarlNX_v1.0.0.zip` dari [rilis v1.0.0](https://github.com/Holymagi/CarlNX/releases/tag/v1.0.0). Ekstrak, lalu ekstrak `CarlNX_Installer_v1.0.0_win64.zip` di dalamnya. Biarkan folder `_internal` tetap di sebelah `CarlNX_Installer.exe`.
 2. Jalankan `CarlNX_Installer.exe`. Pilih folder PC v1.0 Anda yang bersih dan folder tujuan `sdmc:/switch/CarlNX/`. File di PC tidak pernah diubah; salinan di SD card diberi pemberitahuan CarlNX pada layar loading-nya (`models/txd/loadscs.txd`).
+3. Unduh `gta_sa.nro` dari [rilis v1.0.1](https://github.com/Holymagi/CarlNX/releases/tag/v1.0.1), lalu timpa `sdmc:/switch/CarlNX/gta_sa.nro`. Installer-nya masih versi `v1.0.0`, begitu juga `gta_sa.nro` yang disalinnya.
 
 **Linux (x86-64):** [`tools/installer/build_linux.sh`](tools/installer/build_linux.sh) membuat installer yang sama sebagai `.AppImage` dan `.tar.gz` (butuh `podman` atau `docker`).
 
@@ -142,6 +143,13 @@ Kalau ingin ikon di HOME Menu, buat forwarder sendiri dengan [panduan ini](docs/
 - Game PC v1.0 dengan **8 slot save**, kompatibel dengan save PC v1.0.
 - Video intro asli, kalau Anda menyalin folder `movies`.
 - HUD, radar, menu, dan peta **layar lebar 16:9** yang proporsional.
+
+### CarlNX Signature Sky
+- Warna langit khas CarlNX untuk tiap kota, jam, dan cuaca. Pilih `CARLNX` atau `VANILLA PC` di `Options → Display → SKY THEME` (`SkyTheme` di [settings.ini](#settingsini)). File `timecyc.dat` Anda tidak pernah diubah.
+
+![Warna langit jam 02:00 sampai 22:30 dalam 13 jenis cuaca, berdampingan: Vanilla PC, PS2 Ori, dan CarlNX](https://imglink.cc/cdn/JPosqrq2Gd.png)
+
+*Warna langit hasil hitungan. Kiri: Vanilla PC. Tengah: PS2 Ori. Kanan: CarlNX, dengan 0% clipping warna (Vanilla PC 38,5%, PS2 10,0%).*
 
 ### Handheld dan Docked
 - Berjalan di kedua mode, dan aman saat dipasang atau dilepas dari dock di tengah permainan.
@@ -237,7 +245,7 @@ Mulai dari `Debug Menu → FREECAM`.
 | `Renderer` | `gles2` | OpenGL ES, satu-satunya renderer di build Switch. Biarkan apa adanya |
 | `StreamingBudgetMB` | `0` | Memori untuk memuat dunia game. `0` otomatis (sampai 128 MB); `50`–`256` untuk mengatur sendiri |
 | `VSync` | `1` | `0` mematikannya |
-| `SkyTheme` | `1` | Warna langit: `1` khas CarlNX, `0` bawaan PC. Bisa juga lewat `Options → Display → SKY THEME`. Kalau `timecyc.dat` kamu dari mod, warna mod itu yang selalu dipakai |
+| `SkyTheme` | `1` | Warna langit: `1` khas CarlNX, `0` bawaan PC. Bisa juga lewat `Options → Display → SKY THEME`. Kalau `timecyc.dat` Anda dari mod, warna mod itu yang selalu dipakai |
 | `FrameLimit` | – | Ditulis oleh `Options → Display → Advanced → Frame Limiter`, yang awalnya 30. Ubah di sana, bukan di sini |
 | `FXAA` | `0` | `1` menyalakan penghalus tepi |
 | `Vibration` | `1` | `0` mematikan HD Rumble |
@@ -336,7 +344,7 @@ cmake -G "Unix Makefiles" -S port/linux -B build/switch \
   -DGTASA_PORT_AUDIO=openal \
   -DGTASA_PORT_USERTRACKS=drmp3 \
   -DCARLNX_BETA_BUILD=OFF \
-  -DGTASA_NRO_VERSION=1.0.0
+  -DGTASA_NRO_VERSION=1.0.1
 
 cmake --build build/switch --target gta_sa_nro -j$(nproc)
 ```
@@ -356,7 +364,12 @@ Baca [`CONTRIBUTING.md`](CONTRIBUTING.md) sebelum membuka pull request.
 
 ## Checksum
 
-Ukuran dan SHA-256 `gta_sa.nro` dan `gta_sa.elf.symbols.txt` ada di [halaman rilis v1.0.0](https://github.com/Holymagi/CarlNX/releases/tag/v1.0.0). File symbols hanya dibutuhkan untuk laporan crash dan mod.
+Ukuran dan SHA-256 `gta_sa.nro` dan `gta_sa.elf.symbols.txt` ada di [halaman rilis v1.0.1](https://github.com/Holymagi/CarlNX/releases/tag/v1.0.1). File symbols hanya dibutuhkan untuk laporan crash dan mod.
+
+| File | Ukuran | SHA-256 |
+| :--- | ---: | :--- |
+| `gta_sa.nro` (v1.0.1) | 13.638.769 bytes | `462ee70af695d04a70cc62eb22832359856ee3bd7f3a6cc69511e191ebfe6c10` |
+| `gta_sa.elf.symbols.txt` (v1.0.1) | 2.946.837 bytes | `f80da3e81403f52a823036eb965f44c7a9ffdd204b0f6d556494d0fd52d6b9fe` |
 
 <details>
 <summary><b>Checksum installer PC (v1.0.0) dan catatan antivirus</b></summary>
@@ -375,7 +388,7 @@ Installer Windows bersifat open source, dibuat dengan PyInstaller, dan tidak pun
 
 ## Roadmap
 
-- **`v1.0.1`**: dukungan teks Mandarin, Jepang, dan Korea
+- **`v1.0.2`**: dukungan teks Mandarin, Jepang, dan Korea
 - **`v1.2.0`**: gaya menu PlayStation 2 (opsional)
 - **Riset**: renderer `deko3d`, User Tracks Opus, dan alat CarlNX-Mods lainnya
 
