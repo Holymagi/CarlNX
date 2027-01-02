@@ -375,6 +375,11 @@ void CShopping::LoadShop(const char *pShopName)
             {
                 CVehicle *pVehicle = FindPlayerVehicle();
 
+#ifdef __SWITCH__
+                // CarlNX v1.0.2: the Debug Menu opens these shops on foot: no car to fit anything to
+                if (!pVehicle)
+                    continue;
+#endif
                 if (!IsValidModForVehicle(key, pVehicle))
                     continue;
             }
