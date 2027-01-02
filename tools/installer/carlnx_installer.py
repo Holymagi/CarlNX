@@ -274,6 +274,7 @@ I18N: Dict[str, Dict[str, str]] = {
         "prog_disk_full": "Not enough free space on the SD card",
         "prog_cancelled": "Installation cancelled",
         "prog_manifest": "Writing the install log...",
+        "prog_sync": "Syncing data to SD card… do not unplug ({seconds:.0f} s)",
         "prog_done": "{port} is installed. Hold R while you start a game, then open it in the Homebrew Menu",
         "prog_done_void": "{port} is installed, without support. Hold R while you start a game to open it",
         "prog_failed": "Failed: {err}",
@@ -367,6 +368,7 @@ I18N: Dict[str, Dict[str, str]] = {
         "log_piracy_hint": "Info: words that also appear in pirated copies ({findings}). Not counted as proof.",
         "log_profile_changed": "Build profile switched to: {profile}",
         "log_target_set": "SD card set to: {folder}",
+        "log_sd_found": "Switch SD card found: {folder}",
         "log_autodetect_found": "Auto-Detect found {game} ({source}): {path}",
         "log_autodetect_miss": "Auto-Detect did not find {game} in the usual Steam, Rockstar and disc folders. Use Browse.",
         "log_cancel_req": "Cancelling, the current file is being stopped...",
@@ -384,6 +386,8 @@ I18N: Dict[str, Dict[str, str]] = {
         "log_splash_ok": "The CarlNX notice was added to the loading screen on the SD card.",
         "log_splash_skip": "Info: the loading screen was left as it is ({reason}).",
         "log_scan_manifest": "Listing the PC folder for the install log...",
+        "log_sync": "Writing the last data to the SD card. Keep it plugged in until this is done.",
+        "log_synced": "All data is on the SD card ({seconds:.0f} seconds).",
         "log_saved": "Install log saved: {log_path} ({elapsed:.0f} seconds)",
         "log_error": "ERROR during installation: {err}",
         "log_mods_active": "CarlNX-Mods {version} enabled: {count} files will be installed.",
@@ -434,6 +438,7 @@ I18N: Dict[str, Dict[str, str]] = {
         "prog_disk_full": "Ruang kosong di SD Card tidak cukup",
         "prog_cancelled": "Instalasi dibatalkan",
         "prog_manifest": "Menulis log instalasi...",
+        "prog_sync": "Menyinkronkan data ke kartu SD… jangan dicabut ({seconds:.0f} dtk)",
         "prog_done": "{port} terpasang. Tahan R saat membuka game, lalu buka dari Homebrew Menu",
         "prog_done_void": "{port} terpasang, tanpa dukungan. Tahan R saat membuka game untuk memainkannya",
         "prog_failed": "Gagal: {err}",
@@ -523,6 +528,7 @@ I18N: Dict[str, Dict[str, str]] = {
         "log_piracy_hint": "Info: ada kata yang juga muncul di salinan bajakan ({findings}). Tidak dihitung sebagai bukti.",
         "log_profile_changed": "Profil build diganti ke: {profile}",
         "log_target_set": "SD Card diatur ke: {folder}",
+        "log_sd_found": "SD Card Switch ditemukan: {folder}",
         "log_autodetect_found": "{game} ditemukan ({source}): {path}",
         "log_autodetect_miss": "{game} tidak ditemukan di folder Steam, Rockstar, dan disc yang biasa. Pakai tombol Pilih.",
         "log_cancel_req": "Membatalkan, file yang sedang disalin dihentikan...",
@@ -540,6 +546,8 @@ I18N: Dict[str, Dict[str, str]] = {
         "log_splash_ok": "Keterangan CarlNX ditambahkan ke layar loading di SD Card.",
         "log_splash_skip": "Info: layar loading dibiarkan apa adanya ({reason}).",
         "log_scan_manifest": "Mendata isi folder PC untuk log instalasi...",
+        "log_sync": "Menulis sisa data ke SD Card. Jangan dicabut sampai selesai.",
+        "log_synced": "Semua data sudah ada di SD Card ({seconds:.0f} detik).",
         "log_saved": "Log instalasi tersimpan: {log_path} ({elapsed:.0f} detik)",
         "log_error": "ERROR saat instalasi: {err}",
         "log_mods_active": "CarlNX-Mods {version} aktif: {count} file akan dipasang.",
@@ -1243,6 +1251,79 @@ class GameValidator:
 # ==============================================================================
 # 4. GENERATOR LOG INSTALASI (FULL DUMP MANIFEST + SIGNATURE INTEGRITAS)
 # ==============================================================================
+class SDCard:
+    """Mencari SD Card Switch yang terpasang, dan memastikan isinya benar-benar tertulis (Linux)."""
+
+    MOUNT_FOLDERS = ("/run/media/", "/media/", "/mnt/")
+    FILE_SYSTEMS = ("vfat", "exfat", "fuseblk")  # Switch hanya membaca FAT32 & exFAT (fuseblk: driver exFAT lama)
+    SWITCH_FOLDERS = {"nintendo", "atmosphere", "switch"}
+    # Linux menyimpan hasil salinan di memori dulu; di Windows drive lepasan memakai "Quick removal"
+    SYNC_NEEDED = sys.platform.startswith("linux")
+
+    @classmethod
+    def parse_mounts(cls, mounts: str) -> List[str]:
+        """Folder kartu dari isi /proc/mounts. Spasi dalam nama ditulis sebagai \\040."""
+        found: List[str] = []
+        for line in mounts.splitlines():
+            fields = line.split(" ")
+            if len(fields) < 4 or fields[2] not in cls.FILE_SYSTEMS or "rw" not in fields[3].split(","):
+                continue
+            folder = re.sub(r"\\([0-7]{3})", lambda m: chr(int(m.group(1), 8)), fields[1])
+            if folder.startswith(cls.MOUNT_FOLDERS) and folder not in found:
+                found.append(folder)
+        return found
+
+    @classmethod
+    def removable_folders(cls) -> List[str]:
+        if sys.platform.startswith("linux"):
+            try:
+                with open("/proc/mounts", encoding="utf-8", errors="surrogateescape") as f:
+                    return cls.parse_mounts(f.read())
+            except OSError:
+                return []
+        if os.name == "nt":
+            kernel32 = ctypes.windll.kernel32
+            kernel32.SetErrorMode(1)  # SEM_FAILCRITICALERRORS: tanpa dialog "no disk" untuk pembaca kartu yang kosong
+            drives = (f"{chr(65 + n)}:\\" for n in range(26) if kernel32.GetLogicalDrives() >> n & 1)
+            return [drive for drive in drives if kernel32.GetDriveTypeW(drive) == 2]  # DRIVE_REMOVABLE
+        return []
+
+    @classmethod
+    def has_switch_folders(cls, folder: str) -> bool:
+        try:
+            return any(e.name.lower() in cls.SWITCH_FOLDERS and e.is_dir() for e in os.scandir(folder))
+        except OSError:
+            return False
+
+    @classmethod
+    def find(cls) -> List[str]:
+        return [folder for folder in cls.removable_folders() if cls.has_switch_folders(folder)]
+
+    @classmethod
+    def browse_start(cls) -> str:
+        """Folder awal dialog: kartu Switch, kartu lain, lalu (Linux) folder tempat kartu biasa dipasang."""
+        folders = cls.find() or cls.removable_folders()
+        if not folders and sys.platform.startswith("linux"):
+            user = os.path.basename(os.path.expanduser("~"))
+            folders = [base + name for name in (user, "") for base in cls.MOUNT_FOLDERS[:2]]
+        return next(filter(os.path.isdir, folders), "")
+
+    @staticmethod
+    def sync(folder: str):
+        """Menunggu data kartu ini tertulis. OSError jika kartunya gagal ditulis."""
+        syncfs = getattr(ctypes.CDLL(None, use_errno=True), "syncfs", None)
+        if syncfs is None:
+            os.sync()
+            return
+        fd = os.open(folder, os.O_RDONLY)
+        try:
+            if syncfs(fd) != 0:
+                code = ctypes.get_errno()
+                raise OSError(code, os.strerror(code), folder)
+        finally:
+            os.close(fd)
+
+
 class InstallLogWriter:
     @staticmethod
     def get_machine_hash() -> str:
@@ -1379,6 +1460,7 @@ class InstallerApp(ctk.CTk):
         self._apply_window_icon()
         # CustomTkinter memasang ikonnya sendiri 200 ms setelah jendela dibuat (Windows)
         self.after(250, self._apply_window_icon)
+        self.after(300, self._fill_sd_card)
 
         self._build_ui()
         self._render()
@@ -1734,9 +1816,10 @@ class InstallerApp(ctk.CTk):
         busy = self.is_installing
         if busy:
             cancelling = self.cancel_event.is_set()
+            syncing = self._progress is not None and self._progress[1] == "prog_sync"  # tidak bisa dibatalkan
             self.install_btn.configure(
                 text=self._t("btn_cancelling" if cancelling else "btn_cancel"), image=None, fg_color="#3A2029",
-                hover_color="#53303B", state="disabled" if cancelling else "normal")
+                hover_color="#53303B", state="disabled" if cancelling or syncing else "normal")
         else:
             ready = self.validation.valid
             self.install_btn.configure(
@@ -1844,11 +1927,13 @@ class InstallerApp(ctk.CTk):
             self._append_log(self._t("log_piracy_hint", findings="; ".join(v.piracy_hints[:3])))
         if v.is_pirated:
             self._append_log(self._t("log_piracy_warn", findings="; ".join(v.piracy_findings[:3])))
+        if v.valid:
+            self._fill_sd_card()
         self._warn_about_copy(path, v)
         return v
 
     def _warn_about_copy(self, path: str, v: ValidationResult):
-        """Dialog peringatan bawaan Windows (segitiga kuning), sekali untuk tiap folder."""
+        """Dialog peringatan bawaan sistem (segitiga kuning), sekali untuk tiap folder."""
         if not (v.incomplete_reason or v.is_pirated):
             return
         key = (self.game, os.path.normcase(os.path.normpath(path)))
@@ -1856,19 +1941,29 @@ class InstallerApp(ctk.CTk):
             return
         self._warned.add(key)
         kind = "incomplete" if v.incomplete_reason else "piracy"
-        if messagebox.askyesno(
-            self._t(f"dlg_{kind}_title"),
-            self._t(f"dlg_{kind}_msg", game=self.spec["title"], reason=v.incomplete_reason,
-                    findings="; ".join(v.piracy_findings[:3])),
-            icon="warning", default="no", parent=self,
-        ):
+        title = self._t(f"dlg_{kind}_title")
+        message = self._t(f"dlg_{kind}_msg", game=self.spec["title"], reason=v.incomplete_reason,
+                          findings="; ".join(v.piracy_findings[:3]))
+        if self._ask_warning(title, message):
             webbrowser.open(AppConfig.STORE_URL)
 
-    def _tk_directory(self, title: str) -> str:
-        folder = filedialog.askdirectory(title=title, parent=self)
+    def _ask_warning(self, title: str, message: str) -> bool:
+        """Pertanyaan Ya/Tidak dengan segitiga kuning. Jika gagal dibuka: peringatan biasa, lalu tetap lanjut."""
+        try:
+            return bool(messagebox.askyesno(title, message, icon="warning", default="no", parent=self))
+        except tkinter.TclError:
+            self._append_log(message.replace("\n\n", " ").replace("\n", " "))
+        try:
+            messagebox.showwarning(title, message)
+        except tkinter.TclError:
+            pass  # isi peringatannya sudah ada di log dan baris status
+        return False
+
+    def _tk_directory(self, title: str, start: str = "") -> str:
+        folder = filedialog.askdirectory(title=title, parent=self, initialdir=start or None)
         return os.path.normpath(folder) if folder else ""
 
-    def _ask_directory(self, title: str) -> str:
+    def _ask_directory(self, title: str, start: str = "") -> str:
         """Dialog folder. Di Linux dialog milik desktop (kdialog/zenity) jika ada: dialog Tk tidak menampilkan SD Card."""
         program = None
         if sys.platform.startswith("linux"):
@@ -1877,12 +1972,14 @@ class InstallerApp(ctk.CTk):
                 names.reverse()
             program = next(filter(None, map(shutil.which, names)), None)
         if not program:
-            return self._tk_directory(title)
+            return self._tk_directory(title, start)
 
         if os.path.basename(program) == "kdialog":
-            command = [program, "--title", title, "--getexistingdirectory", os.path.expanduser("~")]
+            command = [program, "--title", title, "--getexistingdirectory", start or os.path.expanduser("~")]
         else:
             command = [program, "--file-selection", "--directory", f"--title={title}"]
+            if start:
+                command.append(f"--filename={os.path.join(start, '')}")
         dialog = subprocess.Popen(command, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
         self.tk.call("tk", "busy", "hold", self._w)  # tombol lain tidak bisa diklik selama dialog terbuka
         try:
@@ -1896,7 +1993,7 @@ class InstallerApp(ctk.CTk):
             return ""
         folder = os.fsdecode(dialog.communicate()[0]).rstrip("\n")
         if dialog.returncode not in (0, 1):  # 1 = dibatalkan
-            return self._tk_directory(title)
+            return self._tk_directory(title, start)
         return folder if dialog.returncode == 0 else ""
 
     def _browse_game_dir(self):
@@ -1905,7 +2002,7 @@ class InstallerApp(ctk.CTk):
             self.set_game_folder(folder)
 
     def _browse_sdcard_dir(self):
-        folder = self._ask_directory(self._t("dlg_browse_sd"))
+        folder = self._ask_directory(self._t("dlg_browse_sd"), SDCard.browse_start())
         if folder:
             self.set_sd_card(folder)
 
@@ -1915,6 +2012,15 @@ class InstallerApp(ctk.CTk):
         self._render()
         self._fit_window()
         self._append_log(self._t("log_target_set", folder=folder))
+
+    def _fill_sd_card(self):
+        """Mengisi kolom SD Card jika masih kosong dan tepat satu kartu Switch terpasang."""
+        if self.is_installing or self._get_path(self.sd_entry):
+            return
+        cards = SDCard.find()
+        if len(cards) == 1:
+            self._append_log(self._t("log_sd_found", folder=cards[0]))
+            self.set_sd_card(cards[0])
 
     def _browse_mp3_dir(self):
         folder = self._ask_directory(self._t("dlg_browse_mp3"))
@@ -2152,6 +2258,7 @@ class InstallerApp(ctk.CTk):
 
             start_time = time.monotonic()
             if not self._copy_files(files, total_bytes, start_time):
+                self._sync_card(target_dir)
                 self._append_log(self._t("log_cancelled_user"))
                 self._set_progress(0.0, self.DIM, "prog_cancelled")
                 return
@@ -2166,6 +2273,7 @@ class InstallerApp(ctk.CTk):
             log_path = InstallLogWriter.write_log(
                 target_dir, job, nro_copied=nro_copied, music_copied=music_copied, copied_files_count=len(files),
                 symbols_copied=symbols_copied, nro_official=nro_official, mods_version=mods.version if mods else None)
+            self._sync_card(target_dir)
             elapsed = time.monotonic() - start_time
             self._append_log(self._t("log_saved", log_path=log_path, elapsed=elapsed))
             self._set_progress(
@@ -2195,6 +2303,29 @@ class InstallerApp(ctk.CTk):
         finally:
             self.is_installing = False
             self.after(0, self._render_status)
+
+    def _sync_card(self, target_dir: str):
+        """Linux: menunggu sisa data tertulis ke kartu, dengan hitungan detik supaya terlihat masih berjalan."""
+        if not SDCard.SYNC_NEEDED:
+            return
+        errors: List[OSError] = []
+
+        def run():
+            try:
+                SDCard.sync(target_dir)
+            except OSError as exc:
+                errors.append(exc)
+
+        self._append_log(self._t("log_sync"))
+        start = time.monotonic()
+        worker = threading.Thread(target=run, daemon=True)
+        worker.start()
+        while worker.is_alive():
+            self._set_progress(0.99, self.WARN, "prog_sync", seconds=time.monotonic() - start)
+            worker.join(1.0)
+        if errors:
+            raise errors[0]
+        self._append_log(self._t("log_synced", seconds=time.monotonic() - start))
 
     def _patch_loading_screen(self, target_dir: str):
         """Keterangan CarlNX & QR komunitas di salinan models/txd/loadscs.txd pada SD Card."""
@@ -2620,6 +2751,132 @@ def _self_test_ui(report: Dict[str, object]) -> List[str]:
     return failed
 
 
+_REAL_FIND_CARDS = SDCard.__dict__["find"]
+
+
+def _self_test_sd_card(tmpdir: str) -> List[str]:
+    """Mencari kartu, menunggu datanya tertulis, dan dialog yang gagal dibuka. Tidak menyentuh kartu sungguhan."""
+    global messagebox
+    failed: List[str] = []
+
+    def check(ok: bool, label: str) -> None:
+        if not ok:
+            failed.append(label)
+
+    mounts = "\n".join((
+        "/dev/nvme0n1p2 / ext4 rw,relatime 0 0",
+        "/dev/nvme0n1p1 /boot/efi vfat rw,relatime 0 0",
+        r"/dev/sda1 /run/media/me/SWITCH\040SD exfat rw,nosuid,nodev 0 0",
+        "/dev/mmcblk0p1 /media/me/CARD vfat rw,nosuid 0 0",
+        "/dev/sdb1 /mnt/sd fuseblk rw,user_id=0 0 0",
+        "/dev/sdc1 /media/me/LOCKED vfat ro,nosuid 0 0",
+        "/dev/mmcblk1p1 /run/media/me/games ext4 rw 0 0",
+        r"C:\134 /mnt/c 9p rw,noatime 0 0",
+    ))
+    got = SDCard.parse_mounts(mounts)
+    check(got == ["/run/media/me/SWITCH SD", "/media/me/CARD", "/mnt/sd"], f"mounts: {got}")
+
+    card, second, camera = (os.path.join(tmpdir, "sd", name) for name in ("card", "second", "camera"))
+    for folder in (os.path.join(card, "Nintendo"), os.path.join(second, "switch"), os.path.join(camera, "DCIM")):
+        os.makedirs(folder)
+    _put(camera, "switch", b"a file, not a folder")
+
+    saved = {name: SDCard.__dict__[name] for name in ("find", "removable_folders", "sync", "SYNC_NEEDED")}
+    real_box, box = messagebox, _SilentBox()
+    messagebox = box
+    present: List[str] = []
+    SDCard.find = _REAL_FIND_CARDS
+    SDCard.removable_folders = staticmethod(lambda: list(present))
+    app = InstallerApp()
+    try:
+        app.withdraw()
+
+        def filled(*folders: str) -> str:
+            present[:] = folders
+            app._set_path(app.sd_entry, "")
+            app._fill_sd_card()
+            return app._get_path(app.sd_entry)
+
+        check(filled() == "", "a card was found without any")
+        check(filled(camera, card) == card, "the only Switch card was not filled in")
+        check(filled(card, second) == "", "one of two Switch cards was chosen")
+        check(filled(camera) == "" and SDCard.browse_start() == camera, "a card without Switch folders")
+        app._set_path(app.sd_entry, second)
+        present[:] = [card]
+        app._fill_sd_card()
+        check(app._get_path(app.sd_entry) == second, "the user's folder was replaced")
+
+        # Urutan status: sinkronisasi terlihat dan tidak bisa dibatalkan, baru kemudian "terpasang"
+        game = os.path.join(tmpdir, "sd", "game")
+        _make_iii_copy(game)
+        seen: List[Tuple[str, str]] = []
+        render = app._render_status
+
+        def record():
+            render()
+            if app._progress:
+                seen.append((app._progress[1], app.install_btn.cget("state")))
+
+        app._render_status = record
+
+        def install(sync: Callable[[str], None]) -> List[Tuple[str, str]]:
+            seen.clear()
+            SDCard.sync = staticmethod(sync)
+            app.is_installing = True
+            app._run_install_process(InstallJob(
+                sd_root=card, game_dir=game, profile_name="Standard (LibertyNX)",
+                prof=AppConfig.BUILD_PROFILES["Standard (LibertyNX)"],
+                validation=ValidationResult(valid=True, status="CLEAN", support_eligible=True)))
+            app.update()
+            return list(seen)
+
+        def slow(folder: str) -> None:
+            check(os.path.isfile(os.path.join(folder, "libertynx_install.log")), "synced before the last file")
+            time.sleep(1.2)
+
+        def broken(_folder: str) -> None:
+            raise OSError(5, "Input/output error")
+
+        SDCard.SYNC_NEEDED = True
+        steps = install(slow)
+        keys = list(dict.fromkeys(key for key, _state in steps))
+        check(keys[-2:] == ["prog_sync", "prog_done"], f"order of the steps: {keys}")
+        check(sum(key == "prog_sync" for key, _state in steps) >= 2, "the seconds do not count")
+        check(install(broken)[-1][0] == "prog_failed" and box.count("showerror") == 1, "a failed card was not reported")
+        app.is_installing = True
+        app._progress = (app.WARN, "prog_sync", {"seconds": 3})
+        render()
+        check(app.install_btn.cget("state") == "disabled", "the sync can be cancelled")
+        app.is_installing = False
+        SDCard.SYNC_NEEDED = False
+        check("prog_sync" not in {key for key, _state in install(broken)}, "synced where it is not needed")
+
+        # Dialog Ya/Tidak gagal: peringatan biasa. Keduanya gagal: tetap lanjut, isinya ada di log
+        class BrokenBox(_SilentBox):
+            broken: Tuple[str, ...] = ("askyesno",)
+
+            def __getattr__(self, kind: str):
+                def show(*args, **options):
+                    self.calls.append((kind, args[0], options))
+                    if kind in self.broken:
+                        raise tkinter.TclError("no dialog")
+                return show
+
+        for kinds in (("askyesno",), ("askyesno", "showwarning")):
+            messagebox = BrokenBox()
+            messagebox.broken = kinds
+            check(app._ask_warning("title", "fallback text") is False, "a failed dialog opens the store")
+            check([call[0] for call in messagebox.calls] == ["askyesno", "showwarning"], f"fallback: {messagebox.calls}")
+        app.update()
+        check("fallback text" in app.log_box.get("1.0", "end"), "the warning is not in the log")
+    finally:
+        messagebox = real_box
+        for name, value in saved.items():
+            setattr(SDCard, name, value)
+        app.destroy()
+    return failed
+
+
 def _self_test_nro_lookup(tmpdir: str) -> List[str]:
     failed: List[str] = []
     assets = AssetManager()
@@ -2660,11 +2917,13 @@ def _run_self_test(out_path: str) -> int:
     if game_files:
         errors.append(f"game files are bundled: {game_files}")
 
+    SDCard.find = staticmethod(lambda: [])  # kartu milik user yang sedang terpasang tidak ikut dites
     with tempfile.TemporaryDirectory(prefix="ganton_selftest_") as tmpdir:
         for name, test in (
             ("ui", lambda: _self_test_ui(report)),
             ("browser", lambda: [] if webbrowser.get() else ["no browser"]),
             ("nro_lookup", lambda: _self_test_nro_lookup(tmpdir)),
+            ("sd_card", lambda: _self_test_sd_card(tmpdir)),
             ("txd_patch", lambda: _self_test_txd(tmpdir, AssetManager().find_splash_assets())),
             ("validation", lambda: _self_test_validation(tmpdir)),
             ("install", lambda: _self_test_install(tmpdir)),

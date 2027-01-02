@@ -1,0 +1,14 @@
+# What build_public.ps1 builds the Windows installer with (Python 3.15). It refuses other versions, so that the program
+# only changes when this list does. build_linux.sh has its own versions, for Ubuntu 22.04's Python 3.10.
+#   py -m pip install -r requirements-windows.txt
+customtkinter==6.0.0
+pillow==13.0.0
+pyinstaller==6.22.3
+# what those need
+altgraph==0.17.5
+darkdetect==0.8.0
+packaging==26.4
+pefile==2024.8.26
+pyinstaller-hooks-contrib==2026.11
+pywin32-ctypes==0.2.3
+setuptools==84.2.1

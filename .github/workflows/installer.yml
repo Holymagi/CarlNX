@@ -1,0 +1,125 @@
+# The PC installer (tools/installer) for Windows and Linux: a pushed tag vX.Y.Z builds both, each passes its own
+# self-test, and the files go into the tag's draft release. gta_sa.nro and gta_sa.elf.symbols.txt are then added to that
+# draft by hand (no runner has devkitA64) and the release is published by hand. Nothing here publishes one.
+#
+# By hand (workflow_dispatch) on a branch it only builds and tests: the files are the run's artifacts, and no release is
+# touched. By hand on a tag it does what the tag's push does, for a second try.
+#
+# One draft per tag:
+# - release.yml doesn't run on a tag's push, only by hand, so the two never start together. If its `push: tags` ever
+#   comes back, it makes a release of the same tag: take this file's draft job out then. A dry run of it with the version
+#   of a real tag makes a second draft, which the draft job refuses to choose from.
+# - two runs for one tag wait for each other (concurrency), and the second finds the first one's draft and refreshes it.
+# - a release that was made by hand before the push is used as it is. In a published one, no file is replaced.
+#
+# It needs no secrets and no game files.
+name: installer
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: installer-${{ github.ref }}
+  cancel-in-progress: false
+
+defaults:
+  run:
+    shell: bash  # named, so that it runs with -o pipefail
+
+jobs:
+  windows:
+    runs-on: windows-2025
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.15.3'  # requirements-windows.txt's
+      - name: The libraries
+        run: python -m pip install --disable-pip-version-check -r tools/installer/requirements-windows.txt
+      - name: Build and self-test
+        shell: powershell
+        run: tools\installer\build_public.ps1 -Python python
+      - name: Checksum
+        run: cd tools/installer/dist && sha256sum -- *_win64.zip | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: installer-windows
+          path: tools/installer/dist/*_win64.zip
+          if-no-files-found: error
+
+  linux:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      # in its Ubuntu 22.04 container, as on any other computer, so that it also runs on older systems
+      - name: Build and self-test
+        run: CONTAINER=docker sh tools/installer/build_linux.sh
+      - name: Checksums
+        run: cd tools/installer/dist && sha256sum -- *_linux-x86_64.* | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: installer-linux
+          path: tools/installer/dist/*_linux-x86_64.*
+          if-no-files-found: error
+
+  draft:
+    if: github.ref_type == 'tag'
+    needs: [windows, linux]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write  # the draft release; the builds can only read
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: installer-*
+          path: dist
+          merge-multiple: true
+      - name: The tag's draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          if ! [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]; then
+            echo "::error::$TAG isn't a version vX.Y.Z (or vX.Y.Z-suffix)"
+            exit 1
+          fi
+          cd dist
+          for kind in win64.zip linux-x86_64.AppImage linux-x86_64.tar.gz; do
+            compgen -G "*_$kind" > /dev/null || { echo "::error::no *_$kind"; exit 1; }
+          done
+          sha256sum -- ProjectGanton_Installer_* > SHA256SUMS_installer.txt
+          cat SHA256SUMS_installer.txt
+
+          # from the list: a draft can't be asked for by its tag
+          found=$(gh api --paginate "repos/$GH_REPO/releases?per_page=100" --jq '.[] | select(.tag_name == env.TAG) | .draft')
+          case "$(grep -c . <<< "$found" || true) $found" in
+            '0 ')
+              flags=()
+              case "$TAG" in *-*) flags+=(--prerelease) ;; esac
+              gh release create "$TAG" --draft --verify-tag --title "CarlNX $TAG" "${flags[@]}" \
+                --notes 'Before publishing: add gta_sa.nro, gta_sa.elf.symbols.txt and the release notes.' -- *
+              state='a new draft' ;;
+            '1 true')
+              gh release upload "$TAG" --clobber -- *
+              state='the draft that was there' ;;
+            '1 false')
+              gh release upload "$TAG" -- *
+              state='the published release' ;;
+            *)
+              echo "::error::more than one release has the tag $TAG: delete the extra drafts, then run this job again"
+              exit 1 ;;
+          esac
+          echo "The installer's files are in $state: $TAG" | tee -a "$GITHUB_STEP_SUMMARY"

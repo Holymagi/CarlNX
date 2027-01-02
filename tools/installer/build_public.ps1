@@ -1,10 +1,11 @@
 param(
-    [switch]$OneFile = $false
+    [switch]$OneFile = $false,
+    [switch]$CheckOnly = $false,  # only check the version and the libraries, build nothing
+    [string]$Python = ""          # the Python to build with; the newest installed one if empty
 )
 
 $ErrorActionPreference = "Stop"
 
-$Version         = "v1.0.2"
 $ScriptDir       = Split-Path -Parent $MyInvocation.MyCommand.Path
 $EntryScript     = Join-Path $ScriptDir "carlnx_installer.py"
 $AssetsDir       = Join-Path $ScriptDir "assets"
@@ -13,6 +14,15 @@ $WorkDir         = Join-Path $ScriptDir "build"
 $StagedAssetsDir = Join-Path $WorkDir "staged_assets"
 $VersionFile     = Join-Path $ScriptDir "version_info.txt"
 $IconFile        = Join-Path $AssetsDir "ganton.ico"
+$Requirements    = Join-Path $ScriptDir "requirements-windows.txt"
+
+# The version is the installer's own APP_VERSION, as in build_linux.sh
+$VersionLine = Select-String -LiteralPath $EntryScript -Pattern '^    APP_VERSION = "(v(\d+)\.(\d+)\.(\d+)[^"]*)"$'
+if (@($VersionLine).Count -ne 1) {
+    throw "No APP_VERSION found in $EntryScript"
+}
+$Version       = $VersionLine.Matches[0].Groups[1].Value
+$VersionNumber = ($VersionLine.Matches[0].Groups[2..4].Value + "0") -join "."
 
 $DistFolderName  = "ProjectGanton_Installer_$Version"
 $ExeBaseName     = if ($OneFile) { "ProjectGanton_Installer_$Version" } else { "ProjectGanton_Installer" }
@@ -35,8 +45,10 @@ if (-not (Test-Path -LiteralPath $IconFile -PathType Leaf)) {
 $env:CARLNX_DEV_PROFILE = "0"
 
 # Prefer native Windows Python launcher (avoids devkitPro/MSYS2 python shadowing PATH)
-$PythonCmd = $null
-if (Get-Command py -ErrorAction SilentlyContinue) {
+$PythonCmd = $Python
+if ($PythonCmd) {
+    Write-Host "[Ganton] Using $PythonCmd"
+} elseif (Get-Command py -ErrorAction SilentlyContinue) {
     $PythonCmd = "py"
 } else {
     $WinPy = Get-Command python -All -ErrorAction SilentlyContinue |
@@ -47,6 +59,43 @@ if (Get-Command py -ErrorAction SilentlyContinue) {
 
 New-Item -ItemType Directory -Path $WorkDir -Force | Out-Null
 New-Item -ItemType Directory -Path $DistDir -Force | Out-Null
+
+# The same libraries every time: another version would change the program without a change in the source
+$CheckPy = @'
+import sys
+from importlib.metadata import PackageNotFoundError, version
+
+wrong = []
+for line in open(sys.argv[1], encoding="utf-8"):
+    name, _, wanted = line.partition("#")[0].strip().partition("==")
+    if name:
+        try:
+            found = version(name)
+        except PackageNotFoundError:
+            found = "nothing"
+        if found != wanted:
+            wrong.append(f"  {name}: {wanted} is needed, {found} is installed")
+print(f"  Python {sys.version.split()[0]}, " + (f"{len(wrong)} wrong libraries:" if wrong else "all libraries as listed"))
+print("\n".join(wrong))
+sys.exit(bool(wrong))
+'@
+$CheckScriptPath = Join-Path $WorkDir "_check_libraries.py"
+Set-Content -LiteralPath $CheckScriptPath -Value $CheckPy -Encoding UTF8
+Write-Host "[Ganton] Installer $Version, file version $VersionNumber" -ForegroundColor Cyan
+& $PythonCmd $CheckScriptPath $Requirements
+if ($LASTEXITCODE -ne 0) {
+    throw "Install the listed libraries first: $PythonCmd -m pip install -r `"$Requirements`""
+}
+
+# version_info.txt has @VERSION@ and @VERSION_TUPLE@ in place of the numbers. Written without a byte order mark.
+$StagedVersionFile = Join-Path $WorkDir "version_info.txt"
+$VersionText = [IO.File]::ReadAllText($VersionFile).Replace("@VERSION@", $VersionNumber).Replace("@VERSION_TUPLE@", $VersionNumber.Replace(".", ", "))
+[IO.File]::WriteAllText($StagedVersionFile, $VersionText)
+
+if ($CheckOnly) {
+    Write-Host "[Ganton] Check complete, nothing was built" -ForegroundColor Green
+    exit 0
+}
 
 # Stage optimized assets in build/staged_assets (keeps repo assets untouched in git)
 Write-Host "[Ganton] Staging optimized assets in $StagedAssetsDir..." -ForegroundColor Cyan
@@ -113,7 +162,7 @@ $PyArgs = @(
     "--distpath", $DistDir,
     "--workpath", $WorkDir,
     "--specpath", $WorkDir,
-    "--version-file", $VersionFile,
+    "--version-file", $StagedVersionFile,
     "--icon", $IconFile,
     "--collect-all", "customtkinter",
     "--exclude-module", "numpy",
@@ -143,11 +192,24 @@ if ($LASTEXITCODE -ne 0) {
     throw "PyInstaller build failed with exit code $LASTEXITCODE."
 }
 
+# The finished program must pass its own tests, as in build_linux.sh. Start-Process waits for a windowed program; & doesn't.
+function Invoke-SelfTest([string]$Program) {
+    $Report = Join-Path $WorkDir "self-test.json"
+    Remove-Item -LiteralPath $Report -ErrorAction SilentlyContinue
+    $Test = Start-Process -FilePath $Program -ArgumentList "--self-test", "`"$Report`"" -Wait -PassThru
+    if ($Test.ExitCode -ne 0) {
+        if (Test-Path -LiteralPath $Report) { Get-Content -LiteralPath $Report | Write-Host }
+        throw "The self-test failed with exit code $($Test.ExitCode)."
+    }
+    Write-Host "[Ganton] Self-test passed" -ForegroundColor Green
+}
+
 if ($OneFile) {
     $OutExe = Join-Path $DistDir "$ExeBaseName.exe"
     if (-not (Test-Path -LiteralPath $OutExe -PathType Leaf)) {
         throw "Expected output executable not found: $OutExe"
     }
+    Invoke-SelfTest $OutExe
     $ExeSizeMB = [Math]::Round((Get-Item -LiteralPath $OutExe).Length / 1MB, 2)
     $ExeHash   = (Get-FileHash -LiteralPath $OutExe -Algorithm SHA256).Hash.ToLowerInvariant()
     Write-Host "[Ganton] Build complete: $OutExe ($ExeSizeMB MB)" -ForegroundColor Green
@@ -164,6 +226,7 @@ if ($OneFile) {
     if (-not (Test-Path -LiteralPath $OutExe -PathType Leaf)) {
         throw "Expected output executable not found: $OutExe"
     }
+    Invoke-SelfTest $OutExe
 
     Write-Host "[Ganton] Creating clean zip archive: $ZipPath..." -ForegroundColor Cyan
     $env:CARLNX_ZIP_SRC_DIR = $FinalOutDir

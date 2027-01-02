@@ -14,10 +14,23 @@ It works offline, contains no game files, and never changes your PC copy. Saves 
 1. Put `gta_sa.nro` (CarlNX) or `LibertyNX.nro` (LibertyNX) next to the installer. Without it, only the game files are copied and you add the `.nro` yourself.
 2. Start the installer and choose the card of your game.
 3. Choose the PC game folder. For a disc, install the game on the PC first, then choose that folder.
-4. Choose the SD card. The root of the card is enough; the installer makes the `switch` folder itself.
+4. Choose the SD card. If exactly one Switch card is plugged in, it is filled in already. The root of the card is enough; the installer makes the `switch` folder itself.
 5. Press the **Install** button.
 
 `Advanced Options` has Auto-Detect, the language (EN / ID), your own music for User Tracks, and CarlNX-Mods.
+
+### Linux
+
+Download the `.AppImage`, allow it to run, then start it:
+
+```
+chmod +x ProjectGanton_Installer_*_linux-x86_64.AppImage
+./ProjectGanton_Installer_*_linux-x86_64.AppImage
+```
+
+If it says that FUSE is missing, add `--appimage-extract-and-run` to the second line, or use the `.tar.gz`. Put the `.nro` next to the `.AppImage` file itself.
+
+At the end the installer waits until all data is on the card ("Syncing data to SD card… do not unplug"). This can take minutes with a slow card. Eject the card when it says that the port is installed.
 
 ## What the installer checks
 
@@ -34,14 +47,15 @@ The classic PC versions are sold in [Grand Theft Auto: The Trilogy](https://stor
 
 ## Run or build it from the source
 
-Needs Python 3 with `customtkinter` and `pillow`:
+Needs Python 3.10 or later with `customtkinter` and `pillow`:
 
 ```
 python carlnx_installer.py
 ```
 
-- Windows: `build_public.ps1` makes the program's folder and its `.zip` (needs `pyinstaller`).
+- Windows: `build_public.ps1` makes the program's folder and its `.zip`. It needs the exact versions in `requirements-windows.txt`: `py -m pip install -r requirements-windows.txt`. With `-CheckOnly` it only checks them.
 - Linux (x86-64): `build_linux.sh` makes an `.AppImage` and a `.tar.gz` (needs `podman` or `docker`).
+- GitHub: [`installer.yml`](../../.github/workflows/installer.yml) makes both for each tag and puts them into its draft release.
 - Tests: `python carlnx_installer.py --self-test report.json`
 
 ## Support the project
