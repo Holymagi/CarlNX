@@ -55,6 +55,9 @@ int IsInRange10To15(int n) // real name unknown: named from what it does; nothin
 #include "../Text/messages.h"
 #include "../Text/text.h"
 #include "../Renderer/sprite2d.h"
+#ifdef __SWITCH__
+#include "../Renderer/weather.h"
+#endif
 #include "../Maths/Maths.h"
 #include "../Maths/Vector2D.h"
 #include "../Weapons/WeaponInfo.h"
@@ -93,8 +96,11 @@ void PortSwitchRumbleTrigger(int profile, float intensity, int durationMs);
 unsigned PortSwitchAwayCount(void);
 void PortSwitchDrainAppletMessages(void);
 void PortSwitchTextureRecyclerStats(unsigned *hits, unsigned *misses);
+void PortSwitchQueryClocks(int *outCpuMHz, int *outGpuMHz, int *outMemMHz);
+const char *PortUpscalerDescription();  // rwmbr_os.cpp
 }
 extern unsigned long long portRateCdBytes;  // osw_linux.cpp: counted while the telemetry is on
+extern unsigned portBackSamples;            // osw_linux.cpp: the back buffer's, as the driver says
 #endif
 
 // The file's .bss, defined last to first of the original's (baa388-bab213), as the precompiled header lays out the
@@ -2322,12 +2328,27 @@ void CHud::DrawAfterFade()
                 const unsigned reused = texturesReused - s_texturesReused;
                 const unsigned made = reused + (texturesNew - s_texturesNew);
 
+                // what the GPU had to do, while the FPS bar's DETAILS times it: empty in its other modes
+                char gpuBuf[192] = "";
+                float gpuMs = 0.0f, gpuPeakMs = 0.0f;
+                const unsigned gpuFrames = CarlNXOverlayTakeGpu(&gpuMs, &gpuPeakMs);
+                if (CarlNXOverlayMode() == CARLNX_OVERLAY_DETAILS)
+                {
+                    int cpuMHz, gpuMHz, memMHz;
+                    PortSwitchQueryClocks(&cpuMHz, &gpuMHz, &memMHz);
+                    snprintf(gpuBuf, sizeof(gpuBuf),
+                             " gpu_ms=%.1f gpu_max=%.1f gpu_frames=%u msaa=%u upscaler=\"%s\" rain=%.2f "
+                             "clocks=%d/%d/%d",
+                             gpuMs, gpuPeakMs, gpuFrames, __atomic_load_n(&portBackSamples, __ATOMIC_RELAXED),
+                             PortUpscalerDescription(), CWeather::Rain, cpuMHz, gpuMHz, memMHz);
+                }
+
                 // new fields go at the end: GantonLauncher reads this line (device_report.cpp)
                 PortSwitchLog("[Telemetry] avg_fps=%.1f worst_spike=%ums radio=%s free_heap=%.1fMB (used=%.1f/%.1fMB) "
-                              "streaming=%.1f/%.1fMB cd_read=%.1fMB tex_reused=%u/%u",
+                              "streaming=%.1f/%.1fMB cd_read=%.1fMB tex_reused=%u/%u%s",
                               avgFps, (unsigned)s_worstSpikeMs, radioBuf, freeMB, usedMB, totalMB,
                               CarlNXStreamingUsedMB(), (double)CStreaming::ms_memoryAvailable / (1024.0 * 1024.0),
-                              (double)(cdBytes - s_cdBytes) / (1024.0 * 1024.0), reused, made);
+                              (double)(cdBytes - s_cdBytes) / (1024.0 * 1024.0), reused, made, gpuBuf);
                 CarlNXLogAudioStats();
                 s_cdBytes = cdBytes;
                 s_texturesReused = texturesReused;

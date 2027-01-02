@@ -1,9 +1,10 @@
 // CarlNX v1.0.1: the FPS bar (CarlNXFrameOverlay.h). Its look, its lines and how its numbers are made are LibertyNX's
-// (FrameOverlay.cpp, FrameStats.cpp), so the two ports' bars can be compared. Two things differ:
+// (FrameOverlay.cpp, FrameStats.cpp), so the two ports' bars can be compared. Three things differ:
 // - CarlNX draws on a thread of its own. RENDER and SWAP are that thread's, beside the main thread's GAME, STREAM, CARD,
 //   AUDIO and WAIT, so the parts don't add up to a frame's MS.
 // - LibertyNX writes in GTA III's FONT_BANK. San Andreas's style of that number is its Gothic face, unreadable at this
 //   size: this is FO_FONT_STYLE_STANDARD, the Debug Menu's.
+// - DETAILS ends with a line of its own (v1.0.2): the GPU's time and the back buffer's samples.
 
 #include "CarlNXFrameOverlay.h"
 
@@ -18,6 +19,7 @@
 
 unsigned long long PortNanoseconds();  // osw_linux.cpp
 extern unsigned long long portRateCdWait;
+extern unsigned portBackSamples;
 
 namespace
 {
@@ -34,11 +36,12 @@ const float kWidthRatio   = 0.5f;
 
 const unsigned long long kReadoutNs = 500000000ull;
 const unsigned long long kHitchNs   = 50000000ull;
+const unsigned long long kGpuMaxNs  = 1000000000ull;  // a longer frame of the GPU's is one the console slept in
 enum
 {
     kRecentFrames = 1000,
     kMaxSlowest   = kRecentFrames / 100,
-    kMaxLines     = 4,
+    kMaxLines     = 5,
     kLineLength   = 96
 };
 
@@ -50,11 +53,21 @@ CarlNXOverlayFrame s_sum;  // of the readout that is being gathered
 unsigned long long s_sumStreamNs;
 unsigned           s_sumFrames;
 
+struct GpuTime
+{
+    unsigned long long ns, peakNs;
+    unsigned           frames;
+};
+GpuTime s_gpu;     // of the readout that is being gathered
+GpuTime s_gpuLog;  // since the last [Telemetry] line
+
 struct Shown
 {
     bool  known;
     float fps, ms, lowFps;
     float game, stream, card, audio, render, swap, wait;
+    bool  gpuKnown;
+    float gpu, gpuPeak;
 };
 Shown s_shown;
 
@@ -69,6 +82,22 @@ unsigned long long Less(unsigned long long a, unsigned long long b)
 float AverageMs(unsigned long long ns)
 {
     return (float)((double)ns / 1000000.0 / (double)s_sumFrames);
+}
+
+void AddGpu(GpuTime &time, unsigned long long ns, unsigned frames)
+{
+    const unsigned long long each = ns / frames;
+    time.ns += ns;
+    time.frames += frames;
+    if (each > time.peakNs)
+        time.peakNs = each;
+}
+
+// 0 without a frame
+void GetGpuMs(const GpuTime &time, float *averageMs, float *peakMs)
+{
+    *averageMs = time.frames ? (float)((double)time.ns / 1000000.0 / (double)time.frames) : 0.0f;
+    *peakMs    = (float)((double)time.peakNs / 1000000.0);
 }
 
 // the frames a second of the slowest 1% of the last frames
@@ -97,6 +126,7 @@ float LowFps()
 void ClearSum()
 {
     memset(&s_sum, 0, sizeof(s_sum));
+    memset(&s_gpu, 0, sizeof(s_gpu));
     s_sumStreamNs = 0;
     s_sumFrames   = 0;
 }
@@ -114,6 +144,8 @@ void MakeReadout()
     s_shown.render = AverageMs(Less(s_sum.frameNs, s_sum.idleNs + s_sum.swapNs));
     s_shown.swap   = AverageMs(s_sum.swapNs);
     s_shown.wait   = AverageMs(s_sum.waitNs);
+    s_shown.gpuKnown = s_gpu.frames != 0;
+    GetGpuMs(s_gpu, &s_shown.gpu, &s_shown.gpuPeak);
     ClearSum();
 }
 
@@ -143,6 +175,11 @@ int MakeLines(char lines[kMaxLines][kLineLength], const CarlNXOverlayHardware &h
     snprintf(lines[3], kLineLength, "CPU %s  GPU %s  TEMP %s  RAM %s", OrDashes(cpu, sizeof(cpu), hardware.cpuMHz, ""),
              OrDashes(gpu, sizeof(gpu), hardware.gpuMHz, ""), OrDashes(temp, sizeof(temp), hardware.tempC, " C"),
              OrDashes(ram, sizeof(ram), (int)hardware.usedMB, " MB"));
+    const unsigned samples = __atomic_load_n(&portBackSamples, __ATOMIC_RELAXED);
+    if (s_shown.known && s_shown.gpuKnown)
+        snprintf(lines[4], kLineLength, "GPU TIME %.1f  PEAK %.1f  MSAA %uX", s_shown.gpu, s_shown.gpuPeak, samples);
+    else
+        snprintf(lines[4], kLineLength, "GPU TIME --  PEAK --  MSAA %uX", samples);
     return kMaxLines;
 }
 
@@ -165,7 +202,16 @@ void CarlNXOverlayRestart()
     s_hitches     = 0;
     s_streamNs    = 0;
     s_shown.known = false;
+    memset(&s_gpuLog, 0, sizeof(s_gpuLog));
     ClearSum();
+}
+
+unsigned CarlNXOverlayTakeGpu(float *averageMs, float *peakMs)
+{
+    const unsigned frames = s_gpuLog.frames;
+    GetGpuMs(s_gpuLog, averageMs, peakMs);
+    memset(&s_gpuLog, 0, sizeof(s_gpuLog));
+    return frames;
 }
 
 void CarlNXOverlayAddFrame(const CarlNXOverlayFrame &frame)
@@ -185,6 +231,11 @@ void CarlNXOverlayAddFrame(const CarlNXOverlayFrame &frame)
     s_sum.waitNs += frame.waitNs;
     s_sum.swapNs += frame.swapNs;
     s_sum.idleNs += frame.idleNs;
+    if (frame.gpuFrames && frame.gpuNs / frame.gpuFrames < kGpuMaxNs)
+    {
+        AddGpu(s_gpu, frame.gpuNs, frame.gpuFrames);
+        AddGpu(s_gpuLog, frame.gpuNs, frame.gpuFrames);
+    }
     s_sumStreamNs += s_streamNs;
     s_streamNs = 0;
     s_sumFrames++;

@@ -9,7 +9,7 @@ enum CarlNXOverlayMode
 {
     CARLNX_OVERLAY_OFF,
     CARLNX_OVERLAY_FPS,      // one line: frames a second, a frame's time, the slowest 1% of the last frames
-    CARLNX_OVERLAY_DETAILS,  // and where the time goes, the clocks, the temperature and the memory
+    CARLNX_OVERLAY_DETAILS,  // and where the time goes, the GPU's too, the clocks, the temperature and the memory
     CARLNX_OVERLAY_MODES
 };
 
@@ -25,6 +25,9 @@ struct CarlNXOverlayFrame
     // the render thread's, at the same time as the main thread's
     unsigned long long swapNs;
     unsigned long long idleNs;
+    // the GPU's, over the frames whose time came in this one: none unless the mode is DETAILS
+    unsigned long long gpuNs;
+    unsigned           gpuFrames;
 };
 
 struct CarlNXOverlayHardware
@@ -34,6 +37,10 @@ struct CarlNXOverlayHardware
 };
 
 int  CarlNXOverlayMode();  // CarlNXDebugMenu.cpp has the setting
+
+// for the [Telemetry] line: the GPU's average and longest time for a frame in play since the last call, and over how
+// many frames. 0 of them where the driver has no timer, or the mode wasn't DETAILS
+unsigned CarlNXOverlayTakeGpu(float *averageMs, float *peakMs);
 
 void CarlNXOverlayRestart();  // forgets the frames so far: the bar was off
 void CarlNXOverlayAddFrame(const CarlNXOverlayFrame &frame);

@@ -120,3 +120,21 @@ uint32 FxFrameCounter();
 int32 FxParticlesThisFrameAlong(float particlesPerMeter, const CVector &moveSpeed, const void *pOwner);
 // the frame counter the emitters' tests of one frame in two, four or eight go by: PC's, or with the fixes FxFrameCounter
 #define FX_FRAME_COUNTER FxFrameCounter()
+
+// CarlNX v1.0.2: the smoke, sand, dust and spray of the wheels cover the screen in many layers, more than the Switch's
+// GPU can fill in time. There half of them are left out at random (FxSkipWheelParticle), and the others get the alpha
+// of two layers in one (FxWheelAlpha), for about the same cover
+bool8 FxSkipWheelParticle();
+static inline float FxWheelAlpha(float alpha)
+{
+#ifdef __SWITCH__
+    // an emitter keeps it in 8 bits: never outside 0 to 1
+    if (alpha <= 0.0f)
+        return 0.0f;
+    if (alpha >= 1.0f)
+        return 1.0f;
+    return alpha * (2.0f - alpha);
+#else
+    return alpha;
+#endif
+}
