@@ -472,8 +472,12 @@ void Fx_c::AddWheelSpray(CVehicle *pVeh, CVector pos, bool8 bWheelsSpinning, boo
             // Here it's PC's count for a 25 fps frame, shared out by the game clock
             int32 numParticles = FxParticlesThisFrameAlong(particlesPerMeter, pVeh->m_vecMoveSpeed, pVeh);
 
+            fxMults.m_alpha = FxWheelAlpha(fxMults.m_alpha);
             for (int32 i = 0; i < numParticles; i++)
             {
+                if (FxSkipWheelParticle())
+                    continue;
+
                 RwV3d pos2 = pos - pVeh->m_vecMoveSpeed / (float)numParticles * (float)i * CTimer::GetTimeStep() +
                              CVector(0.0f, 0.0f, 0.25f);
                 RwV3d vel2 = vel;
@@ -724,8 +728,12 @@ void Fx_c::AddWheelSand(CVehicle *pVeh, CVector pos, bool8 bWheelsSpinning, floa
         // shared out by the game clock, where PC's was at least one a frame
         int32 numParticles = FxParticlesThisFrameAlong(particlesPerMeter, pVeh->m_vecMoveSpeed, pVeh);
 
+        fxMults.m_alpha = FxWheelAlpha(fxMults.m_alpha);
         for (int32 i = 0; i < numParticles; i++)
         {
+            if (FxSkipWheelParticle())
+                continue;
+
             RwV3d vel;
             vel.x = CGeneral::GetRandomNumberInRange(0.0f, pVeh->m_vecMoveSpeed.x * absGasPedal * -40.0f);
             vel.y = CGeneral::GetRandomNumberInRange(0.0f, pVeh->m_vecMoveSpeed.y * absGasPedal * -40.0f);
@@ -816,8 +824,12 @@ void Fx_c::AddWheelDust(CVehicle *pVeh, CVector pos, bool8 bWheelsSpinning, floa
         // shared out by the game clock, where PC's was at least one a frame
         int32 numParticles = FxParticlesThisFrameAlong(particlesPerMeter, pVeh->m_vecMoveSpeed, pVeh);
 
+        fxMults.m_alpha = FxWheelAlpha(fxMults.m_alpha);
         for (int32 i = 0; i < numParticles; i++)
         {
+            if (FxSkipWheelParticle())
+                continue;
+
             RwV3d vel;
             vel.x = CGeneral::GetRandomNumberInRange(0.0f, pVeh->m_vecMoveSpeed.x * absGasPedal * -40.0f);
             vel.y = CGeneral::GetRandomNumberInRange(0.0f, pVeh->m_vecMoveSpeed.y * absGasPedal * -40.0f);
@@ -1034,6 +1046,17 @@ uint32 FxFrameCounter()
 int32 FxParticlesThisFrameAlong(float particlesPerMeter, const CVector &moveSpeed, const void *pOwner)
 {
     return FxParticlesThisFrame(MAX(1, (int32)(particlesPerMeter * moveSpeed.Magnitude() * FX_FRAME_TIME_STEP)), pOwner);
+}
+
+// one wheel particle in two, at random (fx.h): steps of time or a count of them would fall in with the emitters' tests
+// of one frame in two, or with the left and right wheels' turns, and leave some wheels without any
+bool8 FxSkipWheelParticle()
+{
+#ifdef __SWITCH__
+    return CGeneral::GetRandomNumberInRange(0, 100) < 50;
+#else
+    return false;
+#endif
 }
 
 void Fx_c::InitEntitySystems()

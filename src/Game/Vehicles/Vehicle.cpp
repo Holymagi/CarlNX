@@ -4788,6 +4788,9 @@ uint32 CVehicle::AddSingleWheelParticles(tWheelState nWheelState, uint32 nWheelS
             // (a burnout's Infernus gave 50 a second at 25 fps, 240 at 120), as many a second as at 25 fps here
             for (int32 puffs = FxParticlesThisFrame(TYRE_SMOKE_PUFFS_PER_FRAME, this); puffs > 0; puffs--)
         {
+            if (FxSkipWheelParticle())
+                continue;
+
             FxPrtMult_c fxMults(0.9f, 0.9f, 1.0f, 0.5f, 1.0f, 1.0f, 0.5f);
             if (m_vecMoveSpeed.Magnitude() > 0.15f)
             {
@@ -4812,6 +4815,7 @@ uint32 CVehicle::AddSingleWheelParticles(tWheelState nWheelState, uint32 nWheelS
             vel.z = UNK_MACRO_6DE880(0.0f, 0.8f);
             fxMults.m_blue = CGeneral::GetRandomNumberInRange(0.5f, 1.0f);
             fxMults.m_red = fxMults.m_green = fxMults.m_blue * 0.9f;
+            fxMults.m_alpha = FxWheelAlpha(fxMults.m_alpha);
             g_fx.m_fxSysSmoke2->AddParticle(pVecPos, &vel, 0.0f, &fxMults, FX_NO_ZROT, m_lightingFromCollision,
                                             FX_LIGHT_MULT_LIMIT, false);
         }
@@ -4857,8 +4861,12 @@ uint32 CVehicle::AddSingleWheelParticles(tWheelState nWheelState, uint32 nWheelS
             // least one a frame, so a skid below 12-25 m/s gave as many a second as there were frames. Here it's
             // PC's count for a 25 fps frame's travel, shared out by the game clock (fx.cpp)
             int32 numParticles = FxParticlesThisFrameAlong(particlesPerMeter, m_vecMoveSpeed, this);
+            fxMults.m_alpha = FxWheelAlpha(fxMults.m_alpha);
             for (int32 i = 0; i < numParticles; i++)
             {
+                if (FxSkipWheelParticle())
+                    continue;
+
                 fxMults.m_blue = CGeneral::GetRandomNumberInRange(0.5f, 1.0f);
                 fxMults.m_red = fxMults.m_green = fxMults.m_blue * 0.9f;
                 CVector pos = *pVecPos - moveVec * (1.0f - (float)i / (float)numParticles);
@@ -4906,8 +4914,12 @@ uint32 CVehicle::AddSingleWheelParticles(tWheelState nWheelState, uint32 nWheelS
             // least one a frame, so a skid below 12-25 m/s gave as many a second as there were frames. Here it's
             // PC's count for a 25 fps frame's travel, shared out by the game clock (fx.cpp)
             int32 numParticles = FxParticlesThisFrameAlong(particlesPerMeter, m_vecMoveSpeed, this);
+            fxMults.m_alpha = FxWheelAlpha(fxMults.m_alpha);
             for (int32 i = 0; i < numParticles; i++)
             {
+                if (FxSkipWheelParticle())
+                    continue;
+
                 fxMults.m_blue = CGeneral::GetRandomNumberInRange(0.5f, 1.0f);
                 fxMults.m_red = fxMults.m_green = fxMults.m_blue * 0.9f;
                 CVector pos = *pVecPos - moveVec * (1.0f - (float)i / (float)numParticles);
