@@ -15,8 +15,8 @@
 </p>
 
 <p>
-  <a href="https://github.com/Holymagi/CarlNX/releases/tag/v1.0.1">
-    <img src="https://img.shields.io/badge/Rilis-v1.0.1%20Stable-brightgreen?style=for-the-badge&logo=github" alt="v1.0.1 Stable">
+  <a href="https://github.com/Holymagi/CarlNX/releases/tag/v1.0.2">
+    <img src="https://img.shields.io/badge/Rilis-v1.0.2%20Stable-brightgreen?style=for-the-badge&logo=github" alt="v1.0.2 Stable">
   </a>
   <a href="https://github.com/Holymagi/GantonLauncher/releases">
     <img src="https://img.shields.io/badge/OTA%20Updater-GantonLauncher-0070D1?style=for-the-badge&logo=nintendoswitch&logoColor=white" alt="GantonLauncher">
@@ -34,6 +34,9 @@
   </a>
   <a href="https://tako.id/hananookleafproject/gift">
     <img src="https://img.shields.io/badge/Support-Tako%20(Worldwide%20%2F%20PayPal)-FF5E5B?style=for-the-badge&logo=heart&logoColor=white" alt="Support on Tako (Worldwide & Indonesia)">
+  </a>
+  <a href="https://ko-fi.com/gantonproject">
+    <img src="https://img.shields.io/badge/Support-Ko--fi-FF6433?style=for-the-badge&logo=kofi&logoColor=white" alt="Support on Ko-fi">
   </a>
 </p>
 
@@ -94,7 +97,7 @@ Installer memeriksa salinan PC Anda, termasuk file suaranya, lalu menyalinnya ke
 
 1. Unduh `CarlNX_v1.0.0.zip` dari [rilis v1.0.0](https://github.com/Holymagi/CarlNX/releases/tag/v1.0.0). Ekstrak, lalu ekstrak `CarlNX_Installer_v1.0.0_win64.zip` di dalamnya. Biarkan folder `_internal` tetap di sebelah `CarlNX_Installer.exe`.
 2. Jalankan `CarlNX_Installer.exe`. Pilih folder PC v1.0 Anda yang bersih dan folder tujuan `sdmc:/switch/CarlNX/`. File di PC tidak pernah diubah; salinan di SD card diberi pemberitahuan CarlNX pada layar loading-nya (`models/txd/loadscs.txd`).
-3. Unduh `gta_sa.nro` dari [rilis v1.0.1](https://github.com/Holymagi/CarlNX/releases/tag/v1.0.1), lalu timpa `sdmc:/switch/CarlNX/gta_sa.nro`. Installer-nya masih versi `v1.0.0`, begitu juga `gta_sa.nro` yang disalinnya.
+3. Unduh `gta_sa.nro` dari [rilis v1.0.2](https://github.com/Holymagi/CarlNX/releases/tag/v1.0.2), lalu timpa `sdmc:/switch/CarlNX/gta_sa.nro`. Installer-nya masih versi `v1.0.0`, begitu juga `gta_sa.nro` yang disalinnya.
 
 **Linux (x86-64):** [`tools/installer/build_linux.sh`](tools/installer/build_linux.sh) membuat installer yang sama sebagai `.AppImage` dan `.tar.gz` (butuh `podman` atau `docker`).
 
@@ -134,6 +137,14 @@ Anda juga bisa update lewat Wi-Fi tanpa PC dengan [**GantonLauncher**](https://g
 > **Jangan menjalankan CarlNX dari Album (Applet Mode).** Di sana hanya tersedia memori sekitar 400 MB, jadi tidak didukung. Baris `UNIT MODE CHECK` di layar boot harus bertuliskan `TITLE TAKEOVER`.
 
 Kalau ingin ikon di HOME Menu, buat forwarder sendiri dengan [panduan ini](docs/nro-to-nsp-forwarder.md). Rilis resmi hanya berisi `.nro`.
+
+---
+
+## Yang Baru di v1.0.2
+
+- **Crash diperbaiki:** membuka bengkel modifikasi sambil jalan kaki lewat Debug Menu (`CARMOD1`, `CARMOD2`, `CARMOD3`) tidak lagi menutup game.
+- **Bar FPS, `DETAILS`:** baris baru berisi waktu GPU per frame, puncaknya, dan tingkat MSAA yang benar-benar dipakai driver grafis. Selama `DETAILS` aktif, semuanya juga dicatat di `carlnx.log`, jadi laporan performa lebih jelas.
+- **Efek roda:** asap ban, pasir, debu, dan cipratan air di Switch kini digambar dengan partikel yang lebih sedikit tetapi lebih pekat, supaya beban gambar GPU berkurang.
 
 ---
 
@@ -256,7 +267,7 @@ Mulai dari `Debug Menu → FREECAM`.
 | `GyroAim` | `0` | `1` menyalakan bidik gyro |
 | `GyroSensitivity` | `100` | `50`–`300` (%) |
 | `GyroInvertY` | `0` | `1` membalik atas dan bawah |
-| `ShowFPS` | `1` | Bar FPS: `1` satu baris, `2` menambah rincian waktu frame, clock, suhu, dan memori. `0` menyembunyikannya dan mematikan catatan performa di `carlnx.log`. Biarkan menyala saat melaporkan masalah |
+| `ShowFPS` | `1` | Bar FPS: `1` satu baris, `2` menambah rincian waktu frame, waktu GPU, tingkat MSAA, clock, suhu, dan memori. `0` menyembunyikannya dan mematikan catatan performa di `carlnx.log`. Biarkan menyala saat melaporkan masalah |
 | `DbgUpscaler` | `0` | `0` mematikan upscaler eksperimental, misalnya kalau menimbulkan masalah |
 
 ---
@@ -344,7 +355,7 @@ cmake -G "Unix Makefiles" -S port/linux -B build/switch \
   -DGTASA_PORT_AUDIO=openal \
   -DGTASA_PORT_USERTRACKS=drmp3 \
   -DCARLNX_BETA_BUILD=OFF \
-  -DGTASA_NRO_VERSION=1.0.1
+  -DGTASA_NRO_VERSION=1.0.2
 
 cmake --build build/switch --target gta_sa_nro -j$(nproc)
 ```
@@ -364,12 +375,12 @@ Baca [`CONTRIBUTING.md`](CONTRIBUTING.md) sebelum membuka pull request.
 
 ## Checksum
 
-Ukuran dan SHA-256 `gta_sa.nro` dan `gta_sa.elf.symbols.txt` ada di [halaman rilis v1.0.1](https://github.com/Holymagi/CarlNX/releases/tag/v1.0.1). File symbols hanya dibutuhkan untuk laporan crash dan mod.
+Ukuran dan SHA-256 `gta_sa.nro` dan `gta_sa.elf.symbols.txt` ada di [halaman rilis v1.0.2](https://github.com/Holymagi/CarlNX/releases/tag/v1.0.2). File symbols hanya dibutuhkan untuk laporan crash dan mod.
 
 | File | Ukuran | SHA-256 |
 | :--- | ---: | :--- |
-| `gta_sa.nro` (v1.0.1) | 13.638.769 bytes | `462ee70af695d04a70cc62eb22832359856ee3bd7f3a6cc69511e191ebfe6c10` |
-| `gta_sa.elf.symbols.txt` (v1.0.1) | 2.946.837 bytes | `f80da3e81403f52a823036eb965f44c7a9ffdd204b0f6d556494d0fd52d6b9fe` |
+| `gta_sa.nro` (v1.0.2) | 13.642.865 bytes | `a688888163c9f420302d77a0652b13ad3634b4d6b7a7d4f14f0faf58b3de1b8f` |
+| `gta_sa.elf.symbols.txt` (v1.0.2) | 2.947.423 bytes | `cb4fd854cab92e7e49693ecacb33d4d832b4c8300cf5c4c65409d3e1f0df8b7b` |
 
 <details>
 <summary><b>Checksum installer PC (v1.0.0) dan catatan antivirus</b></summary>
@@ -388,7 +399,7 @@ Installer Windows bersifat open source, dibuat dengan PyInstaller, dan tidak pun
 
 ## Roadmap
 
-- **`v1.0.2`**: dukungan teks Mandarin, Jepang, dan Korea
+- **`v1.0.3`**: dukungan teks Mandarin, Jepang, dan Korea
 - **`v1.2.0`**: gaya menu PlayStation 2 (opsional)
 - **Riset**: renderer `deko3d`, User Tracks Opus, dan alat CarlNX-Mods lainnya
 
@@ -401,6 +412,7 @@ Perubahan di versi sebelumnya ada di [halaman rilis](https://github.com/Holymagi
 - **Discord** (Ganton Project / NS3DX+ / CarlNX): [discord.gg/zmZqHVWUhZ](https://discord.gg/zmZqHVWUhZ)
 - **WhatsApp**: [grup](https://chat.whatsapp.com/LQ6Cns1es4vDcpIZIrSj9H) • [saluran](https://whatsapp.com/channel/0029VbEK9YIJJhzdSMyR4B3L)
 - **Donasi** (opsional): [Tako](https://tako.id/hananookleafproject/gift) — bisa digunakan dari dalam maupun luar Indonesia (mendukung pembayaran internasional lewat PayPal dan Visa/Mastercard via PayPal, serta e-wallet lokal/regional & QRIS). CarlNX akan selalu gratis.
+- **Ko-fi** (donasi, opsional): [ko-fi.com/gantonproject](https://ko-fi.com/gantonproject)
 
 ### Tim
 - **Kishishako Magi / Holymagi (MoeDev / Project Ganton)** — pengembang utama, port Switch dan pemeliharaan

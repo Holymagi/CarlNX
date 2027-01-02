@@ -15,8 +15,8 @@
 </p>
 
 <p>
-  <a href="https://github.com/Holymagi/CarlNX/releases/tag/v1.0.1">
-    <img src="https://img.shields.io/badge/Релиз-v1.0.1%20Stable-brightgreen?style=for-the-badge&logo=github" alt="v1.0.1 Stable">
+  <a href="https://github.com/Holymagi/CarlNX/releases/tag/v1.0.2">
+    <img src="https://img.shields.io/badge/Релиз-v1.0.2%20Stable-brightgreen?style=for-the-badge&logo=github" alt="v1.0.2 Stable">
   </a>
   <a href="https://github.com/Holymagi/GantonLauncher/releases">
     <img src="https://img.shields.io/badge/OTA%20Обновление-GantonLauncher-0070D1?style=for-the-badge&logo=nintendoswitch&logoColor=white" alt="GantonLauncher">
@@ -34,6 +34,9 @@
   </a>
   <a href="https://tako.id/hananookleafproject/gift">
     <img src="https://img.shields.io/badge/Support-Tako%20(Worldwide%20%2F%20PayPal)-FF5E5B?style=for-the-badge&logo=heart&logoColor=white" alt="Support on Tako (Worldwide & Indonesia)">
+  </a>
+  <a href="https://ko-fi.com/gantonproject">
+    <img src="https://img.shields.io/badge/Support-Ko--fi-FF6433?style=for-the-badge&logo=kofi&logoColor=white" alt="Support on Ko-fi">
   </a>
 </p>
 
@@ -94,7 +97,7 @@ CarlNX запускает ПК-версию San Andreas прямо на Switch �
 
 1. Скачайте `CarlNX_v1.0.0.zip` из [релиза v1.0.0](https://github.com/Holymagi/CarlNX/releases/tag/v1.0.0). Распакуйте его, затем распакуйте лежащий внутри `CarlNX_Installer_v1.0.0_win64.zip`. Папка `_internal` должна оставаться рядом с `CarlNX_Installer.exe`.
 2. Запустите `CarlNX_Installer.exe`. Выберите папку с чистой PC v1.0 и целевую папку `sdmc:/switch/CarlNX/`. Файлы на ПК не изменяются; в копию на SD-карте добавляется уведомление CarlNX на экране загрузки (`models/txd/loadscs.txd`).
-3. Скачайте `gta_sa.nro` из [релиза v1.0.1](https://github.com/Holymagi/CarlNX/releases/tag/v1.0.1) и замените им `sdmc:/switch/CarlNX/gta_sa.nro`. Установщик пока версии `v1.0.0`, и копирует он `gta_sa.nro` той же версии.
+3. Скачайте `gta_sa.nro` из [релиза v1.0.2](https://github.com/Holymagi/CarlNX/releases/tag/v1.0.2) и замените им `sdmc:/switch/CarlNX/gta_sa.nro`. Установщик пока версии `v1.0.0`, и копирует он `gta_sa.nro` той же версии.
 
 **Linux (x86-64):** [`tools/installer/build_linux.sh`](tools/installer/build_linux.sh) собирает тот же установщик в виде `.AppImage` и `.tar.gz` (нужен `podman` или `docker`).
 
@@ -134,6 +137,14 @@ sdmc:/switch/CarlNX/
 > **Не запускайте CarlNX из Альбома (Applet Mode).** Там доступно лишь около 400 МБ памяти, поэтому такой режим не поддерживается. В строке `UNIT MODE CHECK` на экране запуска должно быть `TITLE TAKEOVER`.
 
 Чтобы получить иконку в меню HOME, сделайте собственный форвардер по [этой инструкции](docs/nro-to-nsp-forwarder.md). Официальные релизы содержат только `.nro`.
+
+---
+
+## Что нового в v1.0.2
+
+- **Исправлен вылет:** игра больше не закрывается, если открыть мастерскую тюнинга пешком через Debug Menu (`CARMOD1`, `CARMOD2`, `CARMOD3`).
+- **Панель FPS, режим `DETAILS`:** новая строка показывает время GPU на кадр, его пик и уровень MSAA, который действительно использует графический драйвер. В этом режиме они пишутся и в `carlnx.log`, так что отчёты о производительности стали подробнее.
+- **Эффекты колёс:** дым шин, песок, пыль и водяные брызги на Switch теперь рисуются меньшим числом более плотных частиц, чтобы GPU приходилось рисовать меньше.
 
 ---
 
@@ -256,7 +267,7 @@ sdmc:/switch/CarlNX/
 | `GyroAim` | `0` | `1` включает прицеливание гироскопом |
 | `GyroSensitivity` | `100` | `50`–`300` (%) |
 | `GyroInvertY` | `0` | `1` инвертирует верх и низ |
-| `ShowFPS` | `1` | Панель FPS: `1` — одна строка, `2` добавляет время по частям кадра, частоты, температуру и память. `0` скрывает её и отключает строки о производительности в `carlnx.log`. Не выключайте, если собираетесь сообщить о проблеме |
+| `ShowFPS` | `1` | Панель FPS: `1` — одна строка, `2` добавляет время по частям кадра, время GPU, уровень MSAA, частоты, температуру и память. `0` скрывает её и отключает строки о производительности в `carlnx.log`. Не выключайте, если собираетесь сообщить о проблеме |
 | `DbgUpscaler` | `0` | `0` выключает экспериментальный апскейлер, например если он вызывает проблемы |
 
 ---
@@ -344,7 +355,7 @@ cmake -G "Unix Makefiles" -S port/linux -B build/switch \
   -DGTASA_PORT_AUDIO=openal \
   -DGTASA_PORT_USERTRACKS=drmp3 \
   -DCARLNX_BETA_BUILD=OFF \
-  -DGTASA_NRO_VERSION=1.0.1
+  -DGTASA_NRO_VERSION=1.0.2
 
 cmake --build build/switch --target gta_sa_nro -j$(nproc)
 ```
@@ -364,12 +375,12 @@ cmake --build build/switch --target gta_sa_nro -j$(nproc)
 
 ## Контрольные суммы
 
-Размер и SHA-256 файлов `gta_sa.nro` и `gta_sa.elf.symbols.txt` указаны на [странице релиза v1.0.1](https://github.com/Holymagi/CarlNX/releases/tag/v1.0.1). Файл символов нужен только для отчётов о вылетах и модов.
+Размер и SHA-256 файлов `gta_sa.nro` и `gta_sa.elf.symbols.txt` указаны на [странице релиза v1.0.2](https://github.com/Holymagi/CarlNX/releases/tag/v1.0.2). Файл символов нужен только для отчётов о вылетах и модов.
 
 | Файл | Размер | SHA-256 |
 | :--- | ---: | :--- |
-| `gta_sa.nro` (v1.0.1) | 13 638 769 байт | `462ee70af695d04a70cc62eb22832359856ee3bd7f3a6cc69511e191ebfe6c10` |
-| `gta_sa.elf.symbols.txt` (v1.0.1) | 2 946 837 байт | `f80da3e81403f52a823036eb965f44c7a9ffdd204b0f6d556494d0fd52d6b9fe` |
+| `gta_sa.nro` (v1.0.2) | 13 642 865 байт | `a688888163c9f420302d77a0652b13ad3634b4d6b7a7d4f14f0faf58b3de1b8f` |
+| `gta_sa.elf.symbols.txt` (v1.0.2) | 2 947 423 байт | `cb4fd854cab92e7e49693ecacb33d4d832b4c8300cf5c4c65409d3e1f0df8b7b` |
 
 <details>
 <summary><b>Контрольные суммы установщика (v1.0.0) и примечание об антивирусах</b></summary>
@@ -388,7 +399,7 @@ cmake --build build/switch --target gta_sa_nro -j$(nproc)
 
 ## Планы
 
-- **`v1.0.2`**: поддержка китайского, японского и корейского текста
+- **`v1.0.3`**: поддержка китайского, японского и корейского текста
 - **`v1.2.0`**: стиль меню PlayStation 2 (по желанию)
 - **Исследования**: рендерер `deko3d`, User Tracks в Opus и новые инструменты CarlNX-Mods
 
@@ -401,6 +412,7 @@ cmake --build build/switch --target gta_sa_nro -j$(nproc)
 - **Discord** (Ganton Project / NS3DX+ / CarlNX): [discord.gg/zmZqHVWUhZ](https://discord.gg/zmZqHVWUhZ)
 - **WhatsApp**: [группа](https://chat.whatsapp.com/LQ6Cns1es4vDcpIZIrSj9H) • [канал](https://whatsapp.com/channel/0029VbEK9YIJJhzdSMyR4B3L)
 - **Пожертвования** (необязательно): [Tako](https://tako.id/hananookleafproject/gift) — работает по всему миру, не только в Индонезии (поддерживаются международные платежи через PayPal и Visa/Mastercard через PayPal, а также локальные кошельки и QRIS). CarlNX всегда будет бесплатным.
+- **Ko-fi** (пожертвования, необязательно): [ko-fi.com/gantonproject](https://ko-fi.com/gantonproject)
 
 ### Команда
 - **Kishishako Magi / Holymagi (MoeDev / Project Ganton)** — ведущая разработка, порт на Switch и поддержка

@@ -15,8 +15,8 @@
 </p>
 
 <p>
-  <a href="https://github.com/Holymagi/CarlNX/releases/tag/v1.0.1">
-    <img src="https://img.shields.io/badge/版本-v1.0.1%20Stable-brightgreen?style=for-the-badge&logo=github" alt="v1.0.1 Stable">
+  <a href="https://github.com/Holymagi/CarlNX/releases/tag/v1.0.2">
+    <img src="https://img.shields.io/badge/版本-v1.0.2%20Stable-brightgreen?style=for-the-badge&logo=github" alt="v1.0.2 Stable">
   </a>
   <a href="https://github.com/Holymagi/GantonLauncher/releases">
     <img src="https://img.shields.io/badge/OTA%20更新器-GantonLauncher-0070D1?style=for-the-badge&logo=nintendoswitch&logoColor=white" alt="GantonLauncher">
@@ -34,6 +34,9 @@
   </a>
   <a href="https://tako.id/hananookleafproject/gift">
     <img src="https://img.shields.io/badge/Support-Tako%20(Worldwide%20%2F%20PayPal)-FF5E5B?style=for-the-badge&logo=heart&logoColor=white" alt="Support on Tako (Worldwide & Indonesia)">
+  </a>
+  <a href="https://ko-fi.com/gantonproject">
+    <img src="https://img.shields.io/badge/Support-Ko--fi-FF6433?style=for-the-badge&logo=kofi&logoColor=white" alt="Support on Ko-fi">
   </a>
 </p>
 
@@ -94,7 +97,7 @@ CarlNX 以自制软件（`gta_sa.nro`）的形式，直接在 Switch 上运行 P
 
 1. 从 [v1.0.0 发布页](https://github.com/Holymagi/CarlNX/releases/tag/v1.0.0)下载 `CarlNX_v1.0.0.zip`。解压后，再解压其中的 `CarlNX_Installer_v1.0.0_win64.zip`。`_internal` 文件夹必须与 `CarlNX_Installer.exe` 放在一起。
 2. 运行 `CarlNX_Installer.exe`，选择纯净的 PC v1.0 文件夹和目标文件夹 `sdmc:/switch/CarlNX/`。电脑上的文件不会被改动；SD 卡上的副本会在加载画面（`models/txd/loadscs.txd`）中加入 CarlNX 提示。
-3. 从 [v1.0.1 发布页](https://github.com/Holymagi/CarlNX/releases/tag/v1.0.1)下载 `gta_sa.nro`，替换 `sdmc:/switch/CarlNX/gta_sa.nro`。安装器仍为 `v1.0.0` 版，它复制的 `gta_sa.nro` 也是该版本。
+3. 从 [v1.0.2 发布页](https://github.com/Holymagi/CarlNX/releases/tag/v1.0.2)下载 `gta_sa.nro`，替换 `sdmc:/switch/CarlNX/gta_sa.nro`。安装器仍为 `v1.0.0` 版，它复制的 `gta_sa.nro` 也是该版本。
 
 **Linux（x86-64）：** [`tools/installer/build_linux.sh`](tools/installer/build_linux.sh) 可将同一安装器构建为 `.AppImage` 和 `.tar.gz`（需要 `podman` 或 `docker`）。
 
@@ -134,6 +137,14 @@ sdmc:/switch/CarlNX/
 > **不要从相册（Applet Mode）启动 CarlNX。** 该模式只有约 400 MB 内存，因此不受支持。启动画面的 `UNIT MODE CHECK` 一行应显示 `TITLE TAKEOVER`。
 
 如需 HOME 菜单图标，请按[此指南](docs/nro-to-nsp-forwarder.md)自行制作转发器。官方发布只包含 `.nro`。
+
+---
+
+## v1.0.2 更新内容
+
+- **修复崩溃**：步行时通过 Debug Menu 打开汽车改装店（`CARMOD1`、`CARMOD2`、`CARMOD3`）不再导致游戏关闭。
+- **FPS 栏的 `DETAILS` 模式**：新增一行，显示 GPU 每帧耗时、峰值，以及图形驱动实际使用的 MSAA 级别。在此模式下，这些数据也会写入 `carlnx.log`，让性能反馈更清楚。
+- **车轮特效**：在 Switch 上，轮胎烟雾、沙子、灰尘和水花改用数量更少、但更浓的粒子绘制，以减少 GPU 的绘制量。
 
 ---
 
@@ -256,7 +267,7 @@ sdmc:/switch/CarlNX/
 | `GyroAim` | `0` | `1` 开启陀螺仪瞄准 |
 | `GyroSensitivity` | `100` | `50`–`300`（%） |
 | `GyroInvertY` | `0` | `1` 上下反转 |
-| `ShowFPS` | `1` | FPS 栏：`1` 为一行，`2` 另外显示帧耗时明细、频率、温度和内存。`0` 隐藏它，并停止在 `carlnx.log` 中记录性能。反馈问题时请保持开启 |
+| `ShowFPS` | `1` | FPS 栏：`1` 为一行，`2` 另外显示帧耗时明细、GPU 耗时、MSAA 级别、频率、温度和内存。`0` 隐藏它，并停止在 `carlnx.log` 中记录性能。反馈问题时请保持开启 |
 | `DbgUpscaler` | `0` | `0` 关闭实验性超分，例如在它引发问题时 |
 
 ---
@@ -344,7 +355,7 @@ cmake -G "Unix Makefiles" -S port/linux -B build/switch \
   -DGTASA_PORT_AUDIO=openal \
   -DGTASA_PORT_USERTRACKS=drmp3 \
   -DCARLNX_BETA_BUILD=OFF \
-  -DGTASA_NRO_VERSION=1.0.1
+  -DGTASA_NRO_VERSION=1.0.2
 
 cmake --build build/switch --target gta_sa_nro -j$(nproc)
 ```
@@ -364,12 +375,12 @@ cmake --build build/switch --target gta_sa_nro -j$(nproc)
 
 ## 校验和
 
-`gta_sa.nro` 和 `gta_sa.elf.symbols.txt` 的大小与 SHA-256 见 [v1.0.1 发布页](https://github.com/Holymagi/CarlNX/releases/tag/v1.0.1)。符号文件只在分析崩溃报告和使用 Mod 时需要。
+`gta_sa.nro` 和 `gta_sa.elf.symbols.txt` 的大小与 SHA-256 见 [v1.0.2 发布页](https://github.com/Holymagi/CarlNX/releases/tag/v1.0.2)。符号文件只在分析崩溃报告和使用 Mod 时需要。
 
 | 文件 | 大小 | SHA-256 |
 | :--- | ---: | :--- |
-| `gta_sa.nro` (v1.0.1) | 13,638,769 字节 | `462ee70af695d04a70cc62eb22832359856ee3bd7f3a6cc69511e191ebfe6c10` |
-| `gta_sa.elf.symbols.txt` (v1.0.1) | 2,946,837 字节 | `f80da3e81403f52a823036eb965f44c7a9ffdd204b0f6d556494d0fd52d6b9fe` |
+| `gta_sa.nro` (v1.0.2) | 13,642,865 字节 | `a688888163c9f420302d77a0652b13ad3634b4d6b7a7d4f14f0faf58b3de1b8f` |
+| `gta_sa.elf.symbols.txt` (v1.0.2) | 2,947,423 字节 | `cb4fd854cab92e7e49693ecacb33d4d832b4c8300cf5c4c65409d3e1f0df8b7b` |
 
 <details>
 <summary><b>PC 安装器（v1.0.0）校验和与杀毒软件说明</b></summary>
@@ -388,7 +399,7 @@ Windows 安装器是开源的，使用 PyInstaller 打包，没有数字签名�
 
 ## 路线图
 
-- **`v1.0.2`**：支持中文、日文和韩文文本
+- **`v1.0.3`**：支持中文、日文和韩文文本
 - **`v1.2.0`**：可选的 PlayStation 2 菜单风格
 - **研究中**：`deko3d` 渲染器、Opus 格式的 User Tracks，以及更多 CarlNX-Mods 工具
 
@@ -401,6 +412,7 @@ Windows 安装器是开源的，使用 PyInstaller 打包，没有数字签名�
 - **Discord**（Ganton Project / NS3DX+ / CarlNX）：[discord.gg/zmZqHVWUhZ](https://discord.gg/zmZqHVWUhZ)
 - **WhatsApp**：[群组](https://chat.whatsapp.com/LQ6Cns1es4vDcpIZIrSj9H) • [频道](https://whatsapp.com/channel/0029VbEK9YIJJhzdSMyR4B3L)
 - **捐赠支持**（可选）：[Tako](https://tako.id/hananookleafproject/gift) — 支持全球用户，不限于印度尼西亚（支持国际 PayPal 以及通过 PayPal 使用 Visa/Mastercard，也支持印尼及地区电子钱包与 QRIS）。CarlNX 将永久免费。
+- **Ko-fi**（捐赠，可选）：[ko-fi.com/gantonproject](https://ko-fi.com/gantonproject)
 
 ### 团队
 - **Kishishako Magi / Holymagi（MoeDev / Project Ganton）** — 主开发者，负责 Switch 移植与维护

@@ -15,8 +15,8 @@
 </p>
 
 <p>
-  <a href="https://github.com/Holymagi/CarlNX/releases/tag/v1.0.1">
-    <img src="https://img.shields.io/badge/Release-v1.0.1%20Stable-brightgreen?style=for-the-badge&logo=github" alt="v1.0.1 Stable">
+  <a href="https://github.com/Holymagi/CarlNX/releases/tag/v1.0.2">
+    <img src="https://img.shields.io/badge/Release-v1.0.2%20Stable-brightgreen?style=for-the-badge&logo=github" alt="v1.0.2 Stable">
   </a>
   <a href="https://github.com/Holymagi/GantonLauncher/releases">
     <img src="https://img.shields.io/badge/OTA%20Updater-GantonLauncher-0070D1?style=for-the-badge&logo=nintendoswitch&logoColor=white" alt="GantonLauncher">
@@ -34,6 +34,9 @@
   </a>
   <a href="https://tako.id/hananookleafproject/gift">
     <img src="https://img.shields.io/badge/Support-Tako%20(Worldwide%20%2F%20PayPal)-FF5E5B?style=for-the-badge&logo=heart&logoColor=white" alt="Support on Tako (Worldwide & Indonesia)">
+  </a>
+  <a href="https://ko-fi.com/gantonproject">
+    <img src="https://img.shields.io/badge/Support-Ko--fi-FF6433?style=for-the-badge&logo=kofi&logoColor=white" alt="Support on Ko-fi">
   </a>
 </p>
 
@@ -94,7 +97,7 @@ The installer checks your PC copy, including the sound files, and copies it to t
 
 1. Download `CarlNX_v1.0.0.zip` from the [v1.0.0 release](https://github.com/Holymagi/CarlNX/releases/tag/v1.0.0). Extract it, then extract `CarlNX_Installer_v1.0.0_win64.zip` inside it. Keep the `_internal` folder next to `CarlNX_Installer.exe`.
 2. Run `CarlNX_Installer.exe`. Choose your clean PC v1.0 folder and the target folder `sdmc:/switch/CarlNX/`. Your PC files are never changed; the copy on the SD card gets a CarlNX notice on its loading screen (`models/txd/loadscs.txd`).
-3. Download `gta_sa.nro` from the [v1.0.1 release](https://github.com/Holymagi/CarlNX/releases/tag/v1.0.1) and replace `sdmc:/switch/CarlNX/gta_sa.nro` with it. The installer is still version `v1.0.0`, and the `gta_sa.nro` it copies is too.
+3. Download `gta_sa.nro` from the [v1.0.2 release](https://github.com/Holymagi/CarlNX/releases/tag/v1.0.2) and replace `sdmc:/switch/CarlNX/gta_sa.nro` with it. The installer is still version `v1.0.0`, and the `gta_sa.nro` it copies is too.
 
 **Linux (x86-64):** [`tools/installer/build_linux.sh`](tools/installer/build_linux.sh) builds the same installer as an `.AppImage` and a `.tar.gz` (needs `podman` or `docker`).
 
@@ -134,6 +137,14 @@ You can also update over Wi-Fi without a PC with [**GantonLauncher**](https://gi
 > **Don't start CarlNX from the Album (Applet Mode).** Only about 400 MB of memory is available there, so it is not supported. The boot screen's `UNIT MODE CHECK` line should say `TITLE TAKEOVER`.
 
 For a HOME Menu icon, make your own forwarder with [this guide](docs/nro-to-nsp-forwarder.md). Official releases only contain the `.nro`.
+
+---
+
+## What's New in v1.0.2
+
+- **Crash fixed:** opening a car mod shop on foot from the Debug Menu (`CARMOD1`, `CARMOD2`, `CARMOD3`) no longer closes the game.
+- **FPS bar, `DETAILS`:** a new line with the GPU's time per frame, its peak, and the MSAA level the graphics driver really uses. While `DETAILS` is on, `carlnx.log` records them too, so performance reports say more.
+- **Wheel effects:** tyre smoke, sand, dust, and water spray are now drawn with fewer, denser particles on the Switch, to give the GPU less to draw.
 
 ---
 
@@ -256,7 +267,7 @@ Start it from `Debug Menu → FREECAM`.
 | `GyroAim` | `0` | `1` turns on gyro aiming |
 | `GyroSensitivity` | `100` | `50`–`300` (%) |
 | `GyroInvertY` | `0` | `1` inverts up and down |
-| `ShowFPS` | `1` | The FPS bar: `1` is one line, `2` adds where the time goes, the clocks, the temperature and the memory. `0` hides it and turns off the performance lines in `carlnx.log`. Keep it on when reporting a problem |
+| `ShowFPS` | `1` | The FPS bar: `1` is one line, `2` adds where the time goes, the GPU's time, the MSAA level, the clocks, the temperature and the memory. `0` hides it and turns off the performance lines in `carlnx.log`. Keep it on when reporting a problem |
 | `DbgUpscaler` | `0` | `0` turns the experimental upscaler off, for example if it causes trouble |
 
 ---
@@ -344,7 +355,7 @@ cmake -G "Unix Makefiles" -S port/linux -B build/switch \
   -DGTASA_PORT_AUDIO=openal \
   -DGTASA_PORT_USERTRACKS=drmp3 \
   -DCARLNX_BETA_BUILD=OFF \
-  -DGTASA_NRO_VERSION=1.0.1
+  -DGTASA_NRO_VERSION=1.0.2
 
 cmake --build build/switch --target gta_sa_nro -j$(nproc)
 ```
@@ -364,12 +375,12 @@ Read [`CONTRIBUTING.md`](CONTRIBUTING.md) before opening a pull request.
 
 ## Checksums
 
-The size and SHA-256 of `gta_sa.nro` and `gta_sa.elf.symbols.txt` are on the [v1.0.1 release page](https://github.com/Holymagi/CarlNX/releases/tag/v1.0.1). You only need the symbols file for crash reports and mods.
+The size and SHA-256 of `gta_sa.nro` and `gta_sa.elf.symbols.txt` are on the [v1.0.2 release page](https://github.com/Holymagi/CarlNX/releases/tag/v1.0.2). You only need the symbols file for crash reports and mods.
 
 | File | Size | SHA-256 |
 | :--- | ---: | :--- |
-| `gta_sa.nro` (v1.0.1) | 13,638,769 bytes | `462ee70af695d04a70cc62eb22832359856ee3bd7f3a6cc69511e191ebfe6c10` |
-| `gta_sa.elf.symbols.txt` (v1.0.1) | 2,946,837 bytes | `f80da3e81403f52a823036eb965f44c7a9ffdd204b0f6d556494d0fd52d6b9fe` |
+| `gta_sa.nro` (v1.0.2) | 13,642,865 bytes | `a688888163c9f420302d77a0652b13ad3634b4d6b7a7d4f14f0faf58b3de1b8f` |
+| `gta_sa.elf.symbols.txt` (v1.0.2) | 2,947,423 bytes | `cb4fd854cab92e7e49693ecacb33d4d832b4c8300cf5c4c65409d3e1f0df8b7b` |
 
 <details>
 <summary><b>PC installer (v1.0.0) checksums and antivirus notice</b></summary>
@@ -388,7 +399,7 @@ The Windows installer is open source, made with PyInstaller, and not code-signed
 
 ## Roadmap
 
-- **`v1.0.2`**: Chinese, Japanese, and Korean text support
+- **`v1.0.3`**: Chinese, Japanese, and Korean text support
 - **`v1.2.0`**: optional PlayStation 2 menu style
 - **Research**: a `deko3d` renderer, Opus User Tracks, and more CarlNX-Mods tools
 
@@ -401,6 +412,7 @@ Changes in earlier versions are on the [releases page](https://github.com/Holyma
 - **Discord** (Ganton Project / NS3DX+ / CarlNX): [discord.gg/zmZqHVWUhZ](https://discord.gg/zmZqHVWUhZ)
 - **WhatsApp**: [group](https://chat.whatsapp.com/LQ6Cns1es4vDcpIZIrSj9H) • [channel](https://whatsapp.com/channel/0029VbEK9YIJJhzdSMyR4B3L)
 - **Donations** (optional): [Tako](https://tako.id/hananookleafproject/gift) — works worldwide, not just in Indonesia (supports international payments via PayPal and Visa/Mastercard via PayPal, as well as Indonesian/regional e-wallets and QRIS). CarlNX will always be free.
+- **Ko-fi** (optional donations): [ko-fi.com/gantonproject](https://ko-fi.com/gantonproject)
 
 ### Team
 - **Kishishako Magi / Holymagi (MoeDev / Project Ganton)** — lead developer, Switch port and maintenance
