@@ -1,5 +1,5 @@
 #!/bin/sh
-# The PC installer for Linux: dist/CarlNX_Installer_<version>_linux-x86_64.AppImage and .tar.gz, as build_public.ps1 makes
+# The PC installer for Linux: dist/ProjectGanton_Installer_<version>_linux-x86_64.AppImage and .tar.gz, as build_public.ps1 makes
 # it for Windows. Needs podman, or docker with CONTAINER=docker. It builds in Ubuntu 22.04, because the program needs a C
 # library at least as new as the one it was built with.
 set -e
@@ -16,22 +16,22 @@ python3 -m pip install -q customtkinter==5.2.2 pillow==11.3.0 pyinstaller==6.11.
 
 here=tools/installer
 version=$(sed -n 's/^    APP_VERSION = "\(.*\)"$/\1/p' "$here/carlnx_installer.py")
-name=CarlNX_Installer
+name=ProjectGanton_Installer
 folder=${name}_$version
 file=$here/dist/${folder}_linux-x86_64
 out=$here/build/linux
 rm -rf "${out:?}"
 mkdir -p "$out/assets" "$here/dist"
 
-# The same assets as build_public.ps1: the splash pictures at 1024x1024, and the window's icon
-python3 - "$here/assets" "$out/assets" port/switch/icon.jpg <<'END'
+# The same assets as build_public.ps1: the splash pictures at 1024x1024
+python3 - "$here/assets" "$out/assets" <<'END'
 import os
 import shutil
 import sys
 
 from PIL import Image
 
-source, staged, icon = sys.argv[1:]
+source, staged = sys.argv[1:]
 for name in sorted(os.listdir(source)):
     if name in ("splash_eax.jpeg", "splash_nvidia_qr.jpeg"):
         with Image.open(os.path.join(source, name)) as image:
@@ -39,8 +39,6 @@ for name in sorted(os.listdir(source)):
                 os.path.join(staged, name), format="JPEG", quality=90, subsampling=0, optimize=True)
     else:
         shutil.copy2(os.path.join(source, name), staged)
-with Image.open(icon) as image:
-    image.convert("RGB").save(os.path.join(staged, "carlnx.png"))
 END
 
 set --
@@ -64,16 +62,16 @@ self_test "$out/$folder/$name"
 app=$out/AppDir
 mkdir -p "$app"
 cp -r "$out/$folder" "$app/program"
-cp "$out/assets/carlnx.png" "$app/carlnx-installer.png"
-ln -s carlnx-installer.png "$app/.DirIcon"
-cat > "$app/carlnx-installer.desktop" <<END
+cp "$out/assets/ganton.png" "$app/projectganton-installer.png"
+ln -s projectganton-installer.png "$app/.DirIcon"
+cat > "$app/projectganton-installer.desktop" <<END
 [Desktop Entry]
 Type=Application
-Name=CarlNX Installer
-Comment=Copies your own PC game files to the SD card for CarlNX
-Comment[id]=Menyalin file game PC milikmu ke SD Card untuk CarlNX
+Name=Project Ganton Installer
+Comment=Copies your own PC game files to the SD card for CarlNX (GTA: San Andreas) or LibertyNX (GTA III)
+Comment[id]=Menyalin file game PC milikmu ke SD Card untuk CarlNX (GTA: San Andreas) atau LibertyNX (GTA III)
 Exec=$name
-Icon=carlnx-installer
+Icon=projectganton-installer
 Categories=Game;Utility;
 Terminal=false
 END

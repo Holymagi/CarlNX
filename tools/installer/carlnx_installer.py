@@ -1,3 +1,4 @@
+import ctypes
 import hashlib
 import json
 import os
@@ -13,7 +14,7 @@ import webbrowser
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from tkinter import filedialog, messagebox
-from typing import Dict, List, Optional, Tuple
+from typing import Callable, Dict, List, Optional, Set, Tuple
 
 import customtkinter as ctk
 
@@ -23,9 +24,9 @@ except ImportError:
     winreg = None
 
 try:
-    from PIL import Image
+    from PIL import Image, ImageTk
 except ImportError:
-    Image = None
+    Image = ImageTk = None
 
 try:
     from carlnx_txd_patcher import patch_loadscs_txd
@@ -37,30 +38,46 @@ except ImportError:
 # 1. KONFIGURASI & KONSTANTA
 # ==============================================================================
 class AppConfig:
-    APP_VERSION = "v1.0.0"
-    APP_CHANNEL = "Stable"
-    # gta_sa.nro & symbols dari rilis CarlNX di atas: hasil cek dicatat di log, build lain tetap boleh dipasang
-    RELEASE_SHA256 = {
-        "gta_sa.nro": "5495f390d71b6abe7b0f960f4e9c80c065bc205d3decf3fe6b27697dae83bffd",
-        "gta_sa.elf.symbols.txt": "43a8abb9cc3a7f4c136419e9422cb85165f4375dc00ee1849bb194184ec7a7c1",
-    }
+    APP_NAME = "Project Ganton Installer"
+    APP_VERSION = "v1.0.2"
     DISCORD_INVITE_URL = "https://discord.gg/zmZqHVWUhZ"
-    # Sole donation link: Indonesia & International (cards, QRIS, e-wallets)
+    KOFI_URL = "https://ko-fi.com/gantonproject"
     TAKO_URL = "https://tako.id/hananookleafproject/gift"
     DOWNGRADE_TOOLS_URL = "https://github.com/Zalexanninev15/Jetpack-Downgrader/releases"
+    # Versi klasik III, Vice City & San Andreas (bukan Definitive Edition)
+    STORE_URL = "https://store.rockstargames.com/game/buy-grand-theft-auto-the-trilogy"
 
     # Bisa di-override saat build lewat env var CARLNX_LOG_SALT
     LOG_SIGNING_SALT = os.environ.get("CARLNX_LOG_SALT", "GANTON_RC_2026_SIG_V1")
     DEV_PROFILE_ENABLED = os.environ.get("CARLNX_DEV_PROFILE", "0") == "1"
 
-    # Ukuran gta_sa.exe v1.0 terverifikasi
+    COPY_CHUNK_BYTES = 4 * 1024 * 1024  # 4 MB chunk agar progress bar halus & responsif
+    DISK_SAFETY_MARGIN_BYTES = 64 * 1024 * 1024  # Buffer aman 64 MB di SD Card
+    MIN_STREAM_BYTES = 1 * 1024 * 1024  # 1 MB per stasiun radio (cegah dummy / 0 KB)
+
+    # --- GTA: SAN ANDREAS ---
+    # gta_sa.exe v1.0 dengan SecuROM sudah dilepas: hasil downgrade Steam/Rockstar, atau salinan disc dengan exe no-CD
     V10_EXE_SIZES = {14383616, 14386176}
+    # gta_sa.exe v1.0 lain, termasuk exe disc asli yang masih memakai SecuROM (AS & Eropa)
+    V10_EXE_MD5 = {
+        "9f2d711dbf1fbbcda5ff9418a2cc1ef5",
+        "e7697a085336f974a4a6102a51223960",
+        "91a9f6611addfb46682b56f9e247db84",
+        "9369501599574d19ac93de41547c4ec1",
+    }
+
+    # File inti selain audio. Yang sering dibuang versi RIP: cutscene (cuts.img) dan audio
+    SA_REQUIRED_FILES = (
+        "anim/anim.img", "anim/cuts.img", "anim/ped.ifp", "data/default.dat", "data/gta.dat", "data/script/main.scm",
+        "data/script/script.img", "data/Paths/carrec.img", "models/cutscene.img", "models/fonts.txd", "models/gta3.img",
+        "models/gta_int.img", "models/player.img", "text/american.gxt", "audio/CONFIG/StrmPaks.dat",
+        "audio/CONFIG/TrakLkup.dat",
+    )
 
     # 16 file stream wajib di audio/streams/
     REQUIRED_BASE_STREAMS = ["AA", "ADVERTS", "AMBIENCE", "BEATS", "CUTSCENE"]
     REQUIRED_RADIO_STREAMS = ["CH", "CO", "CR", "DS", "HC", "MH", "MR", "NJ", "RE", "RG", "TK"]
     REQUIRED_STREAMS = REQUIRED_BASE_STREAMS + REQUIRED_RADIO_STREAMS
-    MIN_STREAM_BYTES = 1 * 1024 * 1024  # 1 MB per stream (cegah dummy / 0 KB)
     MIN_AUDIO_DIR_GB = 2.4              # Minimal 2.4 GB total folder audio (cegah versi RIP)
 
     # audio/CONFIG PC v1.0: ukuran tetap, engine memakai 710 bank (12 byte per bank di BankLkup.dat)
@@ -70,108 +87,270 @@ class AppConfig:
     SFX_BANK_HEADER_BYTES = 4804
     V10_GENRL_BYTES = 25170572
 
-    # Folder & file inti game yang disalin (movies/ di-skip secara default)
-    FOLDERS_TO_COPY = ["anim", "audio", "data", "models", "text"]
-    ROOT_FILES_TO_COPY = ["stream.ini"]
+    # --- GTA III --- daftar yang sama dengan AssetCheck.cpp & StreamedNameTable di LibertyNX
+    III_REQUIRED_FILES = (
+        "models/gta3.img", "models/gta3.dir", "models/fonts.txd", "models/frontend.txd", "models/menu.txd",
+        "models/hud.txd", "models/particle.txd", "models/coll/peds.col", "models/generic/arrow.dff",
+        "models/generic/zonecylb.dff", "anim/ped.ifp", "anim/cuts.img", "anim/cuts.dir", "txd/loadsc0.txd",
+        "text/american.gxt", "audio/sfx.raw", "audio/sfx.sdt", "data/main.scm", "data/carcols.dat", "data/cullzone.dat",
+        "data/fistfite.dat", "data/handling.cfg", "data/object.dat", "data/particle.cfg", "data/ped.dat",
+        "data/pedgrp.dat", "data/pedstats.dat", "data/surface.dat", "data/timecyc.dat", "data/water.dat",
+        "data/waterpro.dat", "data/weapon.dat", "data/paths/flight.dat", "data/paths/flight2.dat",
+        "data/paths/flight3.dat", "data/paths/flight4.dat", "data/paths/tracks.dat", "data/paths/tracks2.dat",
+    )
+    # File peta lainnya disebut di dua file ini
+    III_LEVEL_FILES = ("data/default.dat", "data/gta3.dat")
+    III_LEVEL_KEYWORDS = {"IDE", "IPL", "TEXDICTION", "MODELFILE", "HIERFILE", "COLFILE", "MAPZONE"}
+    III_RADIO = ("head", "class", "kjah", "rise", "lips", "game", "msx", "flash", "chat")
+    III_AUDIO = III_RADIO + tuple(
+        """
+        police city water comopen subopen jb bet l1_lg l2_dsb l3_dm l4_pap l5_tfb j0_dm2 j1_lfl j2_kcl j3_vh j4_eth
+        j5_dst j6_tbj t1_tol t2_tpu t3_mas t4_tat t5_bf s0_mas s1_pf s2_ctg s3_rtc s5_lrq s4_bdba s4_bdbb s2_ctg2
+        s4_bdbd s5_lrqb s5_lrqc a1_sso a2_pp a3_ss a4_pdr a5_k2ft k1_kbo k2_gis k3_ds k4_shi k5_sd r0_pdr2 r1_sw r2_ap
+        r3_ed r4_gf r5_pb r6_mm d1_stog d2_kk d3_ado d5_es d7_mld d4_gta d4_gta2 d6_sts a6_bait a7_etg a8_ps a9_asd
+        k4_shi2 c1_tex el_ph1 el_ph2 el_ph3 el_ph4 yd_ph1 yd_ph2 yd_ph3 yd_ph4 hd_ph1 hd_ph2 hd_ph3 hd_ph4 hd_ph5 mt_ph1
+        mt_ph2 mt_ph3 mt_ph4 miscom end lib_a1 lib_a2 lib_a lib_b lib_c lib_d l2_a j4t_1 j4t_2 j4t_3 j4t_4 j4_a j4_b j4_c
+        j4_d j4_e j4_f j6_1 j6_a j6_b j6_c j6_d t4_a s1_a s1_a1 s1_b s1_c s1_c1 s1_d s1_e s1_f s1_g s1_h s1_i s1_j s1_k
+        s1_l s3_a s3_b el3_a mf1_a mf2_a mf3_a mf3_b mf3_b1 mf3_c mf4_a mf4_b mf4_c a1_a a3_a a5_a a4_a a4_b a4_c a4_d
+        k1_a k3_a r1_a r2_a r2_b r2_c r2_d r2_e r2_f r2_g r2_h r5_a r6_a r6_a1 r6_b lo2_a lo6_a yd2_a yd2_b yd2_c yd2_c1
+        yd2_d yd2_e yd2_f yd2_g yd2_h yd2_ass yd2_ok h5_a h5_b h5_c ammu_a ammu_b ammu_c door_1 door_2 door_3 door_4
+        door_5 door_6 t3_a t3_b t3_c k1_b cat1
+        """.split()
+    )
 
-    COPY_CHUNK_BYTES = 4 * 1024 * 1024  # 4 MB chunk agar progress bar halus & responsif
-    DISK_SAFETY_MARGIN_BYTES = 64 * 1024 * 1024  # Buffer aman 64 MB di SD Card
-
-    ALLOWED_SOURCES = {"tendoku", "darknsp"}
-    PIRACY_KEYWORDS = {
-        "steamunlocked", "igg-games", "oceanofgames", "fitgirl", "dodi",
-        "ovagames", "kuyhaa", "bagas31", "yasir252", "gtaind", "skidrow",
-        "codex", "elamigos", "repack", "cracked by", "torrent", "piratebay",
+    # --- DETEKSI SALINAN TIDAK RESMI ---
+    # Hanya nama situs/grup repack yang dihitung sebagai bukti, dan hanya di nama folder, nama file, serta file teks di
+    # root game. gta_sa.exe tidak pernah menjadi bukti: hasil downgrade Steam/Rockstar yang sah memakai exe yang sama.
+    # Titik, garis, dan spasi dianggap sama ("igg-games" = "igg games").
+    PIRACY_STRONG = {
+        "steamunlocked", "igg games", "igggames", "oceanofgames", "ocean of games", "fitgirl", "dodi repack",
+        "dodi repacks", "ovagames", "kuyhaa", "bagas31", "yasir252", "skidrow", "skidrowreloaded", "elamigos",
+        "piratebay", "the pirate bay", "thepiratebay", "razor1911", "gta extreme indonesia",
     }
+    PIRACY_STRONG_FOLDER = {"hoodlum", "repack", "repacks"}     # hanya jika menjadi nama folder game
+    PIRACY_STRONG_RELEASE_FILE = {"hoodlum", "codex", "repack"}  # hanya jika menjadi nama file .nfo / .url
+    # Kata yang juga muncul di catatan biasa: dicatat di log, tidak pernah memunculkan peringatan
+    PIRACY_WEAK = {"torrent", "codex", "repack", "hoodlum", "cracked by", "dodi", "gtaind"}
+    ALLOWED_SOURCES = {"tendoku", "darknsp"}
 
     MOD_FOLDERS_EXACT = {"cleo", "modloader", "samp", "moonloader", "scripts", "asi"}
-    MOD_FILES_EXACT = {"samp.exe", "enbseries.ini", "d3d9.dll", "modloader.asi", "cleo.asi"}
+    MOD_FILES_EXACT = {"samp.exe", "enbseries.ini", "d3d8.dll", "d3d9.dll", "modloader.asi", "cleo.asi"}
     MOD_FILE_EXTENSIONS = {".asi", ".cs", ".cleo", ".lua", ".sf"}
     MOD_NAME_HINTS = {"extreme", "modpack", "gta indo", "gta extreme"}
 
+    GAMES = {
+        "SA": {
+            "title": "GTA: San Andreas",
+            "emblem": "emblem_carlnx.png",
+            "exe_name": "gta_sa.exe",
+            # movies/ tidak disalin
+            "folders": ("anim", "audio", "data", "models", "text"),
+            "root_files": ("stream.ini",),
+            "skip_files": frozenset(),
+            "optional_movies": False,
+            "steam_folder": "Grand Theft Auto San Andreas",
+            "registry": (
+                (r"Rockstar Games\Grand Theft Auto San Andreas", "InstallFolder"),
+                (r"Rockstar Games\GTA San Andreas\Installation", "ExePath"),
+            ),
+            "install_folders": ("Grand Theft Auto San Andreas", "GTA San Andreas"),
+            "accent": "#12A673", "accent_hover": "#0E8A5F", "accent_text": "#3DDC9F", "card_bg": "#0E211C",
+        },
+        "III": {
+            "title": "GTA III",
+            "emblem": "emblem_libertynx.png",
+            "exe_name": "gta3.exe",
+            "folders": ("anim", "audio", "data", "models", "text", "txd"),
+            "root_files": (),
+            # Cache tekstur & kartu grafis milik PC (ratusan MB): LibertyNX membuat versinya sendiri saat pertama dibuka
+            "skip_files": frozenset({"models/txd.img", "models/txd.dir", "data/caps.dat"}),
+            "optional_movies": True,
+            "steam_folder": "Grand Theft Auto 3",
+            "registry": ((r"Rockstar Games\Grand Theft Auto III", "InstallFolder"),),
+            "install_folders": ("Grand Theft Auto III", "GTAIII", "GTA III"),
+            "accent": "#2F7DF6", "accent_hover": "#2567D1", "accent_text": "#7DB2FF", "card_bg": "#0F1B33",
+        },
+    }
+
+    # release_sha256: file dari rilis resmi. Hasil cek hanya dicatat di log, build lain tetap boleh dipasang
     BUILD_PROFILES = {
         "Standard (CarlNX)": {
-            "window_title": f"CarlNX Installer {APP_VERSION} {APP_CHANNEL} — Project Ganton",
-            "header_title": f"CarlNX Installer {APP_VERSION} {APP_CHANNEL}",
+            "game": "SA",
+            "port_name": "CarlNX",
+            "port_version": "v1.0.2",
             "nro_name": "gta_sa.nro",
             "symbols_name": "gta_sa.elf.symbols.txt",
             "folder_name": "CarlNX",
-            "project_label": "Project Ganton",
-            "support_hint": "Bug reports on Discord must attach carlnx.log + carlnx_install.log.",
-            "support_hint_key": "support_hint_standard",
+            "install_log": "carlnx_install.log",
+            "game_log": "carlnx.log",
+            "release_sha256": {
+                "gta_sa.nro": "a688888163c9f420302d77a0652b13ad3634b4d6b7a7d4f14f0faf58b3de1b8f",
+                "gta_sa.elf.symbols.txt": "cb4fd854cab92e7e49693ecacb33d4d832b4c8300cf5c4c65409d3e1f0df8b7b",
+            },
+            "dev_only": False,
+        },
+        "Standard (LibertyNX)": {
+            "game": "III",
+            "port_name": "LibertyNX",
+            "port_version": "v0.1.0",
+            "nro_name": "LibertyNX.nro",
+            "symbols_name": "LibertyNX.elf.symbols.txt",
+            "folder_name": "LibertyNX",
+            "install_log": "libertynx_install.log",
+            "game_log": "libertynx.log",
+            "release_sha256": {
+                "LibertyNX.nro": "f0848555d5f4aedd3da5634cdd617cf0ffd82d85e9f2de124221ab7a47ff9b9b",
+                "LibertyNX.elf.symbols.txt": "a2307a07232e44f31fdf1fc79b8985dbb4af91448bac87d4a3d201c21040d681",
+            },
             "dev_only": False,
         },
         "DarkNSP / Tendoku": {
-            "window_title": f"SA Switch Installer {APP_VERSION}",
-            "header_title": f"SA Switch Installer {APP_VERSION}",
+            "game": "SA",
+            "port_name": "SA Switch",
+            "port_version": "",
             "nro_name": "sa_switch.nro",
             "folder_name": "sa_switch",
-            "project_label": "SA Switch Port",
-            "support_hint": "DarkNSP/Tendoku channel uses sa_switch.nro; special reports/permissions via Telegram PM.",
+            "install_log": "carlnx_install.log",
+            "game_log": "",
             "support_hint_key": "support_hint_darknsp",
             "dev_only": True,
         },
     }
 
-    PLATFORM_META = {
-        "STEAM": {
-            "label": "Steam",
-            "icon": "steam.png",
-            "active_bg": "#1B2838",
-            "active_border": "#66C0F4",
-            "active_fg": "#E2F1FF",
-        },
-        "PCGAMES": {
-            "label": "PCGAMES / Retail",
-            "icon": "pcgames.png",
-            "active_bg": "#1B3324",
-            "active_border": "#22C55E",
-            "active_fg": "#DCFCE7",
-        },
-        "ROCKSTAR": {
-            "label": "Rockstar Launcher",
-            "icon": "rockstar.png",
-            "active_bg": "#3A2808",
-            "active_border": "#F59E0B",
-            "active_fg": "#FEF3C7",
-        },
-    }
+    # Folder port di dalam switch/: jika SD Card diarahkan ke salah satunya, port lain dipasang di sebelahnya
+    PORT_FOLDERS = {"carlnx", "carlnx-asi", "libertynx", "sa_switch"}
 
     @classmethod
-    def get_available_profiles(cls) -> Dict[str, dict]:
+    def get_available_profiles(cls, game: Optional[str] = None) -> Dict[str, dict]:
         return {
             name: cfg
             for name, cfg in cls.BUILD_PROFILES.items()
-            if cls.DEV_PROFILE_ENABLED or not cfg.get("dev_only", False)
+            if (cls.DEV_PROFILE_ENABLED or not cfg["dev_only"]) and game in (None, cfg["game"])
         }
 
 
 I18N: Dict[str, Dict[str, str]] = {
     "EN": {
-        "btn_tako": "Support (Tako)",
-        "btn_discord_no_icon": "Discord Server",
-        "lbl_build_profile": "Build Profile:",
-        "lbl_output_target": "Output: {path}",
-        "lbl_default_target": "Target: /switch/{folder}/{nro} + install log",
-        "sec1_title": "1. GTA: San Andreas PC Folder (v1.0)",
-        "lbl_path": "Path:",
-        "ph_game_dir": "Select your GTA San Andreas PC installation folder...",
-        "btn_browse": "Browse...",
-        "btn_auto_detect": "Auto-Detect",
-        "status_waiting": "Waiting for GTA San Andreas folder selection...",
-        "btn_downgrade": "Jetpack Downgrader",
-        "sec2_title": "2. Target SD Card / Switch Output Folder",
-        "lbl_target": "Target:",
-        "ph_sd_dir": "Select SD Card root (e.g. E:\\) or Switch output folder...",
-        "chk_copy_nro": "Copy {nro} if available in installer folder",
-        "chk_mods_available": "Install CarlNX-Mods: ASI Loader, ModLoader & CLEO (EXPERIMENTAL)",
-        "chk_mods_unavailable": "Install CarlNX-Mods (EXPERIMENTAL — package not found next to the installer)",
-        "dlg_mods_title": "Experimental Mod Support",
+        # Jendela utama
+        "subtitle": "Switch Homebrew Setup",
+        "lbl_support": "Support",
+        "lbl_game_folder": "PC Game Folder / DVD",
+        "ph_game_dir": "Your {game} folder on this PC",
+        "lbl_sd": "Switch SD Card",
+        "ph_sd_dir": "The SD card, for example E:\\",
+        "btn_browse": "Browse",
+        "btn_advanced": "Advanced Options",
+        "btn_show_log": "Show Log",
+        "btn_hide_log": "Hide Log",
+        "btn_install": "INSTALL {port} TO SD CARD",
+        "btn_cancel": "CANCEL",
+        "btn_cancelling": "CANCELLING...",
+        "btn_downgrade": "Get Jetpack Downgrader",
+        "badge_port": "Switch Port",
+        "badge_verified": "Files Verified",
+        "badge_unsupported": "Unsupported",
+        "badge_incomplete": "Incomplete",
+        "badge_downgrade": "Needs v1.0",
+        "badge_not_found": "Not Found",
+        # Advanced Options
+        "btn_auto_detect": "Auto-Detect Game",
+        "lbl_language": "Language",
+        "lbl_build_profile": "Build profile",
+        "lbl_output_target": "Installs to: {path}",
+        "lbl_default_target": "Installs to: switch/{folder}/ on the SD card",
+        "chk_copy_nro": "Copy {nro} if it is next to the installer",
+        "chk_movies": "Copy the intro videos (movies folder)",
+        "chk_mods_available": "Install CarlNX-Mods: ASI Loader, ModLoader & CLEO (experimental)",
+        "chk_mods_unavailable": "CarlNX-Mods (experimental): package not found next to the installer",
+        "chk_copy_mp3": "Copy my music to User Tracks",
+        "ph_mp3_dir": "Folder with .mp3, .ogg or .wav files",
+        # Status satu baris
+        "st_waiting": "Choose your {game} folder to start",
+        "st_need_sd": "{game} files verified. Now choose the SD card",
+        "st_ready": "Ready to install {port}",
+        "st_ready_mods": "Ready to install {port}. Mods were found in this copy, so it is not supported",
+        "st_ready_pirated": "Ready to install {port}. Unofficial copy, so it is not supported",
+        "prog_preparing": "Checking the files and the free space...",
+        "prog_disk_full": "Not enough free space on the SD card",
+        "prog_cancelled": "Installation cancelled",
+        "prog_manifest": "Writing the install log...",
+        "prog_done": "{port} is installed. Hold R while you start a game, then open it in the Homebrew Menu",
+        "prog_done_void": "{port} is installed, without support. Hold R while you start a game to open it",
+        "prog_failed": "Failed: {err}",
+        # Hasil pemeriksaan folder
+        "val_select_valid": "Choose a {game} folder that exists",
+        "val_wrong_folder": "This is not a {game} folder. Choose the folder that contains {exe}",
+        "val_other_game": "This is a {other} folder. Choose the {other} card above, or another folder",
+        "val_disc": "This disc is not installed yet. Install {game} from it first, then choose the installed folder",
+        "val_wrong_version": "This copy is not v1.0 ({exe}: {exe_size:,} bytes). Downgrade a copy of the folder to v1.0 first",
+        "val_alt_exe": "This is the Steam or Rockstar version. Downgrade a copy of the folder to v1.0 first",
+        "val_incomplete": "Incomplete copy, so it can't be installed. {reason}",
+        "inc_files": "Missing: {names}.",
+        "aud_no_subdirs": "The folder audio/streams or audio/SFX is missing.",
+        "aud_missing_streams": "Missing radio files ({missing} of {total}): {names}.",
+        "aud_missing_voices": "Missing sound files ({missing} of {total}): {names}.",
+        "aud_corrupt_streams": "Empty radio files: {names}.",
+        "aud_rip_detected": "The audio was cut ({audio_gb:.2f} GB, at least {min_gb:.1f} GB expected).",
+        "aud_missing_file": "audio/{name} is missing.",
+        "aud_wrong_size": "audio/{name} is {size:,} bytes, expected {expected:,}.",
+        # Dialog
+        "dlg_piracy_title": "Unofficial copy detected",
+        "dlg_piracy_msg": (
+            "This copy of {game} looks unofficial (pirated, cracked or repacked).\n\n"
+            "Found: {findings}\n\n"
+            "Project Ganton does not accept bug reports from pirated or incomplete copies. You can still install it, but "
+            "it is marked UNSUPPORTED here and in the install log.\n\n"
+            "Please buy the official classic PC version from the Rockstar Games Store "
+            "(Grand Theft Auto: The Trilogy).\n\n"
+            "Open the store page now?"
+        ),
+        "dlg_incomplete_title": "Incomplete copy",
+        "dlg_incomplete_msg": (
+            "This copy of {game} is incomplete or ripped, so it can't be installed.\n\n"
+            "{reason}\n\n"
+            "If you own the game, install it again with the full option, or verify its files in Steam or the Rockstar "
+            "Games Launcher. Project Ganton does not accept bug reports from pirated or incomplete copies.\n\n"
+            "The official classic PC version is sold in the Rockstar Games Store (Grand Theft Auto: The Trilogy).\n\n"
+            "Open the store page now?"
+        ),
+        "dlg_mods_title": "Experimental mod support",
         "dlg_mods_confirm": (
             "CarlNX-Mods is EXPERIMENTAL and can crash the game or break a save.\n\n"
             "Back up switch/CarlNX/user/ (your saves) first, and only use plugins and scripts from people you trust.\n\n"
             "Continue with mods?"
         ),
+        "dlg_installing_title": "Installation in progress",
+        "dlg_installing_msg": "Files are still being copied. Cancel the installation and close the installer?",
+        "dlg_browse_game": "Choose the {game} folder on this PC",
+        "dlg_browse_sd": "Choose the Switch SD card",
+        "dlg_browse_mp3": "Choose the folder with your music",
+        "dlg_no_target_title": "No SD card chosen",
+        "dlg_no_target_msg": "Choose the SD card first.",
+        "dlg_same_folder_title": "Same folder",
+        "dlg_same_folder_msg": (
+            "The game folder and the target are inside each other:\n{game_dir}\n{target_dir}\n\n"
+            "Choose the SD card as the target, so your PC files stay untouched."
+        ),
+        "dlg_bad_mp3_title": "No music folder chosen",
+        "dlg_bad_mp3_msg": "Choose the folder with your music, or turn off User Tracks.",
+        "dlg_disk_full_title": "Not enough free space",
+        "dlg_disk_full_msg": "The SD card needs {need_gb:.2f} GB, but only {avail_gb:.2f} GB is free.",
+        "dlg_done_title": "Installation complete",
+        "dlg_done_msg": (
+            "{port} is on the SD card ({total_files:,} files, {elapsed:.0f} seconds).\n\n"
+            "Folder: {target_dir}\n"
+            "Install log: {log_name}\n\n"
+            "{support_msg}\n\n"
+            "To play, hold R while you start an installed game, then open {port} in the Homebrew Menu."
+        ),
+        "dlg_done_no_nro": "{nro} was not next to the installer. Copy it from the {port} release to the same folder.",
+        "dlg_fail_title": "Installation failed",
+        "dlg_fail_msg": "An error occurred:\n{err}",
+        "support_hint_standard": "For a bug report on Discord, attach {game_log} and {install_log}.",
+        "support_hint_darknsp": "DarkNSP/Tendoku channel uses sa_switch.nro; special reports/permissions via Telegram PM.",
+        "support_void_note": "UNSUPPORTED: bug reports from this copy are not accepted ({reason}).",
+        "void_pirated": "unofficial copy",
+        "void_mods": "mods found in the PC folder",
         "mods_done_hint": "Mods: start 'CarlNX (mods)'. The normal CarlNX icon still starts the game without mods.",
         "mods_bad_manifest": "The CarlNX-Mods package is damaged or not supported ({detail}). Download it again.",
         "mods_bad_file": "A file of the CarlNX-Mods package is missing or damaged: {name}. Download it again.",
@@ -179,139 +358,156 @@ I18N: Dict[str, Dict[str, str]] = {
             "This CarlNX-Mods package ({version}) is for another CarlNX build: {name} is missing or doesn't match.\n"
             "Use gta_sa.nro and gta_sa.elf.symbols.txt from the CarlNX release the package was made for."
         ),
+        # Log
+        "log_checked": (
+            "{game}: {status} | {platform} | {exe} {exe_size:,} bytes | audio {stream_count}/{stream_total} "
+            "({audio_gb:.2f} GB) | mods {mod_count}"
+        ),
+        "log_piracy_warn": "WARNING: unofficial copy ({findings}). It can be installed, but bug reports are not accepted.",
+        "log_piracy_hint": "Info: words that also appear in pirated copies ({findings}). Not counted as proof.",
+        "log_profile_changed": "Build profile switched to: {profile}",
+        "log_target_set": "SD card set to: {folder}",
+        "log_autodetect_found": "Auto-Detect found {game} ({source}): {path}",
+        "log_autodetect_miss": "Auto-Detect did not find {game} in the usual Steam, Rockstar and disc folders. Use Browse.",
+        "log_cancel_req": "Cancelling, the current file is being stopped...",
+        "log_install_start": "Installing {port} {version} to {target_dir}...",
+        "log_nro_missing": "Info: {nro} is not next to the installer, so only the game files are copied.",
+        "log_nro_release": "{nro} is the official {port} {version} (SHA-256 matches).",
+        "log_nro_other": (
+            "WARNING: {nro} is not the official {port} {version} (another version, or a damaged download). "
+            "Installing it anyway."
+        ),
+        "log_symbols_missing": "Info: {name} not found next to {nro}, skipping it (only crash reports and mods need it).",
+        "log_aborted": "STOPPED: {reason}",
+        "log_copy_summary": "{total_files:,} files ({total_gb:.2f} GB) from: {folders}",
+        "log_cancelled_user": "Installation cancelled. Files that were already copied stay on the SD card.",
+        "log_splash_ok": "The CarlNX notice was added to the loading screen on the SD card.",
+        "log_splash_skip": "Info: the loading screen was left as it is ({reason}).",
+        "log_scan_manifest": "Listing the PC folder for the install log...",
+        "log_saved": "Install log saved: {log_path} ({elapsed:.0f} seconds)",
+        "log_error": "ERROR during installation: {err}",
         "log_mods_active": "CarlNX-Mods {version} enabled: {count} files will be installed.",
         "log_mods_kept": "CarlNX-Mods: kept your own {name}.",
         "log_mods_old": (
             "WARNING: CarlNX-Mods plugins from an earlier install are on the SD Card. "
             "Update them before you start 'CarlNX (mods)' with this gta_sa.nro."
         ),
-        "log_symbols_missing": "Info: {name} not found next to {nro}, skipping it (only mods need it).",
-        "chk_copy_mp3": "Copy MP3 folder to user/User Tracks",
-        "ph_mp3_dir": "MP3 folder (optional)",
-        "btn_select_mp3": "Select MP3",
-        "prog_ready": "Ready. (movies/ folder is skipped by default to save SD Card space)",
-        "prog_preparing": "Calculating file list and checking SD Card free space...",
-        "prog_disk_full": "Failed: Insufficient SD Card free space.",
-        "prog_cancelled": "Installation cancelled.",
-        "prog_manifest": "Scanning dump manifest & generating log signature...",
-        "prog_done": "Done! Ready to play via Title Takeover (hold R).",
-        "prog_failed": "Failed: {err}",
-        "btn_install": "INSTALL TO SD CARD",
-        "btn_cancel": "Cancel",
-        "dlg_installing_title": "Installation in Progress",
-        "dlg_installing_msg": "File copying is still in progress. Are you sure you want to cancel and close the installer?",
-        "dlg_browse_game": "Select GTA: San Andreas PC Folder",
-        "dlg_browse_sd": "Select SD Card Root / Switch Folder",
-        "dlg_browse_mp3": "Select MP3 User Tracks Folder",
-        "dlg_no_target_title": "Target Not Selected",
-        "dlg_no_target_msg": "Please select a target SD Card / Switch folder first.",
-        "dlg_bad_mp3_title": "Invalid MP3 Folder",
-        "dlg_bad_mp3_msg": "Please select a valid MP3 folder or disable the User Tracks option.",
-        "dlg_disk_full_title": "Insufficient SD Card Space",
-        "dlg_disk_full_msg": "Not enough free space on target!\nRequired: {need_gb:.2f} GB | Available: {avail_gb:.2f} GB.",
-        "dlg_cancelled_title": "Cancelled",
-        "dlg_cancelled_msg": "The installation process has been cancelled.",
-        "dlg_done_title": "Installation Complete",
-        "dlg_done_msg": (
-            "Installation {version} complete ({total_files} files, {elapsed:.1f}s).\n"
-            "Location: {target_dir}\n"
-            "Status: {status}\n"
-            "CarlNX-Mods: {mods}\n"
-            "Log: {log_path}\n\n"
-            "{support_msg}\nDon't forget to launch via Title Takeover (hold R)."
-        ),
-        "dlg_fail_title": "Installation Failed",
-        "dlg_fail_msg": "An error occurred:\n{err}",
-        "val_no": "No",
-        "support_hint_standard": "Bug reports on Discord must attach carlnx.log + carlnx_install.log.",
-        "support_hint_darknsp": "DarkNSP/Tendoku channel uses sa_switch.nro; special reports/permissions via Telegram PM.",
-        "support_void_note": "Note: This installation is marked unsupported (PIRATED/DWYOR); bug reports are void unless officially verified by owner.",
-        "log_profile_changed": "Build profile switched to: {profile}",
-        "log_target_set": "Output target set to: {folder}",
-        "log_autodetect_found": "Auto-Detect found folder ({source}): {path}",
-        "log_autodetect_miss": "Auto-Detect could not find GTA SA in default Steam / Rockstar / Retail paths. Please browse manually.",
-        "log_piracy_warn": "PIRACY WARNING: {findings} (conversion is allowed, but support & bug reports are void).",
-        "log_cancel_req": "Cancellation requested, stopping file copy...",
-        "log_install_start": "Starting {version} ({profile}) installation to {target_dir}...",
-        "log_nro_missing": "Info: {nro} not found in installer folder, skipping .nro copy.",
-        "log_aborted": "ABORTED: {reason}",
-        "log_copy_summary": "Total files: {total_files} files ({total_gb:.2f} GB) — copied folders: {folders} (movies/ skipped).",
-        "log_cancelled_user": "Installation cancelled by user.",
-        "log_scan_manifest": "Scanning all dump files for log manifest...",
-        "log_saved": "Installer log saved: {log_path} (completed in {elapsed:.1f}s)",
-        "log_error": "ERROR during installation: {err}",
-        "aud_no_dir": "'audio' folder not found.",
-        "aud_no_subdirs": "'audio/streams' or 'audio/SFX' folder not found.",
-        "aud_read_err": "Failed to read 'audio/streams' folder contents.",
-        "aud_missing_streams": "Missing radio/stream files ({missing}/{total}): {names}.",
-        "aud_corrupt_streams": "Empty/dummy radio/stream files (<1 MB): {names}.",
-        "aud_rip_detected": "RIP version / Incomplete audio ({audio_gb:.2f} GB < {min_gb:.1f} GB).",
-        "aud_missing_file": "Bad dump: audio/{name} is missing.",
-        "aud_wrong_size": "Bad dump: audio/{name} is {size:,} bytes, expected {expected:,}.",
-        "log_nro_release": "{nro} is the official CarlNX {version} (SHA-256 matches).",
-        "log_nro_other": (
-            "WARNING: {nro} is not the official CarlNX {version} (another version, or a damaged download). "
-            "Installing it anyway."
-        ),
-        "val_select_valid": "Please select a valid GTA: San Andreas PC folder first.",
-        "val_no_models": "BLOCKED — 'models' folder not found. Make sure this is the GTA SA root folder.",
-        "val_alt_exe": (
-            "NOT v1.0 — Detected 'gta-sa.exe' without v1.0 'gta_sa.exe'.\n"
-            "Please downgrade to v1.0 using Jetpack Downgrader first."
-        ),
-        "val_no_exe": "BLOCKED — 'gta_sa.exe' not found in the game folder.",
-        "val_piracy_note": " | Note: repack/piracy traces detected.",
-        "val_wrong_size": (
-            "NOT v1.0 — 'gta_sa.exe' size: {exe_size} bytes.{piracy_note}\n"
-            "Please downgrade to GTA SA v1.0 using Jetpack Downgrader before installing."
-        ),
-        "val_bad_audio": "BLOCKED — {audio_msg}\nUse GTA SA PC v1.0 with Full Audio to avoid crashes/0 FPS.",
-        "val_pirated_dwyor": (
-            "STATUS: PIRATED + DWYOR (Repack & {mod_count} mods detected) | "
-            "Audio: {stream_count}/{total_req} ({audio_gb:.2f} GB).\n"
-            "Conversion is allowed, but SUPPORT & BUG REPORTS ARE VOID (unless verified by owner)."
-        ),
-        "val_pirated": (
-            "STATUS: PIRATED / REPACK ({source_label}) | "
-            "Audio: {stream_count}/{total_req} ({audio_gb:.2f} GB).\n"
-            "Conversion is allowed, but SUPPORT & BUG REPORTS ARE VOID (unless official license is verified)."
-        ),
-        "val_dwyor": (
-            "STATUS: DWYOR (Mods/ASI detected: {mod_count} items, CLEO/Modloader skipped) | "
-            "Audio: {stream_count}/{total_req} ({audio_gb:.2f} GB).\n"
-            "Installation is allowed, but bug reports from DWYOR installs are not supported."
-        ),
-        "val_clean": (
-            "STATUS: CLEAN (v1.0 verified) | Platform: {platform_label} | "
-            "Audio: {stream_count}/{total_req} ({audio_gb:.2f} GB).\n"
-            "Ready to install to Switch target."
-        ),
     },
     "ID": {
-        "btn_tako": "Dukung (Tako)",
-        "btn_discord_no_icon": "Discord Server",
-        "lbl_build_profile": "Profil Build:",
-        "lbl_output_target": "Output: {path}",
-        "lbl_default_target": "Target: /switch/{folder}/{nro} + install log",
-        "sec1_title": "1. Folder GTA: San Andreas PC (v1.0)",
-        "lbl_path": "Path:",
-        "ph_game_dir": "Pilih folder instalasi GTA San Andreas PC...",
-        "btn_browse": "Browse...",
-        "btn_auto_detect": "Auto-Detect",
-        "status_waiting": "Menunggu folder GTA San Andreas dipilih...",
-        "btn_downgrade": "Jetpack Downgrader",
-        "sec2_title": "2. Target SD Card / Folder Output Switch",
-        "lbl_target": "Target:",
-        "ph_sd_dir": "Pilih root SD Card (contoh: E:\\) atau folder output Switch...",
-        "chk_copy_nro": "Salin {nro} jika tersedia di folder installer",
-        "chk_mods_available": "Install CarlNX-Mods: ASI Loader, ModLoader & CLEO (EKSPERIMENTAL)",
-        "chk_mods_unavailable": "Install CarlNX-Mods (EKSPERIMENTAL — paket tidak ada di sebelah installer)",
-        "dlg_mods_title": "Dukungan Mod Eksperimental",
+        "subtitle": "Switch Homebrew Setup",
+        "lbl_support": "Dukung",
+        "lbl_game_folder": "Folder Game PC / DVD",
+        "ph_game_dir": "Folder {game} di PC ini",
+        "lbl_sd": "SD Card Switch",
+        "ph_sd_dir": "SD Card, contohnya E:\\",
+        "btn_browse": "Pilih",
+        "btn_advanced": "Opsi Lanjutan",
+        "btn_show_log": "Tampilkan Log",
+        "btn_hide_log": "Sembunyikan Log",
+        "btn_install": "INSTAL {port} KE SD CARD",
+        "btn_cancel": "BATAL",
+        "btn_cancelling": "MEMBATALKAN...",
+        "btn_downgrade": "Unduh Jetpack Downgrader",
+        "badge_port": "Port Switch",
+        "badge_verified": "File Terverifikasi",
+        "badge_unsupported": "Tidak Didukung",
+        "badge_incomplete": "Tidak Lengkap",
+        "badge_downgrade": "Perlu v1.0",
+        "badge_not_found": "Tidak Ditemukan",
+        "btn_auto_detect": "Cari Game Otomatis",
+        "lbl_language": "Bahasa",
+        "lbl_build_profile": "Profil build",
+        "lbl_output_target": "Dipasang ke: {path}",
+        "lbl_default_target": "Dipasang ke: switch/{folder}/ di SD Card",
+        "chk_copy_nro": "Salin {nro} jika ada di sebelah installer",
+        "chk_movies": "Salin video pembuka (folder movies)",
+        "chk_mods_available": "Pasang CarlNX-Mods: ASI Loader, ModLoader & CLEO (eksperimental)",
+        "chk_mods_unavailable": "CarlNX-Mods (eksperimental): paket tidak ada di sebelah installer",
+        "chk_copy_mp3": "Salin musikku ke User Tracks",
+        "ph_mp3_dir": "Folder berisi file .mp3, .ogg, atau .wav",
+        "st_waiting": "Pilih folder {game} untuk mulai",
+        "st_need_sd": "File {game} terverifikasi. Sekarang pilih SD Card",
+        "st_ready": "Siap memasang {port}",
+        "st_ready_mods": "Siap memasang {port}. Ada mod di salinan ini, jadi tidak didukung",
+        "st_ready_pirated": "Siap memasang {port}. Salinan tidak resmi, jadi tidak didukung",
+        "prog_preparing": "Memeriksa file dan ruang kosong...",
+        "prog_disk_full": "Ruang kosong di SD Card tidak cukup",
+        "prog_cancelled": "Instalasi dibatalkan",
+        "prog_manifest": "Menulis log instalasi...",
+        "prog_done": "{port} terpasang. Tahan R saat membuka game, lalu buka dari Homebrew Menu",
+        "prog_done_void": "{port} terpasang, tanpa dukungan. Tahan R saat membuka game untuk memainkannya",
+        "prog_failed": "Gagal: {err}",
+        "val_select_valid": "Pilih folder {game} yang benar-benar ada",
+        "val_wrong_folder": "Ini bukan folder {game}. Pilih folder yang berisi {exe}",
+        "val_other_game": "Ini folder {other}. Pilih kartu {other} di atas, atau folder lain",
+        "val_disc": "Disc ini belum diinstal. Instal dulu {game} dari disc, lalu pilih folder hasil instalasinya",
+        "val_wrong_version": "Salinan ini bukan v1.0 ({exe}: {exe_size:,} byte). Downgrade dulu salinan foldernya ke v1.0",
+        "val_alt_exe": "Ini versi Steam atau Rockstar. Downgrade dulu salinan foldernya ke v1.0",
+        "val_incomplete": "Salinan tidak lengkap, jadi tidak bisa dipasang. {reason}",
+        "inc_files": "File yang hilang: {names}.",
+        "aud_no_subdirs": "Folder audio/streams atau audio/SFX tidak ada.",
+        "aud_missing_streams": "File radio yang hilang ({missing} dari {total}): {names}.",
+        "aud_missing_voices": "File suara yang hilang ({missing} dari {total}): {names}.",
+        "aud_corrupt_streams": "File radio kosong: {names}.",
+        "aud_rip_detected": "Audionya dipotong ({audio_gb:.2f} GB, seharusnya minimal {min_gb:.1f} GB).",
+        "aud_missing_file": "audio/{name} tidak ada.",
+        "aud_wrong_size": "audio/{name} berukuran {size:,} byte, seharusnya {expected:,}.",
+        "dlg_piracy_title": "Salinan tidak resmi terdeteksi",
+        "dlg_piracy_msg": (
+            "Salinan {game} ini tampaknya tidak resmi (bajakan, crack, atau repack).\n\n"
+            "Ditemukan: {findings}\n\n"
+            "Project Ganton tidak menerima laporan bug dari salinan bajakan atau tidak lengkap. Kamu tetap bisa "
+            "memasangnya, tetapi statusnya TIDAK DIDUKUNG di sini dan di log instalasi.\n\n"
+            "Silakan beli versi PC klasik resmi di Rockstar Games Store (Grand Theft Auto: The Trilogy).\n\n"
+            "Buka halaman tokonya sekarang?"
+        ),
+        "dlg_incomplete_title": "Salinan tidak lengkap",
+        "dlg_incomplete_msg": (
+            "Salinan {game} ini tidak lengkap atau hasil rip, jadi tidak bisa dipasang.\n\n"
+            "{reason}\n\n"
+            "Jika kamu memiliki gamenya, instal ulang dengan pilihan lengkap (full), atau verifikasi filenya di Steam atau "
+            "Rockstar Games Launcher. Project Ganton tidak menerima laporan bug dari salinan bajakan atau tidak lengkap.\n\n"
+            "Versi PC klasik resmi dijual di Rockstar Games Store (Grand Theft Auto: The Trilogy).\n\n"
+            "Buka halaman tokonya sekarang?"
+        ),
+        "dlg_mods_title": "Dukungan mod eksperimental",
         "dlg_mods_confirm": (
             "CarlNX-Mods masih EKSPERIMENTAL dan bisa membuat game crash atau merusak save.\n\n"
             "Backup dulu switch/CarlNX/user/ (save kamu), dan pakai plugin serta skrip hanya dari orang yang kamu percaya.\n\n"
             "Lanjut dengan mod?"
         ),
+        "dlg_installing_title": "Instalasi sedang berjalan",
+        "dlg_installing_msg": "File masih disalin. Batalkan instalasi dan tutup installer?",
+        "dlg_browse_game": "Pilih folder {game} di PC ini",
+        "dlg_browse_sd": "Pilih SD Card Switch",
+        "dlg_browse_mp3": "Pilih folder musikmu",
+        "dlg_no_target_title": "SD Card belum dipilih",
+        "dlg_no_target_msg": "Pilih SD Card terlebih dahulu.",
+        "dlg_same_folder_title": "Folder yang sama",
+        "dlg_same_folder_msg": (
+            "Folder game dan target berada di dalam satu sama lain:\n{game_dir}\n{target_dir}\n\n"
+            "Pilih SD Card sebagai target supaya file PC-mu tidak berubah."
+        ),
+        "dlg_bad_mp3_title": "Folder musik belum dipilih",
+        "dlg_bad_mp3_msg": "Pilih folder musikmu, atau matikan User Tracks.",
+        "dlg_disk_full_title": "Ruang kosong tidak cukup",
+        "dlg_disk_full_msg": "SD Card butuh {need_gb:.2f} GB, tetapi hanya {avail_gb:.2f} GB yang kosong.",
+        "dlg_done_title": "Instalasi selesai",
+        "dlg_done_msg": (
+            "{port} sudah ada di SD Card ({total_files:,} file, {elapsed:.0f} detik).\n\n"
+            "Folder: {target_dir}\n"
+            "Log instalasi: {log_name}\n\n"
+            "{support_msg}\n\n"
+            "Untuk bermain, tahan R saat membuka game yang terpasang, lalu buka {port} dari Homebrew Menu."
+        ),
+        "dlg_done_no_nro": "{nro} tidak ada di sebelah installer. Salin dari rilis {port} ke folder yang sama.",
+        "dlg_fail_title": "Instalasi gagal",
+        "dlg_fail_msg": "Terjadi kesalahan:\n{err}",
+        "support_hint_standard": "Untuk lapor bug di Discord, lampirkan {game_log} dan {install_log}.",
+        "support_hint_darknsp": "Jalur DarkNSP/Tendoku memakai sa_switch.nro; laporan/izin khusus lewat PM Telegram.",
+        "support_void_note": "TIDAK DIDUKUNG: laporan bug dari salinan ini tidak diterima ({reason}).",
+        "void_pirated": "salinan tidak resmi",
+        "void_mods": "ada mod di folder PC",
         "mods_done_hint": "Mod: buka 'CarlNX (mods)'. Ikon CarlNX biasa tetap menjalankan game tanpa mod.",
         "mods_bad_manifest": "Paket CarlNX-Mods rusak atau tidak didukung ({detail}). Unduh ulang paketnya.",
         "mods_bad_file": "File di paket CarlNX-Mods hilang atau rusak: {name}. Unduh ulang paketnya.",
@@ -319,112 +515,38 @@ I18N: Dict[str, Dict[str, str]] = {
             "Paket CarlNX-Mods ini ({version}) untuk build CarlNX lain: {name} tidak ada atau tidak cocok.\n"
             "Pakai gta_sa.nro dan gta_sa.elf.symbols.txt dari rilis CarlNX yang sesuai dengan paket ini."
         ),
+        "log_checked": (
+            "{game}: {status} | {platform} | {exe} {exe_size:,} byte | audio {stream_count}/{stream_total} "
+            "({audio_gb:.2f} GB) | mod {mod_count}"
+        ),
+        "log_piracy_warn": "PERINGATAN: salinan tidak resmi ({findings}). Bisa dipasang, tetapi laporan bug tidak diterima.",
+        "log_piracy_hint": "Info: ada kata yang juga muncul di salinan bajakan ({findings}). Tidak dihitung sebagai bukti.",
+        "log_profile_changed": "Profil build diganti ke: {profile}",
+        "log_target_set": "SD Card diatur ke: {folder}",
+        "log_autodetect_found": "{game} ditemukan ({source}): {path}",
+        "log_autodetect_miss": "{game} tidak ditemukan di folder Steam, Rockstar, dan disc yang biasa. Pakai tombol Pilih.",
+        "log_cancel_req": "Membatalkan, file yang sedang disalin dihentikan...",
+        "log_install_start": "Memasang {port} {version} ke {target_dir}...",
+        "log_nro_missing": "Info: {nro} tidak ada di sebelah installer, jadi hanya file game yang disalin.",
+        "log_nro_release": "{nro} adalah {port} {version} resmi (SHA-256 cocok).",
+        "log_nro_other": (
+            "PERINGATAN: {nro} bukan {port} {version} resmi (versi lain, atau unduhan rusak). "
+            "Tetap dipasang."
+        ),
+        "log_symbols_missing": "Info: {name} tidak ada di sebelah {nro}, dilewati (hanya untuk laporan crash dan mod).",
+        "log_aborted": "DIHENTIKAN: {reason}",
+        "log_copy_summary": "{total_files:,} file ({total_gb:.2f} GB) dari: {folders}",
+        "log_cancelled_user": "Instalasi dibatalkan. File yang sudah disalin tetap ada di SD Card.",
+        "log_splash_ok": "Keterangan CarlNX ditambahkan ke layar loading di SD Card.",
+        "log_splash_skip": "Info: layar loading dibiarkan apa adanya ({reason}).",
+        "log_scan_manifest": "Mendata isi folder PC untuk log instalasi...",
+        "log_saved": "Log instalasi tersimpan: {log_path} ({elapsed:.0f} detik)",
+        "log_error": "ERROR saat instalasi: {err}",
         "log_mods_active": "CarlNX-Mods {version} aktif: {count} file akan dipasang.",
         "log_mods_kept": "CarlNX-Mods: {name} milikmu dipertahankan.",
         "log_mods_old": (
             "PERINGATAN: Ada plugin CarlNX-Mods dari instalasi sebelumnya di SD Card. "
             "Perbarui dulu sebelum membuka 'CarlNX (mods)' dengan gta_sa.nro ini."
-        ),
-        "log_symbols_missing": "Info: {name} tidak ada di sebelah {nro}, dilewati (hanya dibutuhkan mod).",
-        "chk_copy_mp3": "Salin folder MP3 ke user/User Tracks",
-        "ph_mp3_dir": "Folder MP3 (opsional)",
-        "btn_select_mp3": "Pilih MP3",
-        "prog_ready": "Siap. (folder movies/ dilewati secara default untuk hemat ruang SD Card)",
-        "prog_preparing": "Menghitung daftar file dan memeriksa ruang kosong SD Card...",
-        "prog_disk_full": "Gagal: Ruang kosong SD Card tidak mencukupi.",
-        "prog_cancelled": "Instalasi dibatalkan.",
-        "prog_manifest": "Memindai manifest dump & membuat signature log...",
-        "prog_done": "Selesai! Siap dimainkan via Title Takeover (tahan R).",
-        "prog_failed": "Gagal: {err}",
-        "btn_install": "INSTALL KE SD CARD",
-        "btn_cancel": "Batal",
-        "dlg_installing_title": "Instalasi Sedang Berjalan",
-        "dlg_installing_msg": "Proses penyalinan file masih berlangsung. Yakin ingin membatalkan dan menutup installer?",
-        "dlg_browse_game": "Pilih Folder GTA: San Andreas PC",
-        "dlg_browse_sd": "Pilih Root SD Card / Folder Switch",
-        "dlg_browse_mp3": "Pilih Folder MP3 User Tracks",
-        "dlg_no_target_title": "Target Belum Dipilih",
-        "dlg_no_target_msg": "Silakan pilih folder target SD Card / Switch terlebih dahulu.",
-        "dlg_bad_mp3_title": "Folder MP3 Tidak Valid",
-        "dlg_bad_mp3_msg": "Pilih folder MP3 yang valid atau matikan opsi User Tracks.",
-        "dlg_disk_full_title": "Ruang SD Card Penuh",
-        "dlg_disk_full_msg": "Ruang kosong di target tidak cukup!\nDibutuhkan: {need_gb:.2f} GB | Tersedia: {avail_gb:.2f} GB.",
-        "dlg_cancelled_title": "Dibatalkan",
-        "dlg_cancelled_msg": "Proses instalasi telah dibatalkan.",
-        "dlg_done_title": "Instalasi Selesai",
-        "dlg_done_msg": (
-            "Instalasi {version} selesai ({total_files} file, {elapsed:.1f} detik).\n"
-            "Lokasi: {target_dir}\n"
-            "Status: {status}\n"
-            "CarlNX-Mods: {mods}\n"
-            "Log: {log_path}\n\n"
-            "{support_msg}\nJangan lupa buka via Title Takeover (tahan R)."
-        ),
-        "dlg_fail_title": "Gagal Install",
-        "dlg_fail_msg": "Terjadi kesalahan:\n{err}",
-        "val_no": "Tidak",
-        "support_hint_standard": "Lapor bug di Discord wajib lampirkan carlnx.log + carlnx_install.log.",
-        "support_hint_darknsp": "Jalur DarkNSP/Tendoku memakai sa_switch.nro; laporan/izin khusus lewat PM Telegram.",
-        "support_void_note": "Catatan: Instalasi ini berstatus tidak didukung (PIRATED/DWYOR), laporan bug ditolak kecuali ada verifikasi resmi owner.",
-        "log_profile_changed": "Profil build diganti ke: {profile}",
-        "log_target_set": "Target output diatur ke: {folder}",
-        "log_autodetect_found": "Auto-Detect menemukan folder ({source}): {path}",
-        "log_autodetect_miss": "Auto-Detect tidak menemukan folder GTA SA di Steam / Rockstar / CD default. Silakan Browse manual.",
-        "log_piracy_warn": "PERINGATAN PIRACY: {findings} (convert tetap diizinkan, namun support & laporan bug dibatalkan).",
-        "log_cancel_req": "Permintaan pembatalan diterima, menghentikan penyalinan...",
-        "log_install_start": "Memulai instalasi {version} ({profile}) ke {target_dir}...",
-        "log_nro_missing": "Info: {nro} tidak ditemukan di folder installer, melewati salin .nro.",
-        "log_aborted": "DIBATALKAN: {reason}",
-        "log_copy_summary": "Total file: {total_files} file ({total_gb:.2f} GB) — folder disalin: {folders} (movies/ di-skip).",
-        "log_cancelled_user": "Instalasi dibatalkan oleh pengguna.",
-        "log_scan_manifest": "Memindai seluruh file dump untuk manifest log...",
-        "log_saved": "Log installer tersimpan: {log_path} (selesai dalam {elapsed:.1f} detik)",
-        "log_error": "ERROR saat instalasi: {err}",
-        "aud_no_dir": "Folder 'audio' tidak ditemukan.",
-        "aud_no_subdirs": "Folder 'audio/streams' atau 'audio/SFX' tidak ditemukan.",
-        "aud_read_err": "Gagal membaca isi folder 'audio/streams'.",
-        "aud_missing_streams": "File radio/stream hilang ({missing}/{total}): {names}.",
-        "aud_corrupt_streams": "File radio/stream kosong/dummy (<1 MB): {names}.",
-        "aud_rip_detected": "Versi RIP / Audio tidak lengkap ({audio_gb:.2f} GB < {min_gb:.1f} GB).",
-        "aud_missing_file": "Dump rusak: audio/{name} tidak ada.",
-        "aud_wrong_size": "Dump rusak: audio/{name} berukuran {size:,} byte, seharusnya {expected:,}.",
-        "log_nro_release": "{nro} adalah CarlNX {version} resmi (SHA-256 cocok).",
-        "log_nro_other": (
-            "PERINGATAN: {nro} bukan CarlNX {version} resmi (versi lain, atau unduhan rusak). "
-            "Tetap dipasang."
-        ),
-        "val_select_valid": "Pilih folder GTA: San Andreas PC yang valid terlebih dahulu.",
-        "val_no_models": "DIBLOKIR — Folder 'models' tidak ditemukan. Pastikan ini root folder GTA SA.",
-        "val_alt_exe": (
-            "BUKAN v1.0 — Terdeteksi 'gta-sa.exe' tanpa 'gta_sa.exe' v1.0.\n"
-            "Silakan downgrade ke v1.0 menggunakan Jetpack Downgrader terlebih dahulu."
-        ),
-        "val_no_exe": "DIBLOKIR — File 'gta_sa.exe' tidak ditemukan di folder game.",
-        "val_piracy_note": " | Catatan: jejak repack/bajakan terdeteksi.",
-        "val_wrong_size": (
-            "BUKAN v1.0 — Ukuran 'gta_sa.exe': {exe_size} bytes.{piracy_note}\n"
-            "Silakan downgrade ke GTA SA v1.0 menggunakan Jetpack Downgrader sebelum install."
-        ),
-        "val_bad_audio": "DIBLOKIR — {audio_msg}\nGunakan GTA SA PC v1.0 Full Audio agar tidak crash/0 FPS.",
-        "val_pirated_dwyor": (
-            "STATUS: PIRATED + DWYOR (Repack & {mod_count} mod terdeteksi) | "
-            "Audio: {stream_count}/{total_req} ({audio_gb:.2f} GB).\n"
-            "Convert tetap diizinkan, namun SUPPORT & LAPORAN BUG DIBATALKAN (kecuali verifikasi owner)."
-        ),
-        "val_pirated": (
-            "STATUS: PIRATED / REPACK ({source_label}) | "
-            "Audio: {stream_count}/{total_req} ({audio_gb:.2f} GB).\n"
-            "Convert tetap diizinkan, namun SUPPORT & LAPORAN BUG DIBATALKAN (kecuali verifikasi lisensi resmi)."
-        ),
-        "val_dwyor": (
-            "STATUS: DWYOR (Mod/ASI terdeteksi: {mod_count} item, CLEO/Modloader di-skip) | "
-            "Audio: {stream_count}/{total_req} ({audio_gb:.2f} GB).\n"
-            "Instalasi tetap diizinkan, namun bug report dari instalasi DWYOR tidak didukung."
-        ),
-        "val_clean": (
-            "STATUS: CLEAN (v1.0 terverifikasi) | Platform: {platform_label} | "
-            "Audio: {stream_count}/{total_req} ({audio_gb:.2f} GB).\n"
-            "Siap diinstal ke target Switch."
         ),
     },
 }
@@ -438,21 +560,39 @@ def tr(lang: str, key: str, **kwargs) -> str:
 
 @dataclass
 class ValidationResult:
+    game: str = "SA"
     valid: bool = False
     status: str = "UNCHECKED"
+    badge_key: str = "badge_port"
     support_eligible: bool = False
-    platform_key: str = "PCGAMES"
-    platform_label: str = "PCGAMES / Retail"
+    platform_label: str = "-"
     source_label: str = "Unknown"
     is_pirated: bool = False
+    incomplete_reason: str = ""
     piracy_findings: List[str] = field(default_factory=list)
+    piracy_hints: List[str] = field(default_factory=list)
     mod_findings: List[str] = field(default_factory=list)
     exe_size: int = 0
     stream_count: int = 0
+    stream_total: int = 0
     audio_size_gb: float = 0.0
     needs_downgrade: bool = False
     message: str = ""
-    color: str = "#94A3B8"
+
+
+@dataclass
+class InstallJob:
+    """Semua pilihan saat tombol instal ditekan, jadi perubahan di jendela tidak memengaruhi instalasi yang berjalan."""
+
+    sd_root: str
+    game_dir: str
+    profile_name: str
+    prof: dict
+    validation: ValidationResult
+    install_nro: bool = True
+    copy_movies: bool = False
+    music_dir: str = ""
+    install_mods: bool = False
 
 
 # ==============================================================================
@@ -461,11 +601,7 @@ class ValidationResult:
 class AssetManager:
     def __init__(self):
         self.base_dirs = self._build_base_dirs()
-        self.asset_search_dirs = []
-        for d in self.base_dirs:
-            self.asset_search_dirs.append(os.path.join(d, "assets"))
-            self.asset_search_dirs.append(d)
-        self._cache: Dict[Tuple[str, Tuple[int, int]], Optional[ctk.CTkImage]] = {}
+        self._cache: Dict[Tuple[str, Tuple[int, int], float], Optional[ctk.CTkImage]] = {}
 
     @staticmethod
     def _build_base_dirs() -> List[str]:
@@ -482,53 +618,38 @@ class AssetManager:
         # 3. Folder script .py & current working directory
         dirs.append(os.path.dirname(os.path.abspath(__file__)))
         dirs.append(os.getcwd())
+        return list(dict.fromkeys(d for d in dirs if d))
 
-        unique_dirs = []
-        for d in dirs:
-            if d and d not in unique_dirs:
-                unique_dirs.append(d)
-        return unique_dirs
+    def find_asset(self, filename: str) -> Optional[str]:
+        for directory in self.base_dirs:
+            for candidate in (os.path.join(directory, "assets", filename), os.path.join(directory, filename)):
+                if os.path.isfile(candidate):
+                    return candidate
+        return None
 
-    def load_icon(self, filename: str, size: Tuple[int, int] = (18, 18)) -> Optional[ctk.CTkImage]:
-        key = (filename, size)
-        if key in self._cache:
-            return self._cache[key]
-
-        if Image is None:
+    def load_image(self, filename: str, size: Tuple[int, int], brightness: float = 1.0) -> Optional[ctk.CTkImage]:
+        key = (filename, size, brightness)
+        if key not in self._cache:
             self._cache[key] = None
-            return None
-
-        for directory in self.asset_search_dirs:
-            path = os.path.join(directory, filename)
-            if os.path.isfile(path):
+            path = self.find_asset(filename)
+            if path and Image is not None:
                 try:
                     img = Image.open(path).convert("RGBA")
-                    ctk_img = ctk.CTkImage(light_image=img, dark_image=img, size=size)
-                    self._cache[key] = ctk_img
-                    return ctk_img
-                except Exception:
+                    if brightness != 1.0:
+                        red, green, blue, alpha = img.split()
+                        faded = [c.point(lambda v: int(v * brightness)) for c in (red, green, blue)]
+                        img = Image.merge("RGBA", (*faded, alpha))
+                    self._cache[key] = ctk.CTkImage(light_image=img, dark_image=img, size=size)
+                except OSError:
                     pass
-
-        self._cache[key] = None
-        return None
-
-    def find_window_icon(self) -> Optional[str]:
-        for directory in self.asset_search_dirs:
-            candidate = os.path.join(directory, "carlnx.ico" if os.name == "nt" else "carlnx.png")
-            if os.path.isfile(candidate):
-                return candidate
-        return None
+        return self._cache[key]
 
     def find_nro_source(self, nro_name: str, folder_name: str = "CarlNX") -> Optional[str]:
         # Prioritaskan folder .exe (saat --onedir/--onefile), lalu script/cwd & folder switch/
         search_roots: List[str] = []
         if getattr(sys, "frozen", False):
-            exe_dir = os.path.dirname(os.path.abspath(sys.executable))
-            if exe_dir:
-                search_roots.append(exe_dir)
-        for d in self.base_dirs:
-            if d and d not in search_roots:
-                search_roots.append(d)
+            search_roots.append(os.path.dirname(os.path.abspath(sys.executable)))
+        search_roots += [d for d in self.base_dirs if d not in search_roots]
 
         rel_patterns = (
             (nro_name,),
@@ -546,22 +667,7 @@ class AssetManager:
         return None
 
     def find_splash_assets(self) -> Tuple[Optional[str], Optional[str]]:
-        eax_path = None
-        nvidia_path = None
-        search_dirs = []
-        for d in self.base_dirs:
-            search_dirs.append(os.path.join(d, "assets"))
-            search_dirs.append(os.path.normpath(os.path.join(d, "..", "..", "port", "linux", "platform", "splash_assets")))
-        for sdir in search_dirs:
-            if not eax_path:
-                cand = os.path.join(sdir, "splash_eax.jpeg")
-                if os.path.isfile(cand):
-                    eax_path = cand
-            if not nvidia_path:
-                cand = os.path.join(sdir, "splash_nvidia_qr.jpeg")
-                if os.path.isfile(cand):
-                    nvidia_path = cand
-        return eax_path, nvidia_path
+        return self.find_asset("splash_eax.jpeg"), self.find_asset("splash_nvidia_qr.jpeg")
 
     def find_mods_package(self) -> Optional[str]:
         # Paket CarlNX-Mods dirilis terpisah: folder "CarlNX-Mods*" di sebelah installer (atau satu tingkat di atasnya).
@@ -590,12 +696,20 @@ class AssetManager:
 # ==============================================================================
 # 2b. PAKET CARLNX-MODS (OPSIONAL, EKSPERIMENTAL)
 # ==============================================================================
-def sha256_file(path: str) -> str:
-    digest = hashlib.sha256()
+def _file_digest(path: str, digest) -> str:
     with open(path, "rb") as f:
         for buf in iter(lambda: f.read(AppConfig.COPY_CHUNK_BYTES), b""):
             digest.update(buf)
     return digest.hexdigest()
+
+
+def sha256_file(path: str) -> str:
+    return _file_digest(path, hashlib.sha256())
+
+
+def md5_file(path: str) -> str:
+    """Hanya untuk mengenali versi gta_sa.exe dari daftar yang sudah umum."""
+    return _file_digest(path, hashlib.md5(usedforsecurity=False))
 
 
 class ModPackageError(Exception):
@@ -691,22 +805,47 @@ class ModPackage:
 
 
 # ==============================================================================
-# 3. VALIDATOR FOLDER GAME, AUTO-DETECT, ANTI-BAJAKAN & FILTER MOD
+# 3. PEMERIKSAAN FOLDER GAME, AUTO-DETECT, SALINAN TIDAK RESMI & MOD
 # ==============================================================================
-class GameValidator:
-    @staticmethod
-    def find_child_ci(parent_dir: str, target_name: str) -> Optional[str]:
-        if not parent_dir or not os.path.isdir(parent_dir):
-            return None
-        target_lower = target_name.lower()
-        try:
-            for entry in os.listdir(parent_dir):
-                if entry.lower() == target_lower:
-                    return os.path.join(parent_dir, entry)
-        except OSError:
-            pass
-        return None
+class GameFolder:
+    """Mencari file di folder game tanpa membedakan huruf besar & kecil (Linux), tiap folder hanya dibaca sekali."""
 
+    def __init__(self, root: str):
+        self.root = root
+        self._listings: Dict[str, Dict[str, str]] = {}
+
+    def names(self, rel_dir: str = "") -> Dict[str, str]:
+        """Nama huruf kecil -> path lengkap."""
+        key = rel_dir.lower()
+        if key not in self._listings:
+            path = self.find(rel_dir) if rel_dir else self.root
+            try:
+                self._listings[key] = {n.lower(): os.path.join(path, n) for n in os.listdir(path)} if path else {}
+            except OSError:
+                self._listings[key] = {}
+        return self._listings[key]
+
+    def find(self, rel_path: str) -> Optional[str]:
+        parent, _, name = rel_path.replace("\\", "/").rpartition("/")
+        return self.names(parent).get(name.lower())
+
+    def size(self, rel_path: str) -> int:
+        """-1 jika tidak ada atau bukan file."""
+        path = self.find(rel_path)
+        try:
+            return os.path.getsize(path) if path and os.path.isfile(path) else -1
+        except OSError:
+            return -1
+
+    def has_dir(self, rel_path: str) -> bool:
+        path = self.find(rel_path)
+        return bool(path and os.path.isdir(path))
+
+    def missing_files(self, rel_paths) -> List[str]:
+        return [p for p in rel_paths if self.size(p) <= 0]
+
+
+class GameValidator:
     # Folder Steam di Linux: biasa, Flatpak, dan Snap
     LINUX_STEAM_FOLDERS = (
         "~/.steam/steam",
@@ -715,149 +854,162 @@ class GameValidator:
         "~/snap/steam/common/.local/share/Steam",
     )
 
-    @staticmethod
-    def _find_in_steam(steam_path: str) -> Optional[str]:
+    # data/gta3.dat hanya ada di GTA III, data/gta.dat hanya di San Andreas
+    GAME_MARKERS = {"SA": ("data/gta.dat", "gta_sa.exe", "gta-sa.exe"), "III": ("data/gta3.dat", "gta3.exe")}
+
+    @classmethod
+    def is_game_folder(cls, game_dir: str, game: str) -> bool:
+        folder = GameFolder(game_dir)
+        return any(folder.size(marker) >= 0 for marker in cls.GAME_MARKERS[game])
+
+    # --- AUTO-DETECT ---
+    @classmethod
+    def _find_in_steam(cls, steam_path: str, game: str) -> Optional[str]:
+        spec = AppConfig.GAMES[game]
         vdf_path = os.path.join(steam_path, "steamapps", "libraryfolders.vdf")
         libraries = [steam_path]
         if os.path.exists(vdf_path):
             with open(vdf_path, "r", encoding="utf-8", errors="ignore") as f:
                 libraries += re.findall(r'"path"\s+"([^"]+)"', f.read())
+        found: List[str] = []
         for lib in libraries:
-            candidate = os.path.join(
-                lib.replace("\\\\", "\\"), "steamapps", "common", "Grand Theft Auto San Andreas"
-            )
-            if os.path.isdir(candidate):
-                return candidate
-        return None
+            # Juga salinan di sebelahnya, misalnya "Grand Theft Auto San Andreas_Downgraded"
+            common = GameFolder(os.path.join(lib.replace("\\\\", "\\"), "steamapps", "common"))
+            found += [
+                path for name, path in sorted(common.names().items())
+                if name.startswith(spec["steam_folder"].lower()) and cls.is_game_folder(path, game)
+            ]
+        # gta_sa.exe (v1.0) lebih dulu daripada gta-sa.exe milik Steam, yang masih perlu di-downgrade
+        return min(found, key=lambda path: GameFolder(path).size(spec["exe_name"]) < 0, default=None)
 
     @staticmethod
-    def auto_detect_install() -> Tuple[Optional[str], Optional[str]]:
+    def _read_registry(root, key_path: str, value: str) -> Optional[str]:
+        try:
+            with winreg.OpenKey(root, key_path) as key:
+                return str(winreg.QueryValueEx(key, value)[0]).strip().strip('"')
+        except OSError:
+            return None
+
+    @classmethod
+    def auto_detect_install(cls, game: str = "SA") -> Tuple[Optional[str], Optional[str]]:
+        spec = AppConfig.GAMES[game]
+        steam_roots: List[str] = []
         if sys.platform.startswith("linux"):
-            for folder in GameValidator.LINUX_STEAM_FOLDERS:
-                try:
-                    candidate = GameValidator._find_in_steam(os.path.expanduser(folder))
-                except OSError:
-                    continue
-                if candidate:
-                    return candidate, "Steam"
-
-        # 1. Steam via Registry + libraryfolders.vdf
-        if winreg:
+            steam_roots = [os.path.expanduser(folder) for folder in cls.LINUX_STEAM_FOLDERS]
+        elif winreg:
+            steam = cls._read_registry(winreg.HKEY_CURRENT_USER, r"Software\Valve\Steam", "SteamPath")
+            steam_roots = [steam] if steam else []
+        for steam in steam_roots:
             try:
-                key = winreg.OpenKey(winreg.HKEY_CURRENT_USER, r"Software\Valve\Steam")
-                steam_path, _ = winreg.QueryValueEx(key, "SteamPath")
-                candidate = GameValidator._find_in_steam(steam_path)
-                if candidate:
-                    return candidate, "Steam"
+                candidate = cls._find_in_steam(steam, game)
             except OSError:
-                pass
+                continue
+            if candidate:
+                return candidate, "Steam"
 
-        # 2. Rockstar Games Launcher via Registry / Default
+        # Rockstar Games Launcher & installer disc
         if winreg:
-            try:
-                key = winreg.OpenKey(
-                    winreg.HKEY_LOCAL_MACHINE,
-                    r"SOFTWARE\WOW6432Node\Rockstar Games\Grand Theft Auto San Andreas",
-                )
-                path, _ = winreg.QueryValueEx(key, "InstallFolder")
-                if os.path.isdir(path):
-                    return path, "Rockstar Launcher"
-            except OSError:
-                pass
-        default_rgl = r"C:\Program Files\Rockstar Games\Grand Theft Auto San Andreas"
-        if os.path.isdir(default_rgl):
-            return default_rgl, "Rockstar Launcher"
-
-        # 3. CD / Retail Default
-        for path in (
-            r"C:\Program Files (x86)\Rockstar Games\GTA San Andreas",
-            r"C:\Program Files\Rockstar Games\GTA San Andreas",
+            for key_path, value in spec["registry"]:
+                for prefix in ("SOFTWARE\\WOW6432Node\\", "SOFTWARE\\"):
+                    path = cls._read_registry(winreg.HKEY_LOCAL_MACHINE, prefix + key_path, value)
+                    if path and value == "ExePath":
+                        path = os.path.dirname(path)
+                    if path and cls.is_game_folder(path, game):
+                        return path, cls.detect_platform(path)
+        for base in (
+            r"C:\Program Files\Rockstar Games",
+            r"C:\Program Files\Rockstar Games\Games",
+            r"C:\Program Files (x86)\Rockstar Games",
         ):
-            if os.path.isdir(path):
-                return path, "PCGAMES / Retail"
-
+            for folder in spec["install_folders"]:
+                path = os.path.join(base, folder)
+                if cls.is_game_folder(path, game):
+                    return path, cls.detect_platform(path)
         return None, None
 
     @staticmethod
-    def detect_platform(game_dir: str) -> Tuple[str, str]:
+    def detect_platform(game_dir: str) -> str:
         norm = game_dir.replace("\\", "/").lower()
-        entries_lower = set()
-        try:
-            entries_lower = {e.lower() for e in os.listdir(game_dir)}
-        except OSError:
-            pass
+        entries = GameFolder(game_dir).names()
+        if "steamapps/common" in norm or entries.keys() & {"steam_api.dll", "installscript.vdf", "testapp.exe"}:
+            return "Steam"
+        if "program files/rockstar games" in norm or entries.keys() & {
+            "socialclub.dll", "launcherpatcher.exe", "playgtasa.exe", "playgta3.exe"
+        }:
+            return "Rockstar Launcher"
+        return "Retail / PC copy"
 
-        if (
-            "steamapps/common" in norm
-            or "steam_api.dll" in entries_lower
-            or "installscript.vdf" in entries_lower
-            or "testapp.exe" in entries_lower
-        ):
-            return "STEAM", "Steam"
-
-        if (
-            "rockstar games" in norm
-            or "socialclub.dll" in entries_lower
-            or "launcherpatcher.exe" in entries_lower
-            or "playgtasa.exe" in entries_lower
-        ):
-            return "ROCKSTAR", "Rockstar Launcher"
-
-        return "PCGAMES", "PCGAMES / Retail"
-
+    # --- SALINAN TIDAK RESMI ---
     @staticmethod
-    def detect_source_and_piracy(game_dir: str) -> Tuple[bool, str, List[str]]:
-        allowed_found = set()
-        piracy_found = set()
+    def _find_keywords(text: str, keywords) -> List[str]:
+        # Kata utuh saja, dan titik/garis/spasi dianggap sama
+        words = f" {re.sub(r'[^a-z0-9]+', ' ', text.lower())} "
+        return sorted(kw for kw in keywords if f" {kw} " in words)
 
-        try:
-            entries = os.listdir(game_dir)
-        except OSError:
-            return False, "Retail / Official / Manual Dump", []
+    @classmethod
+    def detect_source_and_piracy(cls, game_dir: str) -> Tuple[str, List[str], List[str]]:
+        """Hasil: (label sumber, bukti salinan tidak resmi, petunjuk lemah yang hanya dicatat)."""
+        allowed: Set[str] = set()
+        strong: List[str] = []
+        weak: List[str] = []
 
-        import re
-        official_docs = {"readme.txt", "eula.txt", "license.txt", "install.txt"}
+        # Nama folder game dan folder di atasnya, misalnya D:\FitGirl Repack\GTA San Andreas
+        path = os.path.normpath(os.path.abspath(game_dir))
+        for folder in (os.path.basename(path), os.path.basename(os.path.dirname(path))):
+            strong += [f"folder: {folder}" for _ in cls._find_keywords(
+                folder, AppConfig.PIRACY_STRONG | AppConfig.PIRACY_STRONG_FOLDER)[:1]]
 
-        def _has_kw(haystack: str, keyword: str) -> bool:
-            return re.search(rf"(?<![a-z0-9]){re.escape(keyword)}(?![a-z0-9])", haystack) is not None
-
-        for item in entries:
-            lower = item.lower()
-            full_path = os.path.join(game_dir, item)
+        for lower, full_path in sorted(GameFolder(game_dir).names().items()):
             if not os.path.isfile(full_path):
                 continue
+            name = os.path.basename(full_path)
+            keywords = set(AppConfig.PIRACY_STRONG)
+            if lower.endswith((".nfo", ".url")):
+                keywords |= AppConfig.PIRACY_STRONG_RELEASE_FILE
+            found = bool(cls._find_keywords(name, keywords))
+            hints = cls._find_keywords(name, AppConfig.PIRACY_WEAK)
+            allowed.update(cls._find_keywords(name, AppConfig.ALLOWED_SOURCES))
 
-            for allowed in AppConfig.ALLOWED_SOURCES:
-                if _has_kw(lower, allowed):
-                    allowed_found.add(allowed)
-
-            for kw in AppConfig.PIRACY_KEYWORDS:
-                if _has_kw(lower, kw):
-                    piracy_found.add(f"file:{item} [{kw}]")
-
-            if lower not in official_docs and lower.endswith((".txt", ".nfo", ".url", ".ini", ".md")):
+            if lower.endswith((".txt", ".nfo", ".url", ".ini", ".md")):
                 try:
                     if os.path.getsize(full_path) < 120 * 1024:
-                        with open(full_path, "r", encoding="utf-8", errors="ignore") as f:
-                            content = f.read().lower()
-                        for allowed in AppConfig.ALLOWED_SOURCES:
-                            if _has_kw(content, allowed):
-                                allowed_found.add(allowed)
-                        for kw in AppConfig.PIRACY_KEYWORDS:
-                            if _has_kw(content, kw):
-                                piracy_found.add(f"content:{item} [{kw}]")
+                        with open(full_path, "rb") as f:
+                            # Tanpa byte 0, teks UTF-16 juga terbaca
+                            content = f.read().replace(b"\x00", b"").decode("utf-8", errors="ignore")
+                        allowed.update(cls._find_keywords(content, AppConfig.ALLOWED_SOURCES))
+                        text_found = cls._find_keywords(content, AppConfig.PIRACY_STRONG)
+                        if text_found and not found:
+                            strong.append(f"{name}: {text_found[0]}")
+                        hints += cls._find_keywords(content, AppConfig.PIRACY_WEAK)
                 except OSError:
                     pass
+            if found:
+                strong.append(f"file: {name}")
+            weak += [f"{name}: {kw}" for kw in sorted(set(hints))]
 
-        if piracy_found:
-            findings = sorted(piracy_found)
-            return True, f"Pirated / Repack ({', '.join(findings[:2])})", findings
+        if strong:
+            label = "Pirated / Repack"
+        elif allowed:
+            label = f"Whitelisted ({', '.join(sorted(allowed))})"
+        else:
+            label = "No piracy traces"
+        return label, list(dict.fromkeys(strong)), weak
 
-        if allowed_found:
-            return False, f"Whitelisted ({', '.join(sorted(allowed_found))})", []
+    @staticmethod
+    def _exe_sections(exe_path: str) -> List[str]:
+        try:
+            with open(exe_path, "rb") as f:
+                head = f.read(4096)
+            pe = struct.unpack_from("<I", head, 0x3C)[0]
+            if head[pe:pe + 4] != b"PE\x00\x00":
+                return []
+            count, optional = struct.unpack_from("<H", head, pe + 6)[0], struct.unpack_from("<H", head, pe + 20)[0]
+            first = pe + 24 + optional
+            return [head[first + i * 40:first + i * 40 + 8].rstrip(b"\x00").decode("latin-1") for i in range(count)]
+        except (OSError, struct.error):
+            return []
 
-        return False, "Retail / Official / Manual Dump", []
-
+    # --- MOD ---
     @staticmethod
     def _is_asi_loader_vorbis(dll_path: str) -> bool:
         signatures = (b"vorbishooked", b"*.asi", b"scripts\\", b"modloader")
@@ -871,263 +1023,221 @@ class GameValidator:
             return False
 
     @classmethod
-    def detect_mods_and_loader(cls, game_dir: str) -> List[str]:
+    def detect_mods_and_loader(cls, folder: GameFolder, game: str) -> List[str]:
         findings = []
-        try:
-            entries = os.listdir(game_dir)
-        except OSError:
-            return findings
+        for lower, full in sorted(folder.names().items()):
+            name = os.path.basename(full)
+            if os.path.isdir(full):
+                if lower in AppConfig.MOD_FOLDERS_EXACT:
+                    findings.append(f"dir:{name}")
+            elif lower in AppConfig.MOD_FILES_EXACT or os.path.splitext(lower)[1] in AppConfig.MOD_FILE_EXTENSIONS:
+                findings.append(f"file:{name}")
+            elif any(hint in lower for hint in AppConfig.MOD_NAME_HINTS):
+                findings.append(f"hint:{name}")
 
-        for item in entries:
-            lower = item.lower()
-            full = os.path.join(game_dir, item)
-
-            if os.path.isdir(full) and lower in AppConfig.MOD_FOLDERS_EXACT:
-                findings.append(f"dir:{item}")
-            elif os.path.isfile(full):
-                _, ext = os.path.splitext(lower)
-                if lower in AppConfig.MOD_FILES_EXACT or ext in AppConfig.MOD_FILE_EXTENSIONS:
-                    findings.append(f"file:{item}")
-                elif any(hint in lower for hint in AppConfig.MOD_NAME_HINTS):
-                    findings.append(f"hint:{item}")
-
-        vorbis_hooked = cls.find_child_ci(game_dir, "vorbisHooked.dll")
-        if vorbis_hooked and os.path.isfile(vorbis_hooked):
-            findings.append("asi_loader:vorbisHooked.dll")
-
-        vorbis_file = cls.find_child_ci(game_dir, "vorbisFile.dll")
-        if vorbis_file and os.path.isfile(vorbis_file) and cls._is_asi_loader_vorbis(vorbis_file):
-            findings.append("asi_loader:vorbisFile.dll(patched)")
-
-        # Mod suara yang BankLkup.dat-nya ikut disesuaikan (yang tidak cocok sudah diblokir check_sound_banks)
-        audio_dir = cls.find_child_ci(game_dir, "audio")
-        sfx_dir = cls.find_child_ci(audio_dir, "SFX") if audio_dir else None
-        genrl = cls.find_child_ci(sfx_dir, "GENRL") if sfx_dir else None
-        if genrl and os.path.getsize(genrl) != AppConfig.V10_GENRL_BYTES:
-            findings.append("modified:audio/SFX/GENRL")
-
+        if game == "SA":
+            if folder.size("vorbisHooked.dll") >= 0:
+                findings.append("asi_loader:vorbisHooked.dll")
+            vorbis_file = folder.find("vorbisFile.dll")
+            if vorbis_file and cls._is_asi_loader_vorbis(vorbis_file):
+                findings.append("asi_loader:vorbisFile.dll(patched)")
+            # Mod suara yang BankLkup.dat-nya ikut disesuaikan (yang tidak cocok sudah diblokir check_sound_banks)
+            if folder.size("audio/SFX/GENRL") not in (-1, AppConfig.V10_GENRL_BYTES):
+                findings.append("modified:audio/SFX/GENRL")
         return findings
 
-    @classmethod
-    def check_audio_streams(cls, game_dir: str, lang: str = "EN") -> Tuple[bool, int, float, str]:
-        audio_dir = cls.find_child_ci(game_dir, "audio")
-        if not audio_dir or not os.path.isdir(audio_dir):
-            return False, 0, 0.0, tr(lang, "aud_no_dir")
-
-        streams_dir = cls.find_child_ci(audio_dir, "streams")
-        sfx_dir = cls.find_child_ci(audio_dir, "SFX")
-        if not streams_dir or not os.path.isdir(streams_dir) or not sfx_dir or not os.path.isdir(sfx_dir):
-            return False, 0, 0.0, tr(lang, "aud_no_subdirs")
-
-        try:
-            stream_map = {
-                f.lower(): os.path.join(streams_dir, f)
-                for f in os.listdir(streams_dir)
-                if os.path.isfile(os.path.join(streams_dir, f))
-            }
-        except OSError:
-            return False, 0, 0.0, tr(lang, "aud_read_err")
-
-        valid_streams = 0
-        missing_streams = []
-        corrupt_streams = []
-        for s_name in AppConfig.REQUIRED_STREAMS:
-            s_path = stream_map.get(s_name.lower())
-            if not s_path:
-                missing_streams.append(s_name)
-            elif os.path.getsize(s_path) < AppConfig.MIN_STREAM_BYTES:
-                corrupt_streams.append(s_name)
-            else:
-                valid_streams += 1
-
-        total_audio_bytes = 0
-        for root, _dirs, files in os.walk(audio_dir):
-            for fname in files:
-                try:
-                    total_audio_bytes += os.path.getsize(os.path.join(root, fname))
-                except OSError:
-                    pass
-
-        audio_gb = total_audio_bytes / (1024 ** 3)
-        total_req = len(AppConfig.REQUIRED_STREAMS)
-
-        if missing_streams:
-            return (
-                False,
-                valid_streams,
-                audio_gb,
-                tr(
-                    lang,
-                    "aud_missing_streams",
-                    missing=len(missing_streams),
-                    total=total_req,
-                    names=", ".join(missing_streams[:5]),
-                ),
-            )
-
-        if corrupt_streams:
-            return (
-                False,
-                valid_streams,
-                audio_gb,
-                tr(lang, "aud_corrupt_streams", names=", ".join(corrupt_streams[:5])),
-            )
-
-        if audio_gb < AppConfig.MIN_AUDIO_DIR_GB:
-            return (
-                False,
-                valid_streams,
-                audio_gb,
-                tr(lang, "aud_rip_detected", audio_gb=audio_gb, min_gb=AppConfig.MIN_AUDIO_DIR_GB),
-            )
-
-        bank_error = cls.check_sound_banks(audio_dir, sfx_dir, lang=lang)
-        if bank_error:
-            return False, valid_streams, audio_gb, bank_error
-
-        return True, valid_streams, audio_gb, "OK"
+    # --- KELENGKAPAN FILE: tiap fungsi mengembalikan alasan jika tidak lengkap, atau None ---
+    @staticmethod
+    def _short_list(names: List[str], limit: int = 4) -> str:
+        return ", ".join(names[:limit]) + (f" (+{len(names) - limit})" if len(names) > limit else "")
 
     @classmethod
-    def check_sound_banks(cls, audio_dir: str, sfx_dir: str, lang: str = "EN") -> Optional[str]:
+    def check_sa_audio(cls, folder: GameFolder, res: ValidationResult, lang: str) -> Optional[str]:
+        res.stream_total = len(AppConfig.REQUIRED_STREAMS)
+        if not folder.has_dir("audio/streams") or not folder.has_dir("audio/SFX"):
+            return tr(lang, "aud_no_subdirs")
+
+        sizes = {name: folder.size(f"audio/streams/{name}") for name in AppConfig.REQUIRED_STREAMS}
+        missing = [name for name, size in sizes.items() if size < 0]
+        empty = [name for name, size in sizes.items() if 0 <= size < AppConfig.MIN_STREAM_BYTES]
+        res.stream_count = len(sizes) - len(missing) - len(empty)
+        if missing:
+            return tr(lang, "aud_missing_streams", missing=len(missing), total=len(sizes), names=cls._short_list(missing))
+        if empty:
+            return tr(lang, "aud_corrupt_streams", names=cls._short_list(empty))
+        if res.audio_size_gb < AppConfig.MIN_AUDIO_DIR_GB:
+            return tr(lang, "aud_rip_detected", audio_gb=res.audio_size_gb, min_gb=AppConfig.MIN_AUDIO_DIR_GB)
+        return cls.check_sound_banks(folder, lang)
+
+    @classmethod
+    def check_sound_banks(cls, folder: GameFolder, lang: str = "EN") -> Optional[str]:
         """Pesan error jika CONFIG & SFX tidak cocok satu sama lain (di Switch: "pread failed" di menu utama)."""
-        config_dir = cls.find_child_ci(audio_dir, "CONFIG") or ""
-        try:
-            for name, expected in AppConfig.AUDIO_CONFIG_SIZES.items():
-                path = cls.find_child_ci(config_dir, name)
-                if not path:
-                    return tr(lang, "aud_missing_file", name=f"CONFIG/{name}")
-                size = os.path.getsize(path)
-                if size != expected:
-                    return tr(lang, "aud_wrong_size", name=f"CONFIG/{name}", size=size, expected=expected)
+        for name, expected in AppConfig.AUDIO_CONFIG_SIZES.items():
+            size = folder.size(f"audio/CONFIG/{name}")
+            if size < 0:
+                return tr(lang, "aud_missing_file", name=f"CONFIG/{name}")
+            if size != expected:
+                return tr(lang, "aud_wrong_size", name=f"CONFIG/{name}", size=size, expected=expected)
 
-            # Tiap bank di BankLkup.dat: nomor file SFX, 3 byte kosong, offset, ukuran data setelah header
-            sfx_ends = [0] * len(AppConfig.SFX_FILES)
-            with open(cls.find_child_ci(config_dir, "BankLkup.dat") or "", "rb") as f:
+        # Tiap bank di BankLkup.dat: nomor file SFX, 3 byte kosong, offset, ukuran data setelah header
+        sfx_ends = [0] * len(AppConfig.SFX_FILES)
+        try:
+            with open(folder.find("audio/CONFIG/BankLkup.dat") or "", "rb") as f:
                 for pak, offset, length in struct.iter_unpack("<B3xII", f.read()):
                     if pak < len(sfx_ends):
                         sfx_ends[pak] = max(sfx_ends[pak], offset + AppConfig.SFX_BANK_HEADER_BYTES + length)
-
-            for name, expected in zip(AppConfig.SFX_FILES, sfx_ends):
-                path = cls.find_child_ci(sfx_dir, name)
-                if not path:
-                    return tr(lang, "aud_missing_file", name=f"SFX/{name}")
-                size = os.path.getsize(path)
-                if size != expected:
-                    return tr(lang, "aud_wrong_size", name=f"SFX/{name}", size=size, expected=expected)
         except OSError as exc:
             return str(exc)
+
+        for name, expected in zip(AppConfig.SFX_FILES, sfx_ends):
+            size = folder.size(f"audio/SFX/{name}")
+            if size < 0:
+                return tr(lang, "aud_missing_file", name=f"SFX/{name}")
+            if size != expected:
+                return tr(lang, "aud_wrong_size", name=f"SFX/{name}", size=size, expected=expected)
         return None
 
     @classmethod
-    def validate(cls, game_dir: str, lang: str = "EN") -> ValidationResult:
-        res = ValidationResult()
+    def check_iii_files(cls, folder: GameFolder) -> List[str]:
+        """File yang dicari LibertyNX saat mulai, termasuk file peta yang disebut di default.dat & gta3.dat."""
+        missing = folder.missing_files(AppConfig.III_REQUIRED_FILES + AppConfig.III_LEVEL_FILES)
+        for level_file in AppConfig.III_LEVEL_FILES:
+            path = folder.find(level_file)
+            if not path:
+                continue
+            try:
+                with open(path, "r", encoding="latin-1") as f:
+                    lines = [line.split() for line in f]
+            except OSError:
+                continue
+            # Path ada di kata terakhir, COLFILE punya nomor level sebelumnya
+            paths = [w[-1].replace("\\", "/") for w in lines if len(w) > 1 and w[0] in AppConfig.III_LEVEL_KEYWORDS]
+            missing += [p for p in folder.missing_files(paths) if p not in missing]
+        return missing
+
+    @classmethod
+    def check_iii_audio(cls, folder: GameFolder, res: ValidationResult, lang: str) -> Optional[str]:
+        sizes: Dict[str, int] = {}
+        for lower, path in folder.names("audio").items():
+            stem, ext = os.path.splitext(lower)
+            if ext in (".wav", ".mp3"):
+                sizes[stem] = max(sizes.get(stem, 0), folder.size(f"audio/{lower}"))
+        res.stream_total = len(AppConfig.III_AUDIO)
+        missing = [name for name in AppConfig.III_AUDIO if sizes.get(name, 0) <= 0]
+        res.stream_count = res.stream_total - len(missing)
+
+        radio = [name.upper() for name in missing if name in AppConfig.III_RADIO]
+        if radio:
+            return tr(lang, "aud_missing_streams", missing=len(radio), total=len(AppConfig.III_RADIO),
+                      names=cls._short_list(radio))
+        empty = [name.upper() for name in AppConfig.III_RADIO if sizes[name] < AppConfig.MIN_STREAM_BYTES]
+        if empty:
+            return tr(lang, "aud_corrupt_streams", names=cls._short_list(empty))
+        if missing:
+            return tr(lang, "aud_missing_voices", missing=len(missing), total=res.stream_total,
+                      names=cls._short_list(missing))
+
+        # Tiap suara di sfx.sdt: offset, ukuran, frekuensi, awal & akhir loop. sfx.raw harus memuat semuanya
+        try:
+            with open(folder.find("audio/sfx.sdt") or "", "rb") as f:
+                data = f.read()
+        except OSError as exc:
+            return str(exc)
+        expected = max((o + s for o, s, *_ in struct.iter_unpack("<IIIIi", data[:len(data) // 20 * 20])), default=0)
+        size = folder.size("audio/sfx.raw")
+        if size < expected:
+            return tr(lang, "aud_wrong_size", name="sfx.raw", size=size, expected=expected)
+        return None
+
+    # --- PEMERIKSAAN LENGKAP ---
+    @staticmethod
+    def _is_uninstalled_disc(game_dir: str, folder: GameFolder) -> bool:
+        names = folder.names()
+        if "setup.exe" in names or "autorun.inf" in names or any(n.endswith(".cab") for n in names):
+            return True
+        drive = os.path.splitdrive(os.path.abspath(game_dir))[0]
+        return os.name == "nt" and bool(drive) and ctypes.windll.kernel32.GetDriveTypeW(drive + "\\") == 5  # DRIVE_CDROM
+
+    @staticmethod
+    def _audio_size_gb(folder: GameFolder) -> float:
+        total = 0
+        for root, _dirs, files in os.walk(folder.find("audio") or ""):
+            for name in files:
+                try:
+                    total += os.path.getsize(os.path.join(root, name))
+                except OSError:
+                    pass
+        return total / (1024 ** 3)
+
+    @classmethod
+    def validate(cls, game_dir: str, lang: str = "EN", game: str = "SA") -> ValidationResult:
+        res = ValidationResult(game=game)
+        spec = AppConfig.GAMES[game]
+        title, exe_name = spec["title"], spec["exe_name"]
+
+        def stop(status: str, badge_key: str, message: str) -> ValidationResult:
+            res.status, res.badge_key, res.message = status, badge_key, message
+            return res
+
         if not game_dir or not os.path.isdir(game_dir):
-            res.message = tr(lang, "val_select_valid")
-            return res
+            return stop("UNCHECKED", "badge_not_found" if game_dir else "badge_port",
+                        tr(lang, "val_select_valid", game=title))
 
-        res.platform_key, res.platform_label = cls.detect_platform(game_dir)
-        res.is_pirated, res.source_label, res.piracy_findings = cls.detect_source_and_piracy(game_dir)
+        folder = GameFolder(game_dir)
+        is_game = {g: cls.is_game_folder(game_dir, g) for g in cls.GAME_MARKERS}
+        other = "III" if game == "SA" else "SA"
+        if not is_game[game]:
+            if is_game[other]:
+                return stop("WRONG_GAME", "badge_not_found",
+                            tr(lang, "val_other_game", other=AppConfig.GAMES[other]["title"]))
+            if cls._is_uninstalled_disc(game_dir, folder):
+                return stop("DISC_NOT_INSTALLED", "badge_not_found", tr(lang, "val_disc", game=title))
+            return stop("INVALID_STRUCTURE", "badge_not_found", tr(lang, "val_wrong_folder", game=title, exe=exe_name))
 
-        # 1. Validasi struktur folder models
-        models_dir = cls.find_child_ci(game_dir, "models")
-        if not models_dir or not os.path.isdir(models_dir):
-            res.status = "INVALID_STRUCTURE"
-            res.color = "#EF4444"
-            res.message = tr(lang, "val_no_models")
-            return res
+        res.platform_label = cls.detect_platform(game_dir)
+        res.source_label, res.piracy_findings, res.piracy_hints = cls.detect_source_and_piracy(game_dir)
+        res.is_pirated = bool(res.piracy_findings)
+        res.exe_size = max(folder.size(exe_name if folder.size(exe_name) >= 0 else "gta-sa.exe"), 0)
 
-        # 2. Validasi executable v1.0
-        exe_v10 = cls.find_child_ci(game_dir, "gta_sa.exe")
-        exe_alt = cls.find_child_ci(game_dir, "gta-sa.exe")
+        # 1. Versi San Andreas. Exe GTA III tidak diperiksa: LibertyNX hanya memakai file datanya
+        if game == "SA":
+            exe_path = folder.find(exe_name)
+            if not exe_path:
+                if folder.size("gta-sa.exe") >= 0:
+                    res.needs_downgrade = True
+                    return stop("NEEDS_DOWNGRADE", "badge_downgrade", tr(lang, "val_alt_exe"))
+                return stop("MISSING_EXE", "badge_not_found", tr(lang, "val_wrong_folder", game=title, exe=exe_name))
+            if res.exe_size not in AppConfig.V10_EXE_SIZES and md5_file(exe_path) not in AppConfig.V10_EXE_MD5:
+                res.needs_downgrade = True
+                return stop("NEEDS_DOWNGRADE", "badge_downgrade",
+                            tr(lang, "val_wrong_version", exe=exe_name, exe_size=res.exe_size))
+            if ".HOODLUM" in cls._exe_sections(exe_path):
+                res.piracy_hints.append(f"{exe_name}: no-CD build, also made by downgraders")
 
-        if not exe_v10 and exe_alt:
-            res.status = "NEEDS_DOWNGRADE"
-            res.needs_downgrade = True
-            res.color = "#F59E0B"
-            res.message = tr(lang, "val_alt_exe")
-            return res
+        # 2. Kelengkapan file (cegah versi RIP)
+        res.audio_size_gb = round(cls._audio_size_gb(folder), 2)
+        missing = (
+            folder.missing_files(AppConfig.SA_REQUIRED_FILES) if game == "SA" else cls.check_iii_files(folder)
+        )
+        audio_error = (cls.check_sa_audio if game == "SA" else cls.check_iii_audio)(folder, res, lang)
+        reasons = [tr(lang, "inc_files", names=cls._short_list(missing))] if missing else []
+        if audio_error:
+            reasons.append(audio_error)
+        if reasons:
+            res.incomplete_reason = " ".join(reasons)
+            return stop("INCOMPLETE", "badge_incomplete", tr(lang, "val_incomplete", reason=res.incomplete_reason))
 
-        if not exe_v10:
-            res.status = "MISSING_EXE"
-            res.color = "#EF4444"
-            res.message = tr(lang, "val_no_exe")
-            return res
-
-        res.exe_size = os.path.getsize(exe_v10)
-        if res.exe_size not in AppConfig.V10_EXE_SIZES:
-            res.status = "NEEDS_DOWNGRADE"
-            res.needs_downgrade = True
-            res.color = "#F59E0B"
-            piracy_note = tr(lang, "val_piracy_note") if res.is_pirated else ""
-            res.message = tr(lang, "val_wrong_size", exe_size=res.exe_size, piracy_note=piracy_note)
-            return res
-
-        # 3. Validasi audio & 16 streams (cegah versi RIP)
-        audio_ok, stream_count, audio_gb, audio_msg = cls.check_audio_streams(game_dir, lang=lang)
-        res.stream_count = stream_count
-        res.audio_size_gb = round(audio_gb, 2)
-        if not audio_ok:
-            res.status = "INVALID_AUDIO"
-            res.color = "#EF4444"
-            res.message = tr(lang, "val_bad_audio", audio_msg=audio_msg)
-            return res
-
-        # 4. Deteksi mod & ASI Loader
-        res.mod_findings = cls.detect_mods_and_loader(game_dir)
+        # 3. Status akhir: salinan tidak resmi & mod boleh dipasang, tetapi tanpa dukungan
+        res.mod_findings = cls.detect_mods_and_loader(folder, game)
         res.valid = True
-
-        # 5. Status akhir (bajakan tetap bisa convert, tapi batal support)
-        total_req = len(AppConfig.REQUIRED_STREAMS)
-        if res.is_pirated and res.mod_findings:
-            res.status = "PIRATED_DWYOR"
-            res.support_eligible = False
-            res.color = "#F97316"
-            res.message = tr(
-                lang,
-                "val_pirated_dwyor",
-                mod_count=len(res.mod_findings),
-                stream_count=stream_count,
-                total_req=total_req,
-                audio_gb=audio_gb,
-            )
-        elif res.is_pirated:
-            res.status = "PIRATED_NO_SUPPORT"
-            res.support_eligible = False
-            res.color = "#F97316"
-            res.message = tr(
-                lang,
-                "val_pirated",
-                source_label=res.source_label,
-                stream_count=stream_count,
-                total_req=total_req,
-                audio_gb=audio_gb,
-            )
-        elif res.mod_findings:
-            res.status = "DWYOR"
-            res.support_eligible = False
-            res.color = "#FACC15"
-            res.message = tr(
-                lang,
-                "val_dwyor",
-                mod_count=len(res.mod_findings),
-                stream_count=stream_count,
-                total_req=total_req,
-                audio_gb=audio_gb,
-            )
-        else:
-            res.status = "CLEAN"
-            res.support_eligible = True
-            res.color = "#22C55E"
-            res.message = tr(
-                lang,
-                "val_clean",
-                platform_label=res.platform_label,
-                stream_count=stream_count,
-                total_req=total_req,
-                audio_gb=audio_gb,
-            )
-
-        return res
+        res.support_eligible = not (res.is_pirated or res.mod_findings)
+        status = {
+            (False, False): "CLEAN",
+            (False, True): "DWYOR",
+            (True, False): "PIRATED_NO_SUPPORT",
+            (True, True): "PIRATED_DWYOR",
+        }[res.is_pirated, bool(res.mod_findings)]
+        return stop(status, "badge_verified" if res.support_eligible else "badge_unsupported", "")
 
 
 # ==============================================================================
@@ -1143,7 +1253,7 @@ class InstallLogWriter:
 
     @staticmethod
     def scan_full_dump_manifest(game_dir: str) -> Tuple[List[str], int]:
-        """Membaca seluruh file di folder dump GTA SA (relatif path + ukuran byte)."""
+        """Membaca seluruh file di folder game PC (path relatif + ukuran byte)."""
         entries = []
         total_bytes = 0
         for root, dirs, files in os.walk(game_dir):
@@ -1165,563 +1275,488 @@ class InstallLogWriter:
     def write_log(
         cls,
         target_dir: str,
-        game_dir: str,
-        profile_name: str,
-        profile_cfg: dict,
-        validation: ValidationResult,
+        job: InstallJob,
         nro_copied: bool,
-        mp3_copied: bool,
+        music_copied: bool,
         copied_files_count: int,
         symbols_copied: bool = False,
         nro_official: bool = False,
         mods_version: Optional[str] = None,
     ) -> str:
         os.makedirs(target_dir, exist_ok=True)
-        log_path = os.path.join(target_dir, "carlnx_install.log")
+        prof, validation = job.prof, job.validation
+        log_path = os.path.join(target_dir, prof["install_log"])
 
         now_utc = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S UTC")
-        machine_hash = cls.get_machine_hash()
-        mod_list = ", ".join(validation.mod_findings) if validation.mod_findings else "none"
-        piracy_list = ", ".join(validation.piracy_findings) if validation.piracy_findings else "none"
-        manifest_lines, dump_total_bytes = cls.scan_full_dump_manifest(game_dir)
+        manifest_lines, dump_total_bytes = cls.scan_full_dump_manifest(job.game_dir)
         dump_total_gb = round(dump_total_bytes / (1024 ** 3), 2)
 
         body_lines = [
             f"installer_version={AppConfig.APP_VERSION}",
             f"timestamp={now_utc}",
-            f"build_profile={profile_name}",
-            f"target_nro={profile_cfg['nro_name']}",
+            f"game={AppConfig.GAMES[prof['game']]['title']}",
+            f"port={prof['port_name']} {prof['port_version']}".rstrip(),
+            f"build_profile={job.profile_name}",
+            f"target_nro={prof['nro_name']}",
             f"platform_detected={validation.platform_label}",
             f"source_label={validation.source_label}",
             f"validation_status={validation.status}",
             f"support_eligible={'YES' if validation.support_eligible else 'NO'}",
             f"piracy_flagged={'YES' if validation.is_pirated else 'NO'}",
-            f"piracy_findings={piracy_list}",
-            f"mod_findings={mod_list}",
+            f"piracy_findings={', '.join(validation.piracy_findings) or 'none'}",
+            f"piracy_hints={', '.join(validation.piracy_hints) or 'none'}",
+            f"mod_findings={', '.join(validation.mod_findings) or 'none'}",
             f"exe_size_bytes={validation.exe_size}",
-            f"streams_verified={validation.stream_count}/{len(AppConfig.REQUIRED_STREAMS)}",
+            f"streams_verified={validation.stream_count}/{validation.stream_total}",
             f"audio_size_gb={validation.audio_size_gb}",
             f"total_dump_files={len(manifest_lines)}",
             f"total_dump_size_gb={dump_total_gb}",
             f"total_copied_files={copied_files_count}",
             f"nro_copied={nro_copied}",
             f"nro_official={nro_official}",
-            f"mp3_copied={mp3_copied}",
+            f"mp3_copied={music_copied}",
             f"symbols_copied={symbols_copied}",
             f"carlnx_mods={mods_version or 'none'}",
-            f"machine_id_hash={machine_hash}",
+            f"machine_id_hash={cls.get_machine_hash()}",
             "[DUMP_FILE_MANIFEST]",
             *manifest_lines,
         ]
         payload = "\n".join(body_lines).encode("utf-8")
         signature = hashlib.sha256(payload + AppConfig.LOG_SIGNING_SALT.encode("utf-8")).hexdigest()[:16]
 
-        full_text = "\n".join(body_lines + [f"log_signature={signature}"]) + "\n"
         with open(log_path, "w", encoding="utf-8") as f:
-            f.write(full_text)
-
+            f.write("\n".join(body_lines + [f"log_signature={signature}"]) + "\n")
         return log_path
 
 
 # ==============================================================================
 # 5. ANTARMUKA GUI (CUSTOMTKINTER)
 # ==============================================================================
-class CarlNXInstallerApp(ctk.CTk):
+class InstallerApp(ctk.CTk):
+    WIDTH = 1000
+    FULL_HEIGHT = 850  # dengan Advanced Options terbuka; layar yang lebih pendek memakai tampilan yang diperkecil
+
+    BG, PANEL, FIELD, BORDER = "#0B0D14", "#11141D", "#161A25", "#262C3B"
+    TEXT, MUTED, DIM = "#F4F6FB", "#98A1B5", "#697186"
+    BUTTON, BUTTON_HOVER = "#1C2130", "#272E41"
+    OK, WARN, ERROR = "#12A673", "#F5B72E", "#F0524F"
+    BADGE_COLORS = {
+        "badge_verified": ("#12A673", "#FFFFFF"),
+        "badge_unsupported": ("#7A4A0A", "#FFD58A"),
+        "badge_downgrade": ("#7A4A0A", "#FFD58A"),
+        "badge_incomplete": ("#6E1F26", "#FFB4B4"),
+        "badge_not_found": ("#6E1F26", "#FFB4B4"),
+    }
+
     def __init__(self):
         super().__init__()
         ctk.set_appearance_mode("dark")
-        ctk.set_default_color_theme("green")
+        self._shrink_for_small_screens()
 
         self.assets = AssetManager()
-        self.available_profiles = AppConfig.get_available_profiles()
         self.mods_dir = self.assets.find_mods_package()
-
-        self.validation = ValidationResult()
+        self.current_lang = "EN"
+        self.game = "SA"
+        self.game_dirs = {game: "" for game in AppConfig.GAMES}
+        self.validations = {game: ValidationResult(game=game) for game in AppConfig.GAMES}
+        self.profile_names = {game: next(iter(AppConfig.get_available_profiles(game))) for game in AppConfig.GAMES}
         self.is_installing = False
         self.cancel_event = threading.Event()
-        self.current_lang = "EN"
-        self.lang_var = ctk.StringVar(value="EN")
-        self._progress_i18n: Optional[Tuple[str, dict]] = ("prog_ready", {})
-        self.profile_title_label: Optional[ctk.CTkLabel] = None
+        self._progress: Optional[Tuple[str, str, dict]] = None  # warna, kunci teks, isi: menggantikan status folder
+        self._warned: Set[Tuple[str, str]] = set()
+        self._open_panel: Optional[str] = None
 
-        default_profile = next(iter(self.available_profiles.keys()))
-        self.selected_profile_var = ctk.StringVar(value=default_profile)
-        self.game_dir_var = ctk.StringVar(value="")
-        self.sdcard_dir_var = ctk.StringVar(value="")
+        self.lang_var = ctk.StringVar(value="EN")
         self.install_nro_var = ctk.BooleanVar(value=True)
         self.install_mods_var = ctk.BooleanVar(value=False)
+        self.copy_movies_var = ctk.BooleanVar(value=True)
         self.copy_mp3_var = ctk.BooleanVar(value=False)
-        self.mp3_dir_var = ctk.StringVar(value="")
 
-        self.platform_badges: Dict[str, ctk.CTkFrame] = {}
-        self.platform_labels: Dict[str, ctk.CTkLabel] = {}
-
-        self.geometry("830x830")
-        self.minsize(760, 750)
-        self.configure(fg_color="#0B0F0D")
+        self.title(f"{AppConfig.APP_NAME} {AppConfig.APP_VERSION}")
+        self.configure(fg_color=self.BG)
+        self.minsize(860, 560)
         self.protocol("WM_DELETE_WINDOW", self._on_close_window)
-
-        self._window_ico_path = self.assets.find_window_icon()
-        if self._window_ico_path:
-            self._apply_window_icon()
-            # CustomTkinter schedules its default icon after 200ms on Windows; re-apply ours after 250ms
-            self.after(250, self._apply_window_icon)
+        self._apply_window_icon()
+        # CustomTkinter memasang ikonnya sendiri 200 ms setelah jendela dibuat (Windows)
+        self.after(250, self._apply_window_icon)
 
         self._build_ui()
-        self._apply_language_ui()
-        self._update_platform_badges(None)
+        self._render()
+        self._fit_window()
+
+    # --- JENDELA ---
+    def _shrink_for_small_screens(self):
+        scale = (self.winfo_screenheight() - 90) / (self.FULL_HEIGHT * self._get_window_scaling())
+        if scale < 1:
+            ctk.set_widget_scaling(max(scale, 0.7))
+            ctk.set_window_scaling(max(scale, 0.7))
 
     def _apply_window_icon(self):
-        if not self._window_ico_path:
-            return
         try:
-            if os.name == "nt":
-                self.iconbitmap(self._window_ico_path)
-            else:
-                self._window_icon_image = tkinter.PhotoImage(file=self._window_ico_path)
-                self.iconphoto(True, self._window_icon_image)
-        except Exception:
+            icon = self.assets.find_asset("ganton.ico") if os.name == "nt" else None
+            if icon:
+                self.iconbitmap(icon)
+            elif ImageTk is not None:
+                with Image.open(self.assets.find_asset("ganton.png") or "") as img:
+                    self._icon_images = [ImageTk.PhotoImage(img.resize((n, n)), master=self) for n in (256, 48, 32, 16)]
+                self.iconphoto(True, *self._icon_images)
+        except (OSError, tkinter.TclError):
             pass
+
+    def _fit_window(self):
+        """Tinggi jendela mengikuti isinya; lebar yang diatur user dipertahankan."""
+        self.update_idletasks()
+        if self.state() == "zoomed":
+            return
+        scale = self._get_window_scaling()
+        width = round(self.winfo_width() / scale)
+        self.geometry(f"{width if width > 400 else self.WIDTH}x{-(-self.winfo_reqheight() // scale):.0f}")
 
     def _t(self, key: str, **kwargs) -> str:
         return tr(self.current_lang, key, **kwargs)
 
+    @staticmethod
+    def _font(size: int, weight: str = "normal") -> ctk.CTkFont:
+        return ctk.CTkFont(family="Segoe UI" if os.name == "nt" else None, size=size, weight=weight)
+
+    @property
+    def spec(self) -> dict:
+        return AppConfig.GAMES[self.game]
+
+    @property
+    def prof(self) -> dict:
+        return AppConfig.BUILD_PROFILES[self.profile_names[self.game]]
+
+    @property
+    def validation(self) -> ValidationResult:
+        return self.validations[self.game]
+
+    # --- MEMBUAT WIDGET ---
     def _build_ui(self):
         self.grid_columnconfigure(0, weight=1)
         self.grid_rowconfigure(3, weight=1)
-
-        # --- HEADER ---
-        header = ctk.CTkFrame(
-            self,
-            corner_radius=14,
-            fg_color="#111A15",
-            border_width=1,
-            border_color="#1F3B2A",
-        )
-        header.grid(row=0, column=0, padx=18, pady=(16, 8), sticky="ew")
-        header.grid_columnconfigure(0, weight=1)
-
-        top_row = ctk.CTkFrame(header, fg_color="transparent")
-        top_row.grid(row=0, column=0, padx=16, pady=(14, 6), sticky="ew")
-        top_row.grid_columnconfigure(0, weight=1)
-
-        self.title_label = ctk.CTkLabel(
-            top_row,
-            text=f"CarlNX Installer {AppConfig.APP_VERSION} {AppConfig.APP_CHANNEL}",
-            font=ctk.CTkFont(size=18, weight="bold"),
-            text_color="#22C55E",
-        )
-        self.title_label.grid(row=0, column=0, sticky="w")
-
-        self.badge_label = ctk.CTkLabel(
-            top_row,
-            text="Project Ganton",
-            font=ctk.CTkFont(size=12, weight="bold"),
-            text_color="#86EFAC",
-            fg_color="#173022",
-            corner_radius=8,
-            padx=12,
-            pady=5,
-        )
-        self.badge_label.grid(row=0, column=1, padx=(0, 8), sticky="e")
-
-        # Tako: satu-satunya link donasi (Indonesia & Internasional: kartu, QRIS, e-wallet)
-        self.tako_btn = ctk.CTkButton(
-            top_row,
-            text=self._t("btn_tako"),
-            width=124,
-            height=34,
-            fg_color="#F59E0B",
-            hover_color="#D97706",
-            text_color="#FFFFFF",
-            font=ctk.CTkFont(size=12, weight="bold"),
-            corner_radius=8,
-            command=lambda: webbrowser.open(AppConfig.TAKO_URL),
-        )
-        self.tako_btn.grid(row=0, column=2, padx=(0, 8), sticky="e")
-
-        self.discord_icon = self.assets.load_icon("discord.png", size=(18, 18))
-        self.discord_btn = ctk.CTkButton(
-            top_row,
-            text="Discord" if self.discord_icon else self._t("btn_discord_no_icon"),
-            image=self.discord_icon,
-            compound="left",
-            width=118,
-            height=34,
-            fg_color="#5865F2",
-            hover_color="#4752C4",
-            font=ctk.CTkFont(size=12, weight="bold"),
-            corner_radius=8,
-            command=lambda: webbrowser.open(AppConfig.DISCORD_INVITE_URL),
-        )
-        self.discord_btn.grid(row=0, column=3, padx=(0, 8), sticky="e")
-
-        self.lang_switch = ctk.CTkSegmentedButton(
-            top_row,
-            values=["EN", "ID"],
-            variable=self.lang_var,
-            command=self._on_language_changed,
-            height=34,
-            fg_color="#16231B",
-            selected_color="#16A34A",
-            selected_hover_color="#15803D",
-            unselected_color="#16231B",
-            unselected_hover_color="#1F3327",
-            text_color="#F1F5F9",
-            font=ctk.CTkFont(size=12, weight="bold"),
-            corner_radius=8,
-        )
-        self.lang_switch.grid(row=0, column=4, sticky="e")
-
-        profile_row = ctk.CTkFrame(header, fg_color="transparent")
-        profile_row.grid(row=1, column=0, padx=16, pady=(4, 14), sticky="ew")
-
-        if len(self.available_profiles) > 1:
-            self.profile_title_label = ctk.CTkLabel(
-                profile_row,
-                text=self._t("lbl_build_profile"),
-                font=ctk.CTkFont(size=12, weight="bold"),
-                text_color="#CBD5E1",
-            )
-            self.profile_title_label.pack(side="left", padx=(0, 8))
-
-            ctk.CTkOptionMenu(
-                profile_row,
-                values=list(self.available_profiles.keys()),
-                variable=self.selected_profile_var,
-                command=lambda _val: self._on_profile_changed(),
-                fg_color="#18261E",
-                button_color="#16A34A",
-                button_hover_color="#15803D",
-                text_color="#F1F5F9",
-                width=205,
-            ).pack(side="left", padx=(0, 12))
-
-        self.profile_target_label = ctk.CTkLabel(
-            profile_row,
-            text="",
-            font=ctk.CTkFont(size=12),
-            text_color="#94A3B8",
-        )
-        self.profile_target_label.pack(side="left")
-
-        # --- SECTION 1: FOLDER GTA SA PC ---
-        game_card = ctk.CTkFrame(
-            self,
-            corner_radius=14,
-            fg_color="#121715",
-            border_width=1,
-            border_color="#222E27",
-        )
-        game_card.grid(row=1, column=0, padx=18, pady=6, sticky="ew")
-        game_card.grid_columnconfigure(1, weight=1)
-
-        head1 = ctk.CTkFrame(game_card, fg_color="transparent")
-        head1.grid(row=0, column=0, columnspan=4, padx=14, pady=(12, 6), sticky="ew")
-        head1.grid_columnconfigure(0, weight=1)
-
-        self.sec1_title_label = ctk.CTkLabel(
-            head1,
-            text=self._t("sec1_title"),
-            font=ctk.CTkFont(size=13, weight="bold"),
-            text_color="#E2E8F0",
-        )
-        self.sec1_title_label.grid(row=0, column=0, sticky="w")
-
-        badge_strip = ctk.CTkFrame(head1, fg_color="transparent")
-        badge_strip.grid(row=0, column=1, sticky="e")
-
-        for key, meta in AppConfig.PLATFORM_META.items():
-            pill = ctk.CTkFrame(
-                badge_strip,
-                corner_radius=8,
-                fg_color="#161D19",
-                border_width=1,
-                border_color="#27322C",
-            )
-            pill.pack(side="left", padx=(6, 0))
-            icon_img = self.assets.load_icon(meta["icon"], size=(14, 14))
-            lbl = ctk.CTkLabel(
-                pill,
-                text=meta["label"],
-                image=icon_img,
-                compound="left",
-                padx=8,
-                pady=3,
-                font=ctk.CTkFont(size=11, weight="bold"),
-                text_color="#64748B",
-            )
-            lbl.pack()
-            self.platform_badges[key] = pill
-            self.platform_labels[key] = lbl
-
-        self.path_label = ctk.CTkLabel(game_card, text=self._t("lbl_path"), text_color="#94A3B8")
-        self.path_label.grid(row=1, column=0, padx=(14, 6), pady=(0, 10), sticky="w")
-        self.game_entry = ctk.CTkEntry(
-            game_card,
-            textvariable=self.game_dir_var,
-            placeholder_text=self._t("ph_game_dir"),
-        )
-        self.game_entry.grid(row=1, column=1, padx=4, pady=(0, 10), sticky="ew")
-        self.game_entry.bind("<FocusOut>", lambda _e: self.validate_game_folder())
-        self.game_entry.bind("<Return>", lambda _e: self.validate_game_folder())
-
-        self.browse_game_btn = ctk.CTkButton(
-            game_card,
-            text=self._t("btn_browse"),
-            width=92,
-            fg_color="#16A34A",
-            hover_color="#15803D",
-            command=self._browse_game_dir,
-        )
-        self.browse_game_btn.grid(row=1, column=2, padx=6, pady=(0, 10))
-
-        self.auto_detect_btn = ctk.CTkButton(
-            game_card,
-            text=self._t("btn_auto_detect"),
-            width=105,
-            fg_color="#1E293B",
-            hover_color="#334155",
-            command=self._auto_detect_game,
-        )
-        self.auto_detect_btn.grid(row=1, column=3, padx=(0, 14), pady=(0, 10))
-
-        status_box = ctk.CTkFrame(
-            game_card, fg_color="#0D120F", corner_radius=10, border_width=1, border_color="#1D2721"
-        )
-        status_box.grid(row=2, column=0, columnspan=4, padx=14, pady=(0, 14), sticky="ew")
-        status_box.grid_columnconfigure(0, weight=1)
-
-        self.status_label = ctk.CTkLabel(
-            status_box,
-            text=self._t("status_waiting"),
-            font=ctk.CTkFont(size=12),
-            text_color="#94A3B8",
-            justify="left",
-            anchor="w",
-        )
-        self.status_label.grid(row=0, column=0, padx=12, pady=10, sticky="ew")
-
-        self.downgrade_btn = ctk.CTkButton(
-            status_box,
-            text=self._t("btn_downgrade"),
-            width=200,
-            height=30,
-            fg_color="#B45309",
-            hover_color="#92400E",
-            font=ctk.CTkFont(size=11, weight="bold"),
-            command=lambda: webbrowser.open(AppConfig.DOWNGRADE_TOOLS_URL),
-        )
-        self.downgrade_btn.grid(row=0, column=1, padx=(6, 12), pady=10)
-        self.downgrade_btn.grid_remove()
-
-        # --- SECTION 2: TARGET SD CARD & OPSI ---
-        sd_card = ctk.CTkFrame(
-            self,
-            corner_radius=14,
-            fg_color="#121715",
-            border_width=1,
-            border_color="#222E27",
-        )
-        sd_card.grid(row=2, column=0, padx=18, pady=6, sticky="ew")
-        sd_card.grid_columnconfigure(1, weight=1)
-
-        self.sec2_title_label = ctk.CTkLabel(
-            sd_card,
-            text=self._t("sec2_title"),
-            font=ctk.CTkFont(size=13, weight="bold"),
-            text_color="#E2E8F0",
-        )
-        self.sec2_title_label.grid(row=0, column=0, columnspan=3, padx=14, pady=(12, 6), sticky="w")
-
-        self.target_label = ctk.CTkLabel(sd_card, text=self._t("lbl_target"), text_color="#94A3B8")
-        self.target_label.grid(row=1, column=0, padx=(14, 6), pady=(0, 10), sticky="w")
-        self.sd_entry = ctk.CTkEntry(
-            sd_card,
-            textvariable=self.sdcard_dir_var,
-            placeholder_text=self._t("ph_sd_dir"),
-        )
-        self.sd_entry.grid(row=1, column=1, padx=4, pady=(0, 10), sticky="ew")
-        self.sd_entry.bind("<FocusOut>", lambda _e: self._apply_profile_ui())
-        self.sd_entry.bind("<Return>", lambda _e: self._apply_profile_ui())
-
-        self.browse_sd_btn = ctk.CTkButton(
-            sd_card,
-            text=self._t("btn_browse"),
-            width=92,
-            fg_color="#16A34A",
-            hover_color="#15803D",
-            command=self._browse_sdcard_dir,
-        )
-        self.browse_sd_btn.grid(row=1, column=2, padx=(6, 14), pady=(0, 10))
-
-        opts = ctk.CTkFrame(sd_card, fg_color="transparent")
-        opts.grid(row=2, column=0, columnspan=3, padx=14, pady=(0, 14), sticky="ew")
-        opts.grid_columnconfigure(1, weight=1)
-
-        self.nro_checkbox = ctk.CTkCheckBox(
-            opts,
-            text="",
-            variable=self.install_nro_var,
-            fg_color="#16A34A",
-            hover_color="#15803D",
-        )
-        self.nro_checkbox.grid(row=0, column=0, columnspan=3, pady=(0, 8), sticky="w")
-
-        self.mods_checkbox = ctk.CTkCheckBox(
-            opts,
-            text="",
-            variable=self.install_mods_var,
-            fg_color="#B45309",
-            hover_color="#92400E",
-        )
-        self.mods_checkbox.grid(row=1, column=0, columnspan=3, pady=(0, 8), sticky="w")
-
-        self.mp3_checkbox = ctk.CTkCheckBox(
-            opts,
-            text=self._t("chk_copy_mp3"),
-            variable=self.copy_mp3_var,
-            fg_color="#16A34A",
-            hover_color="#15803D",
-        )
-        self.mp3_checkbox.grid(row=2, column=0, padx=(0, 8), sticky="w")
-
-        self.mp3_entry = ctk.CTkEntry(opts, textvariable=self.mp3_dir_var, placeholder_text=self._t("ph_mp3_dir"))
-        self.mp3_entry.grid(row=2, column=1, padx=4, sticky="ew")
-        self.browse_mp3_btn = ctk.CTkButton(
-            opts,
-            text=self._t("btn_select_mp3"),
-            width=88,
-            fg_color="#1E293B",
-            hover_color="#334155",
-            command=self._browse_mp3_dir,
-        )
-        self.browse_mp3_btn.grid(row=2, column=2, padx=(6, 0), sticky="e")
-
-        # --- SECTION 3: LOG, PROGRESS BAR & INSTALL ---
-        log_card = ctk.CTkFrame(
-            self,
-            corner_radius=14,
-            fg_color="#121715",
-            border_width=1,
-            border_color="#222E27",
-        )
-        log_card.grid(row=3, column=0, padx=18, pady=(6, 16), sticky="nsew")
-        log_card.grid_columnconfigure(0, weight=1)
-        log_card.grid_rowconfigure(0, weight=1)
-
-        self.log_box = ctk.CTkTextbox(
-            log_card,
-            height=120,
-            font=ctk.CTkFont(family="Consolas" if os.name == "nt" else "monospace", size=11),
-            fg_color="#0D120F",
-            border_width=1,
-            border_color="#1D2721",
-        )
-        self.log_box.grid(row=0, column=0, padx=14, pady=(12, 8), sticky="nsew")
-        self.log_box.configure(state="disabled")
-
-        self.progress_label = ctk.CTkLabel(
-            log_card,
-            text=self._t("prog_ready"),
-            font=ctk.CTkFont(size=12),
-            text_color="#CBD5E1",
-            anchor="w",
-        )
-        self.progress_label.grid(row=1, column=0, padx=14, pady=(0, 4), sticky="ew")
-
-        self.progress_bar = ctk.CTkProgressBar(
-            log_card,
-            height=12,
-            progress_color="#22C55E",
-            fg_color="#1B2620",
-        )
-        self.progress_bar.grid(row=2, column=0, padx=14, pady=(0, 12), sticky="ew")
-        self.progress_bar.set(0)
-
-        action_row = ctk.CTkFrame(log_card, fg_color="transparent")
-        action_row.grid(row=3, column=0, padx=14, pady=(0, 14), sticky="ew")
-        action_row.grid_columnconfigure(0, weight=1)
-
+        self._build_header().grid(row=0, column=0, padx=24, pady=(18, 14), sticky="ew")
+        tkinter.Frame(self, height=1, bg=self.BORDER).grid(row=1, column=0, sticky="ew")
+        self._build_cards().grid(row=2, column=0, padx=24, pady=(18, 0), sticky="ew")
+        self._build_form().grid(row=3, column=0, padx=24, pady=(16, 0), sticky="nsew")
         self.install_btn = ctk.CTkButton(
-            action_row,
-            text=self._t("btn_install"),
-            height=44,
-            state="disabled",
-            fg_color="#16A34A",
-            hover_color="#15803D",
-            font=ctk.CTkFont(size=14, weight="bold"),
-            corner_radius=10,
-            command=self._start_install_thread,
+            self, height=46, corner_radius=8, font=self._font(15, "bold"), text_color="#FFFFFF",
+            text_color_disabled=self.DIM, compound="left", command=self._on_install_button,
         )
-        self.install_btn.grid(row=0, column=0, sticky="ew")
+        self.install_btn.grid(row=4, column=0, padx=24, pady=(16, 20), sticky="ew")
 
-        self.cancel_btn = ctk.CTkButton(
-            action_row,
-            text=self._t("btn_cancel"),
-            width=96,
-            height=44,
-            state="disabled",
-            fg_color="#991B1B",
-            hover_color="#7F1D1D",
-            font=ctk.CTkFont(size=13, weight="bold"),
-            corner_radius=10,
-            command=self._request_cancel,
+    def _button(self, parent, icon: str = "", command: Optional[Callable] = None, **style) -> ctk.CTkButton:
+        options = dict(
+            height=36, corner_radius=7, fg_color=self.BUTTON, hover_color=self.BUTTON_HOVER, border_width=1,
+            border_color=self.BORDER, text_color=self.TEXT, font=self._font(13), text="", command=command,
         )
-        self.cancel_btn.grid(row=0, column=1, padx=(10, 0), sticky="e")
+        options.update(style)
+        image = self.assets.load_image(icon, (17, 17)) if icon else None
+        return ctk.CTkButton(parent, image=image, compound="left", **options)
 
-    # --- UI HELPERS ---
-    def _on_language_changed(self, selected_lang: str):
-        if selected_lang not in I18N:
-            return
-        self.current_lang = selected_lang
-        self._apply_language_ui()
+    def _build_header(self) -> ctk.CTkFrame:
+        header = ctk.CTkFrame(self, fg_color="transparent")
+        header.grid_columnconfigure(0, weight=1)
+        ctk.CTkLabel(
+            header, text=AppConfig.APP_NAME, font=self._font(25, "bold"), text_color=self.TEXT, height=32
+        ).grid(row=0, column=0, sticky="w")
+        self.subtitle_label = ctk.CTkLabel(header, font=self._font(13), text_color=self.MUTED, height=20)
+        self.subtitle_label.grid(row=1, column=0, sticky="w")
+        self.support_label = ctk.CTkLabel(header, font=self._font(13), text_color=self.MUTED)
+        self.support_label.grid(row=0, column=1, rowspan=2, padx=(0, 14))
+        self.kofi_btn = self._button(
+            header, "icon_cup.png", lambda: webbrowser.open(AppConfig.KOFI_URL), text="Ko-fi", width=92,
+            fg_color="#FF5E2B", hover_color="#DB4A1C", border_width=0, font=self._font(13, "bold"),
+        )
+        self.kofi_btn.grid(row=0, column=2, rowspan=2, padx=(0, 10))
+        self.tako_btn = self._button(
+            header, "icon_gift.png", lambda: webbrowser.open(AppConfig.TAKO_URL), text="Tako", width=92,
+            fg_color="#17A84B", hover_color="#128A3D", border_width=0, font=self._font(13, "bold"),
+        )
+        self.tako_btn.grid(row=0, column=3, rowspan=2)
+        return header
 
-    def _apply_language_ui(self):
-        self.tako_btn.configure(text=self._t("btn_tako"))
-        if not self.discord_icon:
-            self.discord_btn.configure(text=self._t("btn_discord_no_icon"))
-        if self.profile_title_label is not None:
-            self.profile_title_label.configure(text=self._t("lbl_build_profile"))
+    def _build_cards(self) -> ctk.CTkFrame:
+        row = ctk.CTkFrame(self, fg_color="transparent")
+        self.cards: Dict[str, Dict[str, ctk.CTkBaseClass]] = {}
+        for column, (game, spec) in enumerate(AppConfig.GAMES.items()):
+            row.grid_columnconfigure(column, weight=1, uniform="card")
+            card = ctk.CTkFrame(row, corner_radius=12, border_width=2)
+            card.grid(row=0, column=column, padx=(0, 9) if column == 0 else (9, 0), sticky="nsew")
+            card.grid_columnconfigure(1, weight=1)
+            card.grid_rowconfigure((0, 4), weight=1)
 
-        self.sec1_title_label.configure(text=self._t("sec1_title"))
-        self.path_label.configure(text=self._t("lbl_path"))
-        self.game_entry.configure(placeholder_text=self._t("ph_game_dir"))
-        self.browse_game_btn.configure(text=self._t("btn_browse"))
-        self.auto_detect_btn.configure(text=self._t("btn_auto_detect"))
-        self.downgrade_btn.configure(text=self._t("btn_downgrade"))
+            emblem = ctk.CTkLabel(card, text="", image=self.assets.load_image(spec["emblem"], (112, 112)))
+            emblem.grid(row=0, column=0, rowspan=5, padx=(18, 16), pady=18)
+            title = ctk.CTkLabel(card, text=spec["title"], font=self._font(19, "bold"), height=26)
+            title.grid(row=1, column=1, sticky="w")
+            port = ctk.CTkLabel(card, font=self._font(13), height=20)
+            port.grid(row=2, column=1, pady=(1, 7), sticky="w")
+            badge = ctk.CTkLabel(card, font=self._font(12), corner_radius=11, height=23, padx=4)
+            badge.grid(row=3, column=1, sticky="w")
 
-        self.sec2_title_label.configure(text=self._t("sec2_title"))
-        self.target_label.configure(text=self._t("lbl_target"))
+            self.cards[game] = {"card": card, "emblem": emblem, "title": title, "port": port, "badge": badge}
+            for widget in self.cards[game].values():
+                widget.bind("<Button-1>", lambda _e, g=game: self.select_game(g))
+                widget.configure(cursor="hand2")
+        return row
+
+    def _path_row(self, parent, row: int, icon: str, command: Callable, on_change: Callable):
+        """Label, kolom path dengan ikon, dan tombol Browse."""
+        label = ctk.CTkLabel(parent, font=self._font(13, "bold"), text_color=self.TEXT, height=20)
+        label.grid(row=row, column=0, columnspan=2, padx=18, pady=(14, 5), sticky="w")
+        box = ctk.CTkFrame(parent, corner_radius=7, fg_color=self.FIELD, border_width=1, border_color=self.BORDER)
+        box.grid(row=row + 1, column=0, padx=(18, 10), sticky="ew")
+        box.grid_columnconfigure(1, weight=1)
+        ctk.CTkLabel(box, text="", image=self.assets.load_image(icon, (17, 17), 0.65), width=20).grid(
+            row=0, column=0, padx=(12, 2), pady=4)
+        entry = ctk.CTkEntry(
+            box, height=30, border_width=0, fg_color=self.FIELD, text_color=self.TEXT,
+            placeholder_text_color=self.DIM, font=self._font(13),
+        )
+        entry.grid(row=0, column=1, padx=(0, 8), pady=4, sticky="ew")
+        entry.bind("<FocusOut>", lambda _e: on_change())
+        entry.bind("<Return>", lambda _e: on_change())
+        button = self._button(parent, icon, command, width=104, height=38)
+        button.grid(row=row + 1, column=1, padx=(0, 18))
+        return label, entry, button
+
+    def _build_form(self) -> ctk.CTkFrame:
+        form = ctk.CTkFrame(self, corner_radius=12, fg_color=self.PANEL, border_width=1, border_color=self.BORDER)
+        form.grid_columnconfigure(0, weight=1)
+        self.game_label, self.game_entry, self.browse_game_btn = self._path_row(
+            form, 0, "icon_folder.png", self._browse_game_dir, self._on_game_entry_changed)
+        self.sd_label, self.sd_entry, self.browse_sd_btn = self._path_row(
+            form, 2, "icon_sd.png", self._browse_sdcard_dir, self._render)
+
+        self.advanced_btn = self._button(form, command=lambda: self._toggle_panel("advanced"), anchor="w", height=38)
+        self.advanced_btn.grid(row=4, column=0, columnspan=2, padx=18, pady=(14, 0), sticky="ew")
+        self.advanced_panel = self._build_advanced(form)
+
+        status_row = ctk.CTkFrame(form, fg_color="transparent")
+        status_row.grid(row=6, column=0, columnspan=2, padx=18, pady=(10, 12), sticky="ew")
+        status_row.grid_columnconfigure(1, weight=1)
+        self.status_icon = ctk.CTkLabel(status_row, text="", width=20, height=20)
+        self.status_icon.grid(row=0, column=0, padx=(0, 9))
+        self.status_label = ctk.CTkLabel(status_row, font=self._font(13), anchor="w", justify="left", wraplength=640)
+        self.status_label.grid(row=0, column=1, sticky="ew")
+        self.downgrade_btn = self._button(
+            status_row, command=lambda: webbrowser.open(AppConfig.DOWNGRADE_TOOLS_URL), height=30, width=170)
+        self.downgrade_btn.grid(row=0, column=2, padx=(10, 0))
+        self.log_btn = self._button(
+            status_row, command=lambda: self._toggle_panel("log"), height=30, width=104, fg_color="transparent",
+            border_width=0, text_color=self.MUTED)
+        self.log_btn.grid(row=0, column=3, padx=(6, 0))
+
+        self.progress_bar = ctk.CTkProgressBar(form, height=7, corner_radius=4, fg_color=self.FIELD)
+        self.progress_bar.grid(row=7, column=0, columnspan=2, padx=18, pady=(0, 14), sticky="ew")
+        self.progress_bar.set(0)
+        self.progress_bar.grid_remove()
+
+        form.grid_rowconfigure(8, weight=1)
+        self.log_box = ctk.CTkTextbox(
+            form, height=190, corner_radius=7, fg_color=self.BG, border_width=1, border_color=self.BORDER,
+            text_color=self.MUTED, font=ctk.CTkFont(family="Consolas" if os.name == "nt" else "monospace", size=12),
+            state="disabled")
+        self.log_box.grid(row=8, column=0, columnspan=2, padx=18, pady=(0, 16), sticky="nsew")
+        self.log_box.grid_remove()
+        return form
+
+    def _build_advanced(self, form) -> ctk.CTkFrame:
+        panel = ctk.CTkFrame(form, corner_radius=7, fg_color=self.FIELD, border_width=1, border_color=self.BORDER)
+        panel.grid(row=5, column=0, columnspan=2, padx=18, pady=(6, 0), sticky="ew")
+        panel.grid_columnconfigure(0, weight=1)
+
+        tools = ctk.CTkFrame(panel, fg_color="transparent")
+        tools.grid(row=0, column=0, padx=14, pady=(12, 4), sticky="ew")
+        tools.grid_columnconfigure(2, weight=1)
+        self.auto_detect_btn = self._button(tools, "icon_folder.png", self._auto_detect_game, height=32, width=160)
+        self.auto_detect_btn.grid(row=0, column=0, padx=(0, 8))
+        self.discord_btn = self._button(
+            tools, "discord.png", lambda: webbrowser.open(AppConfig.DISCORD_INVITE_URL), text="Discord", height=32,
+            width=104, fg_color="#5865F2", hover_color="#4752C4", border_width=0)
+        self.discord_btn.grid(row=0, column=1)
+        self.language_label = ctk.CTkLabel(tools, font=self._font(13), text_color=self.MUTED)
+        self.language_label.grid(row=0, column=3, padx=(0, 8))
+        self.lang_switch = ctk.CTkSegmentedButton(
+            tools, values=list(I18N), variable=self.lang_var, command=self._on_language_changed, height=30,
+            fg_color=self.PANEL, selected_color="#3A4257", selected_hover_color="#464F68", unselected_color=self.PANEL,
+            unselected_hover_color=self.BUTTON_HOVER, text_color=self.TEXT, font=self._font(12, "bold"))
+        self.lang_switch.grid(row=0, column=4)
+
+        def checkbox(row: int, variable) -> ctk.CTkCheckBox:
+            box = ctk.CTkCheckBox(
+                panel, variable=variable, font=self._font(13), text_color=self.TEXT, text_color_disabled=self.DIM,
+                checkbox_width=19, checkbox_height=19, corner_radius=5, border_width=2, border_color="#4A5368")
+            box.grid(row=row, column=0, padx=16, pady=5, sticky="w")
+            return box
+
+        self.nro_checkbox = checkbox(1, self.install_nro_var)
+        self.movies_checkbox = checkbox(2, self.copy_movies_var)
+        self.mods_checkbox = checkbox(3, self.install_mods_var)
+
+        self.music_row = ctk.CTkFrame(panel, fg_color="transparent")
+        self.music_row.grid(row=4, column=0, sticky="ew")
+        self.music_row.grid_columnconfigure(1, weight=1)
+        self.mp3_checkbox = ctk.CTkCheckBox(
+            self.music_row, variable=self.copy_mp3_var, font=self._font(13), text_color=self.TEXT, checkbox_width=19,
+            checkbox_height=19, corner_radius=5, border_width=2, border_color="#4A5368")
+        self.mp3_checkbox.grid(row=0, column=0, padx=(16, 12), pady=5)
+        self.mp3_entry = ctk.CTkEntry(
+            self.music_row, height=30, fg_color=self.PANEL, border_width=1, border_color=self.BORDER,
+            text_color=self.TEXT, placeholder_text_color=self.DIM, font=self._font(12))
+        self.mp3_entry.grid(row=0, column=1, sticky="ew")
+        self.browse_mp3_btn = self._button(self.music_row, command=self._browse_mp3_dir, height=30, width=84)
+        self.browse_mp3_btn.grid(row=0, column=2, padx=(8, 14))
+
+        self.profile_menu: Optional[ctk.CTkOptionMenu] = None
+        if AppConfig.DEV_PROFILE_ENABLED:
+            self.profile_menu = ctk.CTkOptionMenu(
+                panel, values=[""], command=self._on_profile_changed, fg_color=self.PANEL, button_color="#3A4257")
+            self.profile_menu.grid(row=5, column=0, padx=16, pady=5, sticky="w")
+
+        self.target_label = ctk.CTkLabel(panel, font=self._font(12), text_color=self.MUTED, anchor="w")
+        self.target_label.grid(row=6, column=0, padx=16, pady=(3, 10), sticky="ew")
+        panel.grid_remove()
+        return panel
+
+    # --- MENAMPILKAN KEADAAN SEKARANG ---
+    def _render(self):
+        """Semua teks & warna sesuai bahasa, game, hasil pemeriksaan, dan SD Card."""
+        spec, prof = self.spec, self.prof
+        names = {"game": spec["title"], "port": prof["port_name"]}
+
+        self.subtitle_label.configure(text=self._t("subtitle"))
+        self.support_label.configure(text=self._t("lbl_support"))
+        self.game_label.configure(text=self._t("lbl_game_folder"))
+        self.game_entry.configure(placeholder_text=self._t("ph_game_dir", **names))
+        self.sd_label.configure(text=self._t("lbl_sd"))
         self.sd_entry.configure(placeholder_text=self._t("ph_sd_dir"))
-        self.browse_sd_btn.configure(text=self._t("btn_browse"))
+        for button in (self.browse_game_btn, self.browse_sd_btn, self.browse_mp3_btn):
+            button.configure(text=self._t("btn_browse"))
+        self.auto_detect_btn.configure(text=self._t("btn_auto_detect"))
+        self.language_label.configure(text=self._t("lbl_language"))
+        self.downgrade_btn.configure(text=self._t("btn_downgrade"))
+        self.advanced_btn.configure(
+            text=("▼" if self._open_panel == "advanced" else "▶") + "   " + self._t("btn_advanced"))
+        self.log_btn.configure(
+            text=self._t("btn_hide_log") + "  ▲" if self._open_panel == "log" else self._t("btn_show_log") + "  ▼")
+
+        for game, card in self.cards.items():
+            self._render_card(game, card)
+        self._render_options()
+        self._render_status()
+
+    def _render_card(self, game: str, card: Dict[str, ctk.CTkBaseClass]):
+        spec = AppConfig.GAMES[game]
+        prof = AppConfig.BUILD_PROFILES[self.profile_names[game]]
+        active = game == self.game
+        badge_key = self.validations[game].badge_key if active else "badge_port"
+        badge_bg, badge_fg = self.BADGE_COLORS.get(badge_key, (self.BUTTON, self.MUTED if active else self.DIM))
+        card["card"].configure(
+            fg_color=spec["card_bg"] if active else self.PANEL, border_color=spec["accent"] if active else self.BORDER)
+        card["emblem"].configure(image=self.assets.load_image(spec["emblem"], (112, 112), 1.0 if active else 0.42))
+        card["title"].configure(text_color=self.TEXT if active else self.DIM)
+        card["port"].configure(
+            text=f"{prof['port_name']} {prof['port_version']}", text_color=spec["accent_text"] if active else self.DIM)
+        card["badge"].configure(
+            text=("✓ " if badge_key == "badge_verified" else "") + self._t(badge_key), fg_color=badge_bg,
+            text_color=badge_fg)
+
+    def _render_options(self):
+        spec, prof = self.spec, self.prof
+        accent = {"fg_color": spec["accent"], "hover_color": spec["accent_hover"]}
+        for box in (self.nro_checkbox, self.movies_checkbox, self.mods_checkbox, self.mp3_checkbox):
+            box.configure(**accent)
+
+        self.nro_checkbox.configure(text=self._t("chk_copy_nro", nro=prof["nro_name"]))
+        self.movies_checkbox.configure(text=self._t("chk_movies"))
+        mods_ok = bool(self.mods_dir)
+        if not mods_ok:
+            self.install_mods_var.set(False)
+        self.mods_checkbox.configure(
+            text=self._t("chk_mods_available" if mods_ok else "chk_mods_unavailable"),
+            state="normal" if mods_ok else "disabled")
         self.mp3_checkbox.configure(text=self._t("chk_copy_mp3"))
         self.mp3_entry.configure(placeholder_text=self._t("ph_mp3_dir"))
-        self.browse_mp3_btn.configure(text=self._t("btn_select_mp3"))
 
-        self.install_btn.configure(text=self._t("btn_install"))
-        self.cancel_btn.configure(text=self._t("btn_cancel"))
+        # Mod dan User Tracks hanya ada di CarlNX
+        for widget, shown in (
+            (self.movies_checkbox, spec["optional_movies"]),
+            (self.mods_checkbox, prof["port_name"] == "CarlNX"),
+            (self.music_row, self.game == "SA"),
+        ):
+            widget.grid() if shown else widget.grid_remove()
 
-        self._apply_profile_ui()
+        if self.profile_menu is not None:
+            self.profile_menu.configure(values=list(AppConfig.get_available_profiles(self.game)))
+            self.profile_menu.set(self.profile_names[self.game])
 
-        if self._progress_i18n is not None:
-            p_key, p_kwargs = self._progress_i18n
-            self.progress_label.configure(text=self._t(p_key, **p_kwargs))
+        sd_root = self._get_path(self.sd_entry)
+        self.target_label.configure(
+            text=self._t("lbl_output_target", path=self.resolve_target_dir(sd_root, prof["folder_name"]))
+            if os.path.isdir(sd_root) else self._t("lbl_default_target", folder=prof["folder_name"]))
 
-        if self.game_dir_var.get().strip() or self.validation.status != "UNCHECKED":
-            self.validate_game_folder(log_warnings=False)
+    def _status(self) -> Tuple[str, str]:
+        """Warna dan teks baris status."""
+        names = {"game": self.spec["title"], "port": self.prof["port_name"]}
+        if self._progress is not None:
+            color, key, values = self._progress
+            return color, self._t(key, **{**names, **values})
+        v = self.validation
+        if v.valid:
+            if not os.path.isdir(self._get_path(self.sd_entry)):
+                return (self.OK if v.support_eligible else self.WARN), self._t("st_need_sd", **names)
+            if v.is_pirated:
+                return self.WARN, self._t("st_ready_pirated", **names)
+            if v.mod_findings:
+                return self.WARN, self._t("st_ready_mods", **names)
+            return self.OK, self._t("st_ready", **names)
+        if not self.game_dirs[self.game]:
+            return self.DIM, self._t("st_waiting", **names)
+        return (self.WARN if v.needs_downgrade or v.status in ("WRONG_GAME", "DISC_NOT_INSTALLED") else self.ERROR), v.message
+
+    def _render_status(self):
+        color, text = self._status()
+        icon = {self.OK: "ok", self.WARN: "warn", self.ERROR: "error"}.get(color, "idle")
+        self.status_icon.configure(image=self.assets.load_image(f"status_{icon}.png", (20, 20)))
+        self.status_label.configure(text=text, text_color=self.TEXT if color in (self.WARN, self.ERROR) else self.MUTED)
+        if self.validation.needs_downgrade and self._progress is None:
+            self.downgrade_btn.grid()
         else:
-            self.status_label.configure(text=self._t("status_waiting"), text_color="#94A3B8")
+            self.downgrade_btn.grid_remove()
+        self.progress_bar.configure(progress_color=self.spec["accent"])
+        if self._progress is not None:
+            self.progress_bar.grid()
+        else:
+            self.progress_bar.grid_remove()
 
-    def _on_close_window(self):
-        if self.is_installing:
-            if not messagebox.askyesno(
-                self._t("dlg_installing_title"),
-                self._t("dlg_installing_msg"),
-            ):
-                return
-            self.cancel_event.set()
-        self.destroy()
+        busy = self.is_installing
+        if busy:
+            cancelling = self.cancel_event.is_set()
+            self.install_btn.configure(
+                text=self._t("btn_cancelling" if cancelling else "btn_cancel"), image=None, fg_color="#3A2029",
+                hover_color="#53303B", state="disabled" if cancelling else "normal")
+        else:
+            ready = self.validation.valid
+            self.install_btn.configure(
+                text=self._t("btn_install", port=self.prof["port_name"].upper()),
+                image=self.assets.load_image("icon_download.png", (18, 18), 1.0 if ready else 0.42),
+                fg_color=self.spec["accent"] if ready else self.BUTTON, hover_color=self.spec["accent_hover"],
+                state="normal" if ready else "disabled")
+        for widget in (
+            self.game_entry, self.sd_entry, self.mp3_entry, self.browse_game_btn, self.browse_sd_btn,
+            self.browse_mp3_btn, self.auto_detect_btn,
+        ):
+            widget.configure(state="disabled" if busy else "normal")
+
+    def _toggle_panel(self, name: str):
+        # Hanya satu yang terbuka, supaya jendela tetap muat di layar laptop
+        self._open_panel = None if self._open_panel == name else name
+        for key, widget in (("advanced", self.advanced_panel), ("log", self.log_box)):
+            widget.grid() if self._open_panel == key else widget.grid_remove()
+        self._render()
+        self._fit_window()
 
     def _append_log(self, message: str):
         ts = datetime.now().strftime("%H:%M:%S")
@@ -1734,72 +1769,104 @@ class CarlNXInstallerApp(ctk.CTk):
 
         self.after(0, _insert)
 
-    def _update_progress(self, pct: float, text: str, i18n_state: Optional[Tuple[str, dict]] = None):
-        self._progress_i18n = i18n_state
+    def _set_progress(self, pct: float, color: str, key: str, **values):
+        """Dipanggil dari thread instalasi."""
+        def _apply():
+            self._progress = (color, key, values)
+            self.progress_bar.set(max(0.0, min(1.0, pct)))
+            self._render_status()
+            self._fit_window()
+
+        self.after(0, _apply)
+
+    def _set_copy_progress(self, pct: float, text: str):
         self.progress_bar.set(max(0.0, min(1.0, pct)))
-        self.progress_label.configure(text=text)
+        self.status_label.configure(text=text)
 
-    def _update_progress_i18n(self, pct: float, key: str, **kwargs):
-        self._update_progress(pct, self._t(key, **kwargs), i18n_state=(key, kwargs))
+    # --- PILIHAN USER ---
+    @staticmethod
+    def _get_path(entry: ctk.CTkEntry) -> str:
+        return entry.get().strip().strip('"')
 
-    def _get_profile_config(self) -> dict:
-        return self.available_profiles.get(
-            self.selected_profile_var.get(),
-            next(iter(self.available_profiles.values())),
-        )
+    @staticmethod
+    def _set_path(entry: ctk.CTkEntry, path: str):
+        entry.delete(0, "end")
+        if path:
+            entry.insert(0, path)
 
-    def _resolve_target_dir(self, sd_root: str, prof: dict) -> str:
-        norm = os.path.normpath(sd_root)
-        folder_name = prof["folder_name"]
-        base_lower = os.path.basename(norm).lower()
-        if base_lower == folder_name.lower():
-            return norm
-        if base_lower == "switch":
-            return os.path.join(norm, folder_name)
-        return os.path.join(norm, "switch", folder_name)
+    def select_game(self, game: str):
+        if self.is_installing or game == self.game:
+            return
+        self._on_game_entry_changed()
+        self.game = game
+        self._progress = None
+        self._set_path(self.game_entry, self.game_dirs[game])
+        self._render()
+        self.focus_set()
+        self._fit_window()
 
-    def _apply_profile_ui(self):
-        prof = self._get_profile_config()
-        folder_name = prof["folder_name"]
-        nro_name = prof["nro_name"]
-        self.title(prof["window_title"])
-        self.title_label.configure(text=prof["header_title"])
-        self.badge_label.configure(text=prof["project_label"])
-        self.nro_checkbox.configure(text=self._t("chk_copy_nro", nro=nro_name))
+    def _on_language_changed(self, selected_lang: str):
+        self.current_lang = selected_lang
+        self.lang_var.set(selected_lang)
+        for game, path in self.game_dirs.items():
+            if path and not self.is_installing:
+                self.validations[game] = GameValidator.validate(path, selected_lang, game)
+        self._render()
+        self._fit_window()
 
-        mods_ok = bool(self.mods_dir and prof.get("symbols_name"))
-        if not mods_ok:
-            self.install_mods_var.set(False)
-        self.mods_checkbox.configure(
-            text=self._t("chk_mods_available" if mods_ok else "chk_mods_unavailable"),
-            state="normal" if mods_ok else "disabled",
-        )
+    def _on_profile_changed(self, profile_name: str):
+        self.profile_names[self.game] = profile_name
+        self._append_log(self._t("log_profile_changed", profile=profile_name))
+        self._render()
 
-        sd_root = self.sdcard_dir_var.get().strip().strip('"')
-        if sd_root and os.path.isdir(sd_root):
-            resolved = self._resolve_target_dir(sd_root, prof)
-            self.profile_target_label.configure(text=self._t("lbl_output_target", path=resolved))
-        else:
-            self.profile_target_label.configure(
-                text=self._t("lbl_default_target", folder=folder_name, nro=nro_name)
-            )
+    def _on_game_entry_changed(self):
+        # Juga dipanggil setiap kali kolom ditinggalkan: hanya path baru yang diperiksa
+        path = self._get_path(self.game_entry)
+        if not self.is_installing and path != self.game_dirs[self.game]:
+            self.set_game_folder(path)
 
-    def _update_platform_badges(self, active_key: Optional[str]):
-        for key, meta in AppConfig.PLATFORM_META.items():
-            pill = self.platform_badges[key]
-            lbl = self.platform_labels[key]
-            if key == active_key:
-                pill.configure(fg_color=meta["active_bg"], border_color=meta["active_border"])
-                lbl.configure(text_color=meta["active_fg"])
-            else:
-                pill.configure(fg_color="#161D19", border_color="#27322C")
-                lbl.configure(text_color="#64748B")
+    def set_game_folder(self, path: str) -> ValidationResult:
+        self.game_dirs[self.game] = path
+        self._set_path(self.game_entry, path)
+        self._progress = None
+        v = self.validations[self.game] = GameValidator.validate(path, self.current_lang, self.game)
+        self._render()
+        self._fit_window()
 
-    def _on_profile_changed(self):
-        self._apply_profile_ui()
-        self._append_log(self._t("log_profile_changed", profile=self.selected_profile_var.get()))
-        if self.game_dir_var.get().strip():
-            self.validate_game_folder()
+        if v.status not in ("UNCHECKED", "INVALID_STRUCTURE", "WRONG_GAME", "DISC_NOT_INSTALLED", "MISSING_EXE"):
+            self._append_log(self._t(
+                "log_checked", game=self.spec["title"], status=v.status, platform=v.platform_label,
+                exe=self.spec["exe_name"], exe_size=v.exe_size, stream_count=v.stream_count, stream_total=v.stream_total,
+                audio_gb=v.audio_size_gb, mod_count=len(v.mod_findings)))
+        if v.message:
+            self._append_log(v.message)
+        if v.piracy_hints:
+            self._append_log(self._t("log_piracy_hint", findings="; ".join(v.piracy_hints[:3])))
+        if v.is_pirated:
+            self._append_log(self._t("log_piracy_warn", findings="; ".join(v.piracy_findings[:3])))
+        self._warn_about_copy(path, v)
+        return v
+
+    def _warn_about_copy(self, path: str, v: ValidationResult):
+        """Dialog peringatan bawaan Windows (segitiga kuning), sekali untuk tiap folder."""
+        if not (v.incomplete_reason or v.is_pirated):
+            return
+        key = (self.game, os.path.normcase(os.path.normpath(path)))
+        if key in self._warned:
+            return
+        self._warned.add(key)
+        kind = "incomplete" if v.incomplete_reason else "piracy"
+        if messagebox.askyesno(
+            self._t(f"dlg_{kind}_title"),
+            self._t(f"dlg_{kind}_msg", game=self.spec["title"], reason=v.incomplete_reason,
+                    findings="; ".join(v.piracy_findings[:3])),
+            icon="warning", default="no", parent=self,
+        ):
+            webbrowser.open(AppConfig.STORE_URL)
+
+    def _tk_directory(self, title: str) -> str:
+        folder = filedialog.askdirectory(title=title, parent=self)
+        return os.path.normpath(folder) if folder else ""
 
     def _ask_directory(self, title: str) -> str:
         """Dialog folder. Di Linux dialog milik desktop (kdialog/zenity) jika ada: dialog Tk tidak menampilkan SD Card."""
@@ -1810,7 +1877,7 @@ class CarlNXInstallerApp(ctk.CTk):
                 names.reverse()
             program = next(filter(None, map(shutil.which, names)), None)
         if not program:
-            return filedialog.askdirectory(title=title)
+            return self._tk_directory(title)
 
         if os.path.basename(program) == "kdialog":
             command = [program, "--title", title, "--getexistingdirectory", os.path.expanduser("~")]
@@ -1829,428 +1896,509 @@ class CarlNXInstallerApp(ctk.CTk):
             return ""
         folder = os.fsdecode(dialog.communicate()[0]).rstrip("\n")
         if dialog.returncode not in (0, 1):  # 1 = dibatalkan
-            return filedialog.askdirectory(title=title)
+            return self._tk_directory(title)
         return folder if dialog.returncode == 0 else ""
 
     def _browse_game_dir(self):
-        folder = self._ask_directory(self._t("dlg_browse_game"))
+        folder = self._ask_directory(self._t("dlg_browse_game", game=self.spec["title"]))
         if folder:
-            self.game_dir_var.set(folder)
-            self.validate_game_folder()
+            self.set_game_folder(folder)
 
     def _browse_sdcard_dir(self):
         folder = self._ask_directory(self._t("dlg_browse_sd"))
         if folder:
-            self.sdcard_dir_var.set(folder)
-            self._apply_profile_ui()
-            self._append_log(self._t("log_target_set", folder=folder))
+            self.set_sd_card(folder)
+
+    def set_sd_card(self, folder: str):
+        self._set_path(self.sd_entry, folder)
+        self._progress = None
+        self._render()
+        self._fit_window()
+        self._append_log(self._t("log_target_set", folder=folder))
 
     def _browse_mp3_dir(self):
         folder = self._ask_directory(self._t("dlg_browse_mp3"))
         if folder:
-            self.mp3_dir_var.set(folder)
+            self._set_path(self.mp3_entry, folder)
             self.copy_mp3_var.set(True)
 
     def _auto_detect_game(self):
-        found_path, source = GameValidator.auto_detect_install()
-        if found_path:
-            self.game_dir_var.set(found_path)
-            self._append_log(self._t("log_autodetect_found", source=source, path=found_path))
-            self.validate_game_folder()
+        path, source = GameValidator.auto_detect_install(self.game)
+        if path:
+            self._append_log(self._t("log_autodetect_found", game=self.spec["title"], source=source, path=path))
+            self.set_game_folder(os.path.normpath(path))
         else:
-            self._append_log(self._t("log_autodetect_miss"))
+            message = self._t("log_autodetect_miss", game=self.spec["title"])
+            self._append_log(message)
+            messagebox.showinfo(AppConfig.APP_NAME, message, parent=self)
 
-    def validate_game_folder(self, log_warnings: bool = True) -> bool:
-        path = self.game_dir_var.get().strip().strip('"')
-        self.game_dir_var.set(path)
-
-        self.validation = GameValidator.validate(path, lang=self.current_lang)
-        self._update_platform_badges(self.validation.platform_key if os.path.isdir(path) else None)
-
-        self.status_label.configure(text=self.validation.message, text_color=self.validation.color)
-        self.install_btn.configure(state="normal" if (self.validation.valid and not self.is_installing) else "disabled")
-
-        if self.validation.needs_downgrade:
-            self.downgrade_btn.grid()
-        else:
-            self.downgrade_btn.grid_remove()
-
-        if log_warnings and self.validation.is_pirated:
-            self._append_log(
-                self._t("log_piracy_warn", findings=", ".join(self.validation.piracy_findings[:3]))
-            )
-
-        return self.validation.valid
-
-    def _request_cancel(self):
-        if self.is_installing and not self.cancel_event.is_set():
-            self.cancel_event.set()
-            self.cancel_btn.configure(state="disabled")
-            self._append_log(self._t("log_cancel_req"))
-
-    # --- PROSES INSTALASI FULL GAME + CHUNKED COPY + PROGRESS BAR ---
-    def _start_install_thread(self):
+    def _on_close_window(self):
         if self.is_installing:
-            return
-        if not self.validate_game_folder():
-            return
-
-        sd_root = self.sdcard_dir_var.get().strip().strip('"')
-        if not sd_root or not os.path.isdir(sd_root):
-            messagebox.showwarning(self._t("dlg_no_target_title"), self._t("dlg_no_target_msg"))
-            return
-
-        if self.copy_mp3_var.get():
-            mp3_src = self.mp3_dir_var.get().strip().strip('"')
-            if not mp3_src or not os.path.isdir(mp3_src):
-                messagebox.showwarning(self._t("dlg_bad_mp3_title"), self._t("dlg_bad_mp3_msg"))
+            if not messagebox.askyesno(self._t("dlg_installing_title"), self._t("dlg_installing_msg"), parent=self):
                 return
+            self.cancel_event.set()
+        self.destroy()
 
-        install_mods = self.install_mods_var.get()
+    # --- INSTALASI ---
+    @staticmethod
+    def resolve_target_dir(sd_root: str, folder_name: str) -> str:
+        """Root SD Card, folder switch, atau folder sebuah port: hasilnya selalu .../switch/<folder_name>."""
+        norm = os.path.normpath(sd_root)
+        base = os.path.basename(norm).lower()
+        if base == folder_name.lower():
+            return norm
+        if base in AppConfig.PORT_FOLDERS:
+            return os.path.join(os.path.dirname(norm), folder_name)
+        if base == "switch":
+            return os.path.join(norm, folder_name)
+        return os.path.join(norm, "switch", folder_name)
+
+    @staticmethod
+    def folders_overlap(first: str, second: str) -> bool:
+        a, b = (os.path.normcase(os.path.realpath(p)) for p in (first, second))
+        try:
+            return os.path.commonpath([a, b]) in (a, b)
+        except ValueError:  # drive berbeda
+            return False
+
+    def _on_install_button(self):
+        if self.is_installing:
+            self.cancel_event.set()
+            self._append_log(self._t("log_cancel_req"))
+            self._render_status()
+            return
+        self._on_game_entry_changed()
+        if not self.validation.valid:
+            return
+
+        sd_root = self._get_path(self.sd_entry)
+        if not os.path.isdir(sd_root):
+            messagebox.showwarning(self._t("dlg_no_target_title"), self._t("dlg_no_target_msg"), parent=self)
+            return
+        game_dir = self.game_dirs[self.game]
+        target_dir = self.resolve_target_dir(sd_root, self.prof["folder_name"])
+        if self.folders_overlap(game_dir, target_dir):
+            messagebox.showwarning(
+                self._t("dlg_same_folder_title"),
+                self._t("dlg_same_folder_msg", game_dir=game_dir, target_dir=target_dir), parent=self)
+            return
+
+        music_dir = self._get_path(self.mp3_entry) if self.game == "SA" and self.copy_mp3_var.get() else ""
+        if self.game == "SA" and self.copy_mp3_var.get() and not os.path.isdir(music_dir):
+            messagebox.showwarning(self._t("dlg_bad_mp3_title"), self._t("dlg_bad_mp3_msg"), parent=self)
+            return
+        install_mods = self.prof["port_name"] == "CarlNX" and self.install_mods_var.get()
         if install_mods and not messagebox.askyesno(
-            self._t("dlg_mods_title"), self._t("dlg_mods_confirm"), icon="warning", default="no"
+            self._t("dlg_mods_title"), self._t("dlg_mods_confirm"), icon="warning", default="no", parent=self
         ):
             return
 
-        game_dir = self.game_dir_var.get().strip().strip('"')
-        profile_name = self.selected_profile_var.get()
-        prof = self._get_profile_config()
-        install_nro = self.install_nro_var.get()
-        copy_mp3 = self.copy_mp3_var.get()
-        mp3_src_dir = self.mp3_dir_var.get().strip().strip('"')
-
+        job = InstallJob(
+            sd_root=sd_root, game_dir=game_dir, profile_name=self.profile_names[self.game], prof=self.prof,
+            validation=self.validation, install_nro=self.install_nro_var.get(),
+            copy_movies=self.spec["optional_movies"] and self.copy_movies_var.get(), music_dir=music_dir,
+            install_mods=install_mods)
         self.is_installing = True
         self.cancel_event.clear()
-        self.install_btn.configure(state="disabled")
-        self.cancel_btn.configure(state="normal")
-        self._update_progress_i18n(0.0, "prog_preparing")
-        threading.Thread(
-            target=self._run_install_process,
-            args=(sd_root, game_dir, profile_name, prof, install_nro, copy_mp3, mp3_src_dir, install_mods),
-            daemon=True,
-        ).start()
+        self._set_progress(0.0, self.DIM, "prog_preparing")
+        threading.Thread(target=self._run_install_process, args=(job,), daemon=True).start()
 
-    def _copy_file_chunked(
-        self,
-        src_path: str,
-        dst_path: str,
-        bytes_done_before: int,
-        total_bytes: int,
-        start_time: float,
-        last_ui_update: List[float],
-        file_idx: int,
-        total_files: int,
-    ) -> int:
+    def _copy_file_chunked(self, src_path: str, dst_path: str, progress: Callable[[int], None]) -> bool:
+        """False jika dibatalkan; file yang baru setengah jadi dihapus."""
         os.makedirs(os.path.dirname(dst_path), exist_ok=True)
-        fname = os.path.basename(src_path)
-        copied_this_file = 0
-
+        copied = 0
         with open(src_path, "rb") as fsrc, open(dst_path, "wb") as fdst:
-            while True:
-                if self.cancel_event.is_set():
-                    break
+            while not self.cancel_event.is_set():
                 buf = fsrc.read(AppConfig.COPY_CHUNK_BYTES)
                 if not buf:
                     break
                 fdst.write(buf)
-                copied_this_file += len(buf)
-
-                now = time.monotonic()
-                if now - last_ui_update[0] >= 0.08:
-                    last_ui_update[0] = now
-                    total_done = bytes_done_before + copied_this_file
-                    pct = total_done / max(total_bytes, 1)
-                    elapsed = max(now - start_time, 0.01)
-                    speed_mb = (total_done / (1024 ** 2)) / elapsed
-                    done_gb = total_done / (1024 ** 3)
-                    tot_gb = total_bytes / (1024 ** 3)
-                    self.after(
-                        0,
-                        self._update_progress,
-                        pct,
-                        f"{pct * 100:5.1f}% | {done_gb:.2f}/{tot_gb:.2f} GB ({speed_mb:.1f} MB/s) | [{file_idx}/{total_files}] {fname}",
-                    )
+                copied += len(buf)
+                progress(copied)
 
         if self.cancel_event.is_set():
             try:
-                if os.path.exists(dst_path):
-                    os.remove(dst_path)
+                os.remove(dst_path)
             except OSError:
                 pass
-            return copied_this_file
-
+            return False
         # Aman untuk SD Card FAT32/exFAT (abaikan jika OS menolak ubah metadata)
         try:
             shutil.copystat(src_path, dst_path)
         except OSError:
             pass
+        return True
 
-        return copied_this_file
+    @staticmethod
+    def list_game_files(job: InstallJob, target_dir: str) -> List[Tuple[str, str]]:
+        spec = AppConfig.GAMES[job.prof["game"]]
+        folder = GameFolder(job.game_dir)
+        files = [
+            (folder.find(name), os.path.join(target_dir, name)) for name in spec["root_files"] if folder.size(name) >= 0
+        ]
+        for name in spec["folders"] + (("movies",) if job.copy_movies else ()):
+            source = folder.find(name) or ""
+            for root, _dirs, names in os.walk(source):
+                rel_root = os.path.relpath(root, source)
+                for file_name in names:
+                    rel = os.path.normpath(os.path.join(name, rel_root, file_name))
+                    if rel.replace("\\", "/").lower() not in spec["skip_files"]:
+                        files.append((os.path.join(root, file_name), os.path.join(target_dir, rel)))
+        return files
 
-    def _run_install_process(
-        self,
-        sd_root: str,
-        game_dir: str,
-        profile_name: str,
-        prof: dict,
-        install_nro: bool,
-        copy_mp3: bool,
-        mp3_src: str,
-        install_mods: bool = False,
-    ):
+    def _copy_files(self, files: List[Tuple[str, str]], total_bytes: int, start_time: float) -> bool:
+        done = 0
+        last_update = 0.0
+
+        for idx, (src, dst) in enumerate(files, 1):
+            def progress(copied: int):
+                nonlocal last_update
+                now = time.monotonic()
+                if now - last_update < 0.08:
+                    return
+                last_update = now
+                total = done + copied
+                pct = total / max(total_bytes, 1)
+                speed = total / (1024 ** 2) / max(now - start_time, 0.01)
+                self.after(0, self._set_copy_progress, pct, (
+                    f"{pct * 100:.0f}%   {total / 1024 ** 3:.2f} / {total_bytes / 1024 ** 3:.2f} GB   "
+                    f"{speed:.1f} MB/s   {idx:,} / {len(files):,}   {os.path.basename(src)}"))
+
+            if self.cancel_event.is_set() or not self._copy_file_chunked(src, dst, progress):
+                return False
+            done += os.path.getsize(dst)
+        return True
+
+    def _run_install_process(self, job: InstallJob):
+        prof, v = job.prof, job.validation
+        names = {"port": prof["port_name"], "version": prof["port_version"]}
+        nro_name, symbols_name = prof["nro_name"], prof.get("symbols_name")
+
+        def stop(key: str, title_key: str, message: str):
+            self._append_log(self._t("log_aborted", reason=message.replace("\n", " ")))
+            self._set_progress(0.0, self.ERROR, key)
+            self.after(0, lambda: messagebox.showerror(self._t(title_key), message, parent=self))
+
         try:
-            target_dir = self._resolve_target_dir(sd_root, prof)
+            target_dir = self.resolve_target_dir(job.sd_root, prof["folder_name"])
             os.makedirs(target_dir, exist_ok=True)
+            self._append_log(self._t("log_install_start", target_dir=target_dir, **names))
+            files = self.list_game_files(job, target_dir)
 
-            self._append_log(
-                self._t(
-                    "log_install_start",
-                    version=AppConfig.APP_VERSION,
-                    profile=profile_name,
-                    target_dir=target_dir,
-                )
-            )
-
-            files_to_copy: List[Tuple[str, str]] = []
-
-            # 1. File root wajib (stream.ini)
-            for rf in AppConfig.ROOT_FILES_TO_COPY:
-                rf_src = GameValidator.find_child_ci(game_dir, rf)
-                if rf_src and os.path.isfile(rf_src):
-                    files_to_copy.append((rf_src, os.path.join(target_dir, rf)))
-
-            # 2. Folder game wajib (anim, audio, data, models, text — movies/ di-skip)
-            for folder in AppConfig.FOLDERS_TO_COPY:
-                f_src = GameValidator.find_child_ci(game_dir, folder)
-                if f_src and os.path.isdir(f_src):
-                    for root, _dirs, files in os.walk(f_src):
-                        rel_root = os.path.relpath(root, f_src)
-                        dst_root = (
-                            os.path.join(target_dir, folder)
-                            if rel_root == "."
-                            else os.path.join(target_dir, folder, rel_root)
-                        )
-                        for fname in files:
-                            files_to_copy.append((os.path.join(root, fname), os.path.join(dst_root, fname)))
-
-            # 3. Binary .nro (jika ada & dicentang)
-            nro_copied = False
-            nro_official = False
-            symbols_copied = False
-            symbols_name = prof.get("symbols_name")
+            # .nro (jika ada di sebelah installer) dan symbols-nya
+            nro_copied = nro_official = symbols_copied = False
             # Pasangan yang akan ada di SD Card setelah instalasi (dari installer, atau yang sudah ada di sana)
-            final_nro = os.path.join(target_dir, prof["nro_name"])
+            final_nro = os.path.join(target_dir, nro_name)
             final_symbols = os.path.join(target_dir, symbols_name) if symbols_name else None
-            if install_nro:
-                candidate_nro = self.assets.find_nro_source(prof["nro_name"], prof.get("folder_name", "CarlNX"))
-                if candidate_nro:
-                    files_to_copy.append((candidate_nro, final_nro))
-                    final_nro = candidate_nro
-                    nro_copied = True
-                    official = AppConfig.RELEASE_SHA256.get(prof["nro_name"])
-                    if official:
-                        nro_official = sha256_file(candidate_nro) == official
-                        self._append_log(
-                            self._t(
-                                "log_nro_release" if nro_official else "log_nro_other",
-                                nro=prof["nro_name"],
-                                version=AppConfig.APP_VERSION,
-                            )
-                        )
-                    # Symbols harus dari build yang sama, jadi hanya diambil dari folder .nro itu sendiri
-                    if symbols_name and final_symbols:
-                        candidate_symbols = os.path.join(os.path.dirname(candidate_nro), symbols_name)
-                        if os.path.isfile(candidate_symbols):
-                            files_to_copy.append((candidate_symbols, final_symbols))
-                            final_symbols = candidate_symbols
-                            symbols_copied = True
-                        else:
-                            self._append_log(self._t("log_symbols_missing", name=symbols_name, nro=prof["nro_name"]))
-                else:
-                    self._append_log(self._t("log_nro_missing", nro=prof["nro_name"]))
+            source_nro = self.assets.find_nro_source(nro_name, prof["folder_name"]) if job.install_nro else None
+            if source_nro:
+                files.append((source_nro, final_nro))
+                final_nro = source_nro
+                nro_copied = True
+                official = prof.get("release_sha256", {}).get(nro_name)
+                if official:
+                    nro_official = sha256_file(source_nro) == official
+                    self._append_log(self._t("log_nro_release" if nro_official else "log_nro_other", nro=nro_name, **names))
+                # Symbols harus dari build yang sama, jadi hanya diambil dari folder .nro itu sendiri
+                if symbols_name and final_symbols:
+                    source_symbols = os.path.join(os.path.dirname(source_nro), symbols_name)
+                    if os.path.isfile(source_symbols):
+                        files.append((source_symbols, final_symbols))
+                        final_symbols = source_symbols
+                        symbols_copied = True
+                    else:
+                        self._append_log(self._t("log_symbols_missing", name=symbols_name, nro=nro_name))
+            elif job.install_nro:
+                self._append_log(self._t("log_nro_missing", nro=nro_name))
 
-            # 4b. CarlNX-Mods (opsional): dicek seluruhnya sebelum ada satu file pun yang disalin
+            # CarlNX-Mods (opsional): dicek seluruhnya sebelum ada satu file pun yang disalin
             mods: Optional[ModPackage] = None
-            if install_mods and self.mods_dir and symbols_name:
+            if job.install_mods and self.mods_dir:
                 try:
                     mods = ModPackage(self.mods_dir)
                     mods.verify_game(final_nro, final_symbols)
                     mod_copies, mod_kept = mods.plan_copy(target_dir)
-                except ModPackageError as mod_exc:
-                    reason = self._t(mod_exc.i18n_key, **mod_exc.kwargs)
-                    self._append_log(self._t("log_aborted", reason=reason.replace("\n", " ")))
-                    self.after(0, lambda: self._update_progress_i18n(0.0, "prog_cancelled"))
-                    self.after(0, lambda r=reason: messagebox.showerror(self._t("dlg_mods_title"), r))
+                except ModPackageError as exc:
+                    stop("prog_cancelled", "dlg_mods_title", self._t(exc.i18n_key, **exc.kwargs))
                     return
-                files_to_copy.extend(mod_copies)
+                files.extend(mod_copies)
                 self._append_log(self._t("log_mods_active", version=mods.version, count=len(mod_copies)))
                 for kept_name in mod_kept:
                     self._append_log(self._t("log_mods_kept", name=kept_name))
-            elif nro_copied and symbols_name and ModPackage.has_installed_plugins(target_dir):
+            elif nro_copied and prof["port_name"] == "CarlNX" and ModPackage.has_installed_plugins(target_dir):
                 self._append_log(self._t("log_mods_old"))
 
-            # 4. MP3 User Tracks (opsional — target resmi: <target_dir>/user/User Tracks)
-            mp3_copied = False
-            if copy_mp3:
-                ut_dst = os.path.join(target_dir, "user", "User Tracks")
-                for fname in os.listdir(mp3_src):
-                    if fname.lower().endswith(".mp3"):
-                        full_mp3 = os.path.join(mp3_src, fname)
-                        if os.path.isfile(full_mp3):
-                            files_to_copy.append((full_mp3, os.path.join(ut_dst, fname)))
-                            mp3_copied = True
+            # Musik sendiri (opsional): <target_dir>/user/User Tracks
+            music_copied = False
+            if job.music_dir:
+                for name in sorted(os.listdir(job.music_dir)):
+                    path = os.path.join(job.music_dir, name)
+                    if name.lower().endswith((".mp3", ".ogg", ".wav")) and os.path.isfile(path):
+                        files.append((path, os.path.join(target_dir, "user", "User Tracks", name)))
+                        music_copied = True
 
-            # Hitung total ukuran & cek kapasitas kosong SD Card
-            total_files = max(len(files_to_copy), 1)
-            total_bytes = 0
-            for s_file, _d_file in files_to_copy:
-                try:
-                    total_bytes += os.path.getsize(s_file)
-                except OSError:
-                    pass
-
-            try:
-                free_bytes = shutil.disk_usage(target_dir).free
-                required_bytes = total_bytes + AppConfig.DISK_SAFETY_MARGIN_BYTES
-                if free_bytes < required_bytes:
-                    need_gb = required_bytes / (1024 ** 3)
-                    avail_gb = free_bytes / (1024 ** 3)
-                    msg = self._t("dlg_disk_full_msg", need_gb=need_gb, avail_gb=avail_gb)
-                    self._append_log(self._t("log_aborted", reason=msg.replace("\n", " ")))
-                    self.after(0, lambda: self._update_progress_i18n(0.0, "prog_disk_full"))
-                    self.after(
-                        0,
-                        lambda ng=need_gb, ag=avail_gb: messagebox.showerror(
-                            self._t("dlg_disk_full_title"),
-                            self._t("dlg_disk_full_msg", need_gb=ng, avail_gb=ag),
-                        ),
-                    )
-                    return
-            except OSError:
-                pass
-
-            self._append_log(
-                self._t(
-                    "log_copy_summary",
-                    total_files=total_files,
-                    total_gb=total_bytes / (1024 ** 3),
-                    folders=", ".join(AppConfig.FOLDERS_TO_COPY),
-                )
-            )
-
-            bytes_done = 0
-            start_time = time.monotonic()
-            last_ui_update = [0.0]
-
-            for idx, (s_file, d_file) in enumerate(files_to_copy, 1):
-                if self.cancel_event.is_set():
-                    break
-                copied = self._copy_file_chunked(
-                    src_path=s_file,
-                    dst_path=d_file,
-                    bytes_done_before=bytes_done,
-                    total_bytes=total_bytes,
-                    start_time=start_time,
-                    last_ui_update=last_ui_update,
-                    file_idx=idx,
-                    total_files=total_files,
-                )
-                bytes_done += copied
-
-            if self.cancel_event.is_set():
-                self._append_log(self._t("log_cancelled_user"))
-                self.after(0, lambda: self._update_progress_i18n(0.0, "prog_cancelled"))
-                self.after(
-                    0,
-                    lambda: messagebox.showinfo(self._t("dlg_cancelled_title"), self._t("dlg_cancelled_msg")),
-                )
+            total_bytes = sum(os.path.getsize(src) for src, _dst in files)
+            # File yang ditimpa tidak butuh ruang tambahan
+            replaced = sum(os.path.getsize(dst) for _src, dst in files if os.path.isfile(dst))
+            need = total_bytes - replaced + AppConfig.DISK_SAFETY_MARGIN_BYTES
+            free = shutil.disk_usage(target_dir).free
+            if free < need:
+                stop("prog_disk_full", "dlg_disk_full_title",
+                     self._t("dlg_disk_full_msg", need_gb=need / 1024 ** 3, avail_gb=free / 1024 ** 3))
                 return
+            self._append_log(self._t(
+                "log_copy_summary", total_files=len(files), total_gb=total_bytes / 1024 ** 3,
+                folders=", ".join(AppConfig.GAMES[prof["game"]]["folders"] + (("movies",) if job.copy_movies else ()))))
 
+            start_time = time.monotonic()
+            if not self._copy_files(files, total_bytes, start_time):
+                self._append_log(self._t("log_cancelled_user"))
+                self._set_progress(0.0, self.DIM, "prog_cancelled")
+                return
             if mods is not None:
                 mods.make_user_folders(target_dir)
+            if prof["port_name"] == "CarlNX":
+                self._patch_loading_screen(target_dir)
 
-            # 5b. Auto-patch intro WM & Community QR ke salinan models/txd/loadscs.txd (khusus CarlNX)
-            if patch_loadscs_txd is not None and prof.get("folder_name") == "CarlNX":
-                eax_img, nv_img = self.assets.find_splash_assets()
-                models_dst = GameValidator.find_child_ci(target_dir, "models")
-                txd_dst = GameValidator.find_child_ci(models_dst, "txd") if models_dst else None
-                loadscs_dst = GameValidator.find_child_ci(txd_dst, "loadscs.txd") if txd_dst else None
-                if loadscs_dst and (eax_img or nv_img):
-                    try:
-                        ok_txd, _patched_tex, txd_msg = patch_loadscs_txd(loadscs_dst, eax_img, nv_img)
-                        if ok_txd:
-                            self._append_log(f"Info: Intro splash TXD updated ({txd_msg}).")
-                        else:
-                            self._append_log(f"Warning: Intro splash TXD skipped ({txd_msg}).")
-                    except Exception as txd_exc:
-                        self._append_log(f"Warning: Intro splash TXD patch failed: {txd_exc}")
-
-            # 5. Wajib tulis carlnx_install.log (full dump manifest) + signature
-            self.after(0, lambda: self._update_progress_i18n(0.99, "prog_manifest"))
+            # Log instalasi: daftar isi folder PC + signature
+            self._set_progress(0.99, self.DIM, "prog_manifest")
             self._append_log(self._t("log_scan_manifest"))
             log_path = InstallLogWriter.write_log(
-                target_dir=target_dir,
-                game_dir=game_dir,
-                profile_name=profile_name,
-                profile_cfg=prof,
-                validation=self.validation,
-                nro_copied=nro_copied,
-                mp3_copied=mp3_copied,
-                copied_files_count=total_files,
-                symbols_copied=symbols_copied,
-                nro_official=nro_official,
-                mods_version=mods.version if mods is not None else None,
-            )
+                target_dir, job, nro_copied=nro_copied, music_copied=music_copied, copied_files_count=len(files),
+                symbols_copied=symbols_copied, nro_official=nro_official, mods_version=mods.version if mods else None)
+            elapsed = time.monotonic() - start_time
+            self._append_log(self._t("log_saved", log_path=log_path, elapsed=elapsed))
+            self._set_progress(
+                1.0, self.OK if v.support_eligible else self.WARN,
+                "prog_done" if v.support_eligible else "prog_done_void", port=prof["port_name"])
 
-            elapsed_total = time.monotonic() - start_time
-            self._append_log(self._t("log_saved", log_path=log_path, elapsed=elapsed_total))
-            self.after(0, lambda: self._update_progress_i18n(1.0, "prog_done"))
-
-            support_hint_key = prof.get("support_hint_key", "support_hint_standard")
-
-            def _show_done_dialog():
-                support_msg = (
-                    self._t(support_hint_key)
-                    if self.validation.support_eligible
-                    else self._t("support_void_note")
-                )
-                if mods is not None:
-                    support_msg += "\n" + self._t("mods_done_hint")
-                messagebox.showinfo(
-                    self._t("dlg_done_title"),
-                    self._t(
-                        "dlg_done_msg",
-                        version=AppConfig.APP_VERSION,
-                        total_files=total_files,
-                        elapsed=elapsed_total,
-                        target_dir=target_dir,
-                        status=self.validation.status,
-                        mods=mods.version if mods is not None else self._t("val_no"),
-                        log_path=log_path,
-                        support_msg=support_msg,
-                    ),
-                )
-
-            self.after(0, _show_done_dialog)
+            if v.support_eligible:
+                notes = [self._t(prof.get("support_hint_key", "support_hint_standard"),
+                                 game_log=prof["game_log"], install_log=prof["install_log"])]
+            else:
+                notes = [self._t("support_void_note", reason=self._t("void_pirated" if v.is_pirated else "void_mods"))]
+            if not nro_copied and not os.path.isfile(os.path.join(target_dir, nro_name)):
+                notes.insert(0, self._t("dlg_done_no_nro", nro=nro_name, port=prof["port_name"]))
+            if mods is not None:
+                notes.append(self._t("mods_done_hint"))
+            message = self._t(
+                "dlg_done_msg", port=prof["port_name"], total_files=len(files), elapsed=elapsed, target_dir=target_dir,
+                log_name=prof["install_log"], support_msg="\n".join(notes))
+            show = messagebox.showinfo if v.support_eligible else messagebox.showwarning
+            self.after(0, lambda: show(self._t("dlg_done_title"), message, parent=self))
         except Exception as exc:
-            err_str = str(exc)
-            self._append_log(self._t("log_error", err=err_str))
-            self.after(0, lambda e=err_str: self._update_progress_i18n(0.0, "prog_failed", err=e))
-            self.after(
-                0,
-                lambda e=err_str: messagebox.showerror(
-                    self._t("dlg_fail_title"),
-                    self._t("dlg_fail_msg", err=e),
-                ),
-            )
+            err = str(exc) or type(exc).__name__
+            self._append_log(self._t("log_error", err=err))
+            self._set_progress(0.0, self.ERROR, "prog_failed", err=err)
+            self.after(0, lambda: messagebox.showerror(
+                self._t("dlg_fail_title"), self._t("dlg_fail_msg", err=err), parent=self))
         finally:
             self.is_installing = False
-            self.after(0, lambda: self.cancel_btn.configure(state="disabled"))
-            self.after(0, lambda: self.install_btn.configure(state="normal" if self.validation.valid else "disabled"))
+            self.after(0, self._render_status)
+
+    def _patch_loading_screen(self, target_dir: str):
+        """Keterangan CarlNX & QR komunitas di salinan models/txd/loadscs.txd pada SD Card."""
+        loadscs = GameFolder(target_dir).find("models/txd/loadscs.txd")
+        eax_img, nv_img = self.assets.find_splash_assets()
+        if patch_loadscs_txd is None or not loadscs or not (eax_img or nv_img):
+            return
+        try:
+            ok, _patched, reason = patch_loadscs_txd(loadscs, eax_img, nv_img)
+        except Exception as exc:
+            ok, reason = False, str(exc)
+        self._append_log(self._t("log_splash_ok") if ok else self._t("log_splash_skip", reason=reason))
+
+
+# ==============================================================================
+# 6. TES BAWAAN: --self-test <laporan.json>
+# ==============================================================================
+def _put(root: str, path: str, data: bytes = b"x", size: int = 0) -> str:
+    """Membuat file kecil, atau file kosong sebesar size."""
+    full = os.path.join(root, *path.split("/"))
+    os.makedirs(os.path.dirname(full), exist_ok=True)
+    with open(full, "wb") as f:
+        f.write(data)
+        if size:
+            f.truncate(size)
+    return full
+
+
+def _tree(root: str) -> Dict[str, str]:
+    return {
+        os.path.relpath(os.path.join(cur, n), root).replace("\\", "/"): sha256_file(os.path.join(cur, n))
+        for cur, _dirs, names in os.walk(root)
+        for n in names
+    }
+
+
+class _SilentBox:
+    """Pengganti messagebox: mencatat dialog, tidak menampilkannya."""
+
+    def __init__(self, answer: bool = False):
+        self.calls: List[Tuple[str, str, dict]] = []
+        self.answer = answer
+
+    def __getattr__(self, kind: str):
+        def show(title: str, message: str = "", **options):
+            self.calls.append((kind, title, options))
+            return self.answer if kind == "askyesno" else None
+
+        return show
+
+    def count(self, kind: str) -> int:
+        return sum(1 for call in self.calls if call[0] == kind)
+
+
+def _make_sa_copy(root: str, exe_size: int = 14383616) -> None:
+    """Salinan San Andreas tiruan yang lolos pemeriksaan: nama & ukuran benar, tanpa isi."""
+    for path in AppConfig.SA_REQUIRED_FILES:
+        _put(root, path)
+    _put(root, "gta_sa.exe", size=exe_size)
+    _put(root, "stream.ini", b"memory 13500\n")
+    for name in AppConfig.REQUIRED_STREAMS:
+        _put(root, f"audio/streams/{name}", size=AppConfig.MIN_STREAM_BYTES)
+    pak_count = len(AppConfig.SFX_FILES)
+    bank_count = AppConfig.AUDIO_CONFIG_SIZES["BankLkup.dat"] // 12
+    bank_bytes = AppConfig.SFX_BANK_HEADER_BYTES + 100
+    lookup = b"".join(struct.pack("<B3xII", i % pak_count, i // pak_count * bank_bytes, 100) for i in range(bank_count))
+    for name, size in AppConfig.AUDIO_CONFIG_SIZES.items():
+        _put(root, f"audio/CONFIG/{name}", lookup if name == "BankLkup.dat" else b"", size)
+    for pak, name in enumerate(AppConfig.SFX_FILES):
+        _put(root, f"audio/SFX/{name}", b"", len(range(pak, bank_count, pak_count)) * bank_bytes)
+
+
+def _make_iii_copy(root: str) -> None:
+    for path in AppConfig.III_REQUIRED_FILES + ("gta3.exe", "models/txd.img", "models/txd.dir", "data/caps.dat"):
+        _put(root, path)
+    _put(root, "data/default.dat", b"# peta\nTEXDICTION MODELS\\MISC.TXD\n")
+    _put(root, "data/gta3.dat", b"IDE DATA\\MAPS\\generic.IDE\nCOLFILE 0 MODELS\\COLL\\GENERIC.COL\nSPLASH loadsc2\n")
+    for path in ("models/misc.txd", "data/maps/generic.ide", "models/coll/generic.col", "movies/GTAtitles.mpg"):
+        _put(root, path)
+    for name in AppConfig.III_AUDIO:
+        _put(root, f"audio/{name}.wav", size=AppConfig.MIN_STREAM_BYTES if name in AppConfig.III_RADIO else 0)
+    _put(root, "audio/sfx.sdt", struct.pack("<IIIIi", 0, 60, 22050, 0, -1) + struct.pack("<IIIIi", 60, 40, 22050, 0, -1))
+    _put(root, "audio/sfx.raw", b"", 100)
+
+
+def _self_test_validation(tmpdir: str) -> List[str]:
+    """Aturan versi, kelengkapan, dan salinan tidak resmi untuk kedua game, serta folder target."""
+    failed: List[str] = []
+    # Salinan tiruan hanya belasan MB, dengan GENRL yang lebih kecil
+    real_min, AppConfig.MIN_AUDIO_DIR_GB = AppConfig.MIN_AUDIO_DIR_GB, 0.001
+    real_genrl = AppConfig.V10_GENRL_BYTES
+    sa, iii = os.path.join(tmpdir, "v", "GTA San Andreas"), os.path.join(tmpdir, "v", "GTA3")
+    _make_sa_copy(sa)
+    _make_iii_copy(iii)
+    AppConfig.V10_GENRL_BYTES = os.path.getsize(os.path.join(sa, "audio", "SFX", "GENRL"))
+
+    def expect(label: str, root: str, game: str, status: str, text: str = "") -> ValidationResult:
+        for lang in reversed(list(I18N)):
+            res = GameValidator.validate(root, lang, game)
+            if res.status != status or text not in res.message:
+                failed.append(f"{label} ({lang}): {res.status} {res.message!r} {res.piracy_findings}")
+        return res
+
+    def with_file(label: str, root: str, game: str, path: str, data: bytes, status: str, text: str = "", size: int = 0):
+        """Mengganti atau menambah satu file, memeriksa, lalu mengembalikannya."""
+        full = os.path.join(root, *path.split("/"))
+        old = open(full, "rb").read() if os.path.isfile(full) else None
+        _put(root, path, data, size)
+        res = expect(label, root, game, status, text)
+        if old is None:
+            os.remove(full)
+        else:
+            _put(root, path, old)
+        return res
+
+    def without_file(label: str, root: str, game: str, path: str, text: str):
+        full = os.path.join(root, *path.split("/"))
+        os.rename(full, full + ".off")
+        expect(label, root, game, "INCOMPLETE", text)
+        os.rename(full + ".off", full)
+
+    try:
+        expect("clean San Andreas", sa, "SA", "CLEAN")
+        expect("clean GTA III", iii, "III", "CLEAN")
+        expect("San Andreas on the GTA III card", sa, "III", "WRONG_GAME", "GTA: San Andreas")
+        expect("GTA III on the San Andreas card", iii, "SA", "WRONG_GAME", "GTA III")
+
+        # Versi: exe disc asli dengan SecuROM dikenali dari MD5, exe lain berukuran sama tidak
+        retail = os.path.join(sa, "gta_sa.exe")
+        with_file("unknown exe", sa, "SA", "gta_sa.exe", b"retail", "NEEDS_DOWNGRADE", "gta_sa.exe", 14405632)
+        _put(sa, "gta_sa.exe", b"retail", 14405632)
+        known, AppConfig.V10_EXE_MD5 = AppConfig.V10_EXE_MD5, {md5_file(retail)}
+        expect("retail disc exe with SecuROM", sa, "SA", "CLEAN")
+        AppConfig.V10_EXE_MD5 = known
+        os.rename(retail, os.path.join(sa, "gta-sa.exe"))
+        expect("Steam version", sa, "SA", "NEEDS_DOWNGRADE")
+        os.remove(os.path.join(sa, "gta-sa.exe"))
+        _put(sa, "gta_sa.exe", size=14383616)
+
+        # Salinan tidak lengkap
+        without_file("no cutscenes", sa, "SA", "anim/cuts.img", "anim/cuts.img")
+        without_file("no radio", sa, "SA", "audio/streams/CH", "CH")
+        without_file("no sound bank", sa, "SA", "audio/SFX/GENRL", "SFX/GENRL")
+        genrl = os.path.getsize(os.path.join(sa, "audio", "SFX", "GENRL"))
+        with_file("short GENRL", sa, "SA", "audio/SFX/GENRL", b"", "INCOMPLETE", "SFX/GENRL", genrl - 1)
+        with_file("another copy's GENRL", sa, "SA", "audio/SFX/GENRL", b"", "INCOMPLETE", "SFX/GENRL", genrl + 1)
+        without_file("no BankLkup.dat", sa, "SA", "audio/CONFIG/BankLkup.dat", "CONFIG/BankLkup.dat")
+        with_file("short BankLkup.dat", sa, "SA", "audio/CONFIG/BankLkup.dat", b"", "INCOMPLETE", "CONFIG/BankLkup.dat", 4644)
+        with_file("empty radio", sa, "SA", "audio/streams/CR", b"", "INCOMPLETE", "CR", 1)
+        without_file("no map file", iii, "III", "data/maps/generic.ide", "DATA/MAPS/generic.IDE")
+        without_file("no GTA III radio", iii, "III", "audio/flash.wav", "FLASH")
+        without_file("no GTA III voices", iii, "III", "audio/lib_a1.wav", "lib_a1")
+        with_file("short sfx.raw", iii, "III", "audio/sfx.raw", b"", "INCOMPLETE", "sfx.raw", 99)
+
+        # Salinan tidak resmi: hanya nama situs/grup repack, kata umum tidak dihitung
+        bad = "PIRATED_NO_SUPPORT"
+        with_file("repack readme", sa, "SA", "readme.txt", b"Installed by FitGirl Repacks", bad)
+        with_file("UTF-16 note", sa, "SA", "info.txt", "www.igg-games.com".encode("utf-16"), bad)
+        with_file("site shortcut", iii, "III", "OceanOfGames.url", b"[InternetShortcut]", bad)
+        with_file("release nfo", sa, "SA", "hoodlum.nfo", b"...", bad)
+        hints = with_file("own notes", sa, "SA", "notes.txt", b"torrent of mods, codex, a HOODLUM exe, repack", "CLEAN")
+        if not hints.piracy_hints:
+            failed.append("weak words are not in the log")
+        with_file("words inside words", sa, "SA", "notes.txt", b"skidrowing fitgirls dodi", "CLEAN")
+        with_file("mod", sa, "SA", "cleo.asi", b"x", "DWYOR")
+        for name, status in (("GTA San Andreas FitGirl Repack", bad), ("GTA.San.Andreas-HOODLUM", bad),
+                             ("Downgraded from Steam", "CLEAN")):
+            renamed = os.path.join(os.path.dirname(sa), name)
+            os.rename(sa, renamed)
+            expect(f"folder {name}", renamed, "SA", status)
+            os.rename(renamed, sa)
+
+        disc = os.path.join(tmpdir, "v", "disc")
+        _put(disc, "setup.exe")
+        expect("disc before its setup", disc, "SA", "DISC_NOT_INSTALLED")
+        os.remove(os.path.join(disc, "setup.exe"))
+        expect("another folder", disc, "III", "INVALID_STRUCTURE", "gta3.exe")
+    finally:
+        AppConfig.MIN_AUDIO_DIR_GB, AppConfig.V10_GENRL_BYTES = real_min, real_genrl
+
+    card = os.path.join("X:", os.sep)
+    for start in ("", "switch", "switch/CarlNX", "switch/LibertyNX", "switch/CarlNX-ASI"):
+        for name in ("CarlNX", "LibertyNX"):
+            got = InstallerApp.resolve_target_dir(os.path.join(card, *start.split("/")), name)
+            if got != os.path.join(card, "switch", name):
+                failed.append(f"target for {name} from {start!r}: {got}")
+    if not InstallerApp.folders_overlap(sa, os.path.join(sa, "switch", "CarlNX")) or InstallerApp.folders_overlap(sa, iii):
+        failed.append("folders_overlap")
+
+    # Auto-Detect di Steam: folder kosong dilewati, salinan v1.0 lebih dulu daripada versi Steam
+    common = os.path.join(tmpdir, "steam", "steamapps", "common")
+    os.makedirs(os.path.join(common, "Grand Theft Auto 3"))
+    _put(common, "Grand Theft Auto San Andreas/gta-sa.exe")
+    _put(common, "Grand Theft Auto San Andreas_Downgraded/gta_sa.exe")
+    _put(common, "Grand Theft Auto San Andreas_Empty/readme.txt")
+    for game, expected in (("SA", "Grand Theft Auto San Andreas_Downgraded"), ("III", "")):
+        got = GameValidator._find_in_steam(os.path.join(tmpdir, "steam"), game) or ""
+        if os.path.basename(got) != expected:
+            failed.append(f"Steam folder for {game}: {got!r}")
+    return failed
 
 
 def _self_test_install(tmpdir: str) -> List[str]:
-    """Menjalankan proses instalasi sungguhan di folder sementara: vanilla, dengan mod, dan paket mod yang ditolak."""
+    """Menjalankan proses instalasi sungguhan di folder sementara: kedua game, dengan mod, dan paket mod yang ditolak."""
     global messagebox
     failed: List[str] = []
 
@@ -2258,43 +2406,22 @@ def _self_test_install(tmpdir: str) -> List[str]:
         if not ok:
             failed.append(label)
 
-    def put(root: str, path: str, data: bytes) -> str:
-        full = os.path.join(root, *path.split("/"))
-        os.makedirs(os.path.dirname(full), exist_ok=True)
-        with open(full, "wb") as f:
-            f.write(data)
-        return full
-
-    def tree(root: str) -> Dict[str, str]:
-        return {
-            os.path.relpath(os.path.join(cur, n), root).replace("\\", "/"): sha256_file(os.path.join(cur, n))
-            for cur, _dirs, names in os.walk(root)
-            for n in names
-        }
-
-    class SilentBox:
-        errors = 0
-
-        def showerror(self, *_args, **_kwargs):
-            self.errors += 1
-
-        def showinfo(self, *_args, **_kwargs):
-            pass
-
     game = os.path.join(tmpdir, "e2e_game")
-    for folder in AppConfig.FOLDERS_TO_COPY:
-        put(game, f"{folder}/file.bin", folder.encode())
-    put(game, "stream.ini", b"memory 13500\n")
+    for folder in AppConfig.GAMES["SA"]["folders"]:
+        _put(game, f"{folder}/file.bin", folder.encode())
+    _put(game, "stream.ini", b"memory 13500\n")
 
     bundle = os.path.join(tmpdir, "e2e_bundle")
-    nro = put(bundle, "gta_sa.nro", b"NRO0 v1.0.0")
-    symbols = put(bundle, "gta_sa.elf.symbols.txt", b"# symbols v1.0.0\n")
+    nro = _put(bundle, "gta_sa.nro", b"NRO0 v1.0.0")
+    symbols = _put(bundle, "gta_sa.elf.symbols.txt", b"# symbols v1.0.0\n")
+    liberty = _put(bundle, "LibertyNX.nro", b"NRO0 liberty")
 
     sd = os.path.join(tmpdir, "e2e_sd")
-    put(sd, "switch/CarlNX/user/GTASAsf1.b", b"SAVE")
-    put(sd, "switch/CarlNX/user/settings.ini", b"MINE")
-    put(sd, "switch/CarlNX/gta_sa.nro", b"NRO0 old")
-    user_files = {k: v for k, v in tree(sd).items() if "/user/" in k}
+    _put(sd, "switch/CarlNX/user/GTASAsf1.b", b"SAVE")
+    _put(sd, "switch/CarlNX/user/settings.ini", b"MINE")
+    _put(sd, "switch/CarlNX/gta_sa.nro", b"NRO0 old")
+    _put(sd, "switch/LibertyNX/userfiles/GTA3sf1.b", b"SAVE3")
+    user_files = {k: v for k, v in _tree(sd).items() if "/user" in k}
 
     package = os.path.join(tmpdir, "e2e_parent", "CarlNX-Mods_v1.0.0", "CarlNX-Mods_v1.0.0")
     content = {
@@ -2303,7 +2430,7 @@ def _self_test_install(tmpdir: str) -> List[str]:
         "switch/CarlNX/cleo.asi": b"cleo",
         "switch/CarlNX/modloader/modloader.ini": b"default ini",
     }
-    entries = [{"path": p, "sha256": sha256_file(put(package, p, data))} for p, data in content.items()]
+    entries = [{"path": p, "sha256": sha256_file(_put(package, p, data))} for p, data in content.items()]
     manifest = {
         "schema_version": 1,
         "version": "1.0.0",
@@ -2312,46 +2439,44 @@ def _self_test_install(tmpdir: str) -> List[str]:
     }
 
     def write_manifest(**changes) -> None:
-        put(package, ModPackage.MANIFEST_NAME, json.dumps(dict(manifest, **changes)).encode("utf-8"))
+        _put(package, ModPackage.MANIFEST_NAME, json.dumps(dict(manifest, **changes)).encode("utf-8"))
 
     write_manifest()
 
-    real_box, box = messagebox, SilentBox()
+    real_box, box = messagebox, _SilentBox()
     messagebox = box
-    app = CarlNXInstallerApp()
+    app = InstallerApp()
     try:
         app.withdraw()
         check(not app.install_mods_var.get(), "mods option is not OFF by default")
         app.mods_dir = None
-        app._apply_profile_ui()
+        app._render()
         check(app.mods_checkbox.cget("state") == "disabled", "mods option enabled without a package")
 
         app.assets.base_dirs = [os.path.join(tmpdir, "e2e_parent", "CarlNX_Installer")]
         app.mods_dir = app.assets.find_mods_package()
         check(app.mods_dir is not None and os.path.samefile(app.mods_dir, package), "mods package not found")
-        app._apply_profile_ui()
+        app._render()
         check(app.mods_checkbox.cget("state") == "normal", "mods option disabled with a package")
+        app.assets.base_dirs = [bundle]
 
-        app.assets.find_nro_source = lambda *_args: nro  # type: ignore[method-assign]
-        app.validation = ValidationResult(valid=True, status="CLEAN", support_eligible=True)
-        profile = "Standard (CarlNX)"
-
-        def install(with_mods: bool) -> Dict[str, str]:
-            app._run_install_process(
-                sd, game, profile, AppConfig.BUILD_PROFILES[profile], True, False, "", with_mods
-            )
+        def install(with_mods: bool = False, source: str = game, profile: str = "Standard (CarlNX)", **options) -> Dict[str, str]:
+            app._run_install_process(InstallJob(
+                sd_root=sd, game_dir=source, profile_name=profile, prof=AppConfig.BUILD_PROFILES[profile],
+                validation=ValidationResult(valid=True, status="CLEAN", support_eligible=True),
+                install_mods=with_mods, **options))
             app.update()
-            return tree(sd)
+            return _tree(sd)
 
         # Paket yang ditolak tidak boleh mengubah apa pun di SD Card
-        before = tree(sd)
-        put(package, "switch/CarlNX/cleo.asi", b"damaged")
-        check(install(True) == before and box.errors == 1, "damaged plugin was not refused")
-        put(package, "switch/CarlNX/cleo.asi", content["switch/CarlNX/cleo.asi"])
+        before = _tree(sd)
+        _put(package, "switch/CarlNX/cleo.asi", b"damaged")
+        check(install(True) == before and box.count("showerror") == 1, "damaged plugin was not refused")
+        _put(package, "switch/CarlNX/cleo.asi", content["switch/CarlNX/cleo.asi"])
         write_manifest(game={"gta_sa.nro": "0" * 64, "gta_sa.elf.symbols.txt": sha256_file(symbols)})
-        check(install(True) == before and box.errors == 2, "package for another gta_sa.nro was not refused")
+        check(install(True) == before and box.count("showerror") == 2, "package for another gta_sa.nro was not refused")
         write_manifest(game={"gta_sa.nro": sha256_file(nro), "gta_sa.elf.symbols.txt": "0" * 64})
-        check(install(True) == before and box.errors == 3, "package for other symbols was not refused")
+        check(install(True) == before and box.count("showerror") == 3, "package for other symbols was not refused")
         for bad in (
             "switch/CarlNX/user/GTASAsf1.b", "switch/CarlNX/gta_sa.nro", "switch/CarlNX/cleo/../user/GTASAsf1.b",
             "switch/CarlNX/cleo/..\\..\\x", "switch/CarlNX/cleo/.. /x", "C:/x", "/x", "switch/CarlNX/cleo/",
@@ -2364,30 +2489,81 @@ def _self_test_install(tmpdir: str) -> List[str]:
                 pass
         write_manifest()
 
-        # Tanpa mod, di atas instalasi lama
-        after = install(False)
-        check(box.errors == 3, "vanilla install failed")
+        # Tanpa mod, di atas instalasi lama, dengan musik sendiri
+        music = os.path.join(tmpdir, "e2e_music")
+        for name in ("a.mp3", "b.OGG", "c.wav", "cover.jpg"):
+            _put(music, name)
+        after = install(music_dir=music)
+        check(box.count("showerror") == 3, "vanilla install failed")
         check(after.get("switch/CarlNX/gta_sa.nro") == sha256_file(nro), "gta_sa.nro not updated")
         check(after.get("switch/CarlNX/gta_sa.elf.symbols.txt") == sha256_file(symbols), "symbols not installed")
-        check(all(f"switch/CarlNX/{f}/file.bin" in after for f in AppConfig.FOLDERS_TO_COPY), "game files missing")
+        check(all(f"switch/CarlNX/{f}/file.bin" in after for f in AppConfig.GAMES["SA"]["folders"]), "game files missing")
+        check("switch/CarlNX/stream.ini" in after, "stream.ini missing")
         check(not any(p in after for p in content), "mod files installed without the option")
+        tracks = {p.rsplit("/", 1)[1] for p in after if "/User Tracks/" in p}
+        check(tracks == {"a.mp3", "b.OGG", "c.wav"}, f"User Tracks: {tracks}")
+        shutil.rmtree(os.path.join(sd, "switch", "CarlNX", "user", "User Tracks"))
 
         # Dengan mod: modloader.ini milik user tetap, sisanya terpasang
-        own_ini = put(sd, "switch/CarlNX/modloader/modloader.ini", b"my own ini")
+        own_ini = _put(sd, "switch/CarlNX/modloader/modloader.ini", b"my own ini")
         after = install(True)
-        check(box.errors == 3, "install with mods failed")
+        check(box.count("showerror") == 3, "install with mods failed")
         for entry in entries:
             if entry["path"].endswith("modloader.ini"):
                 check(after.get(entry["path"]) == sha256_file(own_ini) != entry["sha256"], "user's modloader.ini replaced")
             else:
                 check(after.get(entry["path"]) == entry["sha256"], f"not installed: {entry['path']}")
         check(os.path.isdir(os.path.join(sd, "switch", "CarlNX", "cleo")), "cleo folder not made")
-        check({k: v for k, v in after.items() if "/user/" in k} == user_files, "user/ was changed")
         with open(os.path.join(sd, "switch", "CarlNX", "carlnx_install.log"), encoding="utf-8") as f:
             log_text = f.read()
         check("\ncarlnx_mods=1.0.0\n" in log_text and "\nsymbols_copied=True\n" in log_text, "log lacks mods/symbols")
-        install(False)
+        check("\nport=CarlNX v1.0.2\n" in log_text, "log lacks the CarlNX version")
+        body, _, signature = log_text.rstrip("\n").rpartition("\nlog_signature=")
+        salted = (body + AppConfig.LOG_SIGNING_SALT).encode("utf-8")
+        check(hashlib.sha256(salted).hexdigest()[:16] == signature, "log signature")
+        install()
         check(tr("EN", "log_mods_old") in app.log_box.get("1.0", "end"), "no warning about older plugins")
+
+        # GTA III: folder sendiri, tanpa cache PC, video hanya jika dipilih, CarlNX & save tidak tersentuh
+        iii = os.path.join(tmpdir, "e2e_iii")
+        _make_iii_copy(iii)
+        carlnx = {k: v for k, v in _tree(sd).items() if k.startswith("switch/CarlNX")}
+        for movies in (False, True):
+            after = install(source=iii, profile="Standard (LibertyNX)", copy_movies=movies)
+            base = "switch/LibertyNX/"
+            check(after.get(base + "LibertyNX.nro") == sha256_file(liberty), "LibertyNX.nro not installed")
+            check(all((base + p) in after for p in AppConfig.III_REQUIRED_FILES), "GTA III files missing")
+            check(not any((base + p) in after for p in AppConfig.GAMES["III"]["skip_files"]), "PC cache was copied")
+            check((base + "movies/GTAtitles.mpg" in after) == movies, f"movies with the option {movies}")
+            check(base + "libertynx_install.log" in after, "no LibertyNX install log")
+        after = _tree(sd)
+        check({k: v for k, v in after.items() if k.startswith("switch/CarlNX")} == carlnx, "CarlNX was changed")
+        check({k: v for k, v in after.items() if "/user" in k} == user_files, "saves or settings were changed")
+        check(box.count("showerror") == 3, "GTA III install failed")
+        check(not app.is_installing, "still installing")
+
+        # Dialog peringatan: sekali per folder, dan "tidak" tidak memblokir salinan yang lengkap
+        real_min, AppConfig.MIN_AUDIO_DIR_GB = AppConfig.MIN_AUDIO_DIR_GB, 0.001
+        pirated = os.path.join(tmpdir, "e2e_bad", "GTA FitGirl Repack")
+        _make_sa_copy(pirated)
+        for path in (pirated, "", pirated + os.sep):
+            app.set_game_folder(path)
+        asked = [call for call in box.calls if call[0] == "askyesno"]
+        check(len(asked) == 1 and asked[0][2].get("icon") == "warning", f"piracy warning: {asked}")
+        check(app.install_btn.cget("state") == "normal", "pirated copy blocked")
+        check(app.validation.badge_key == "badge_unsupported", "pirated copy has no Unsupported badge")
+        os.remove(os.path.join(pirated, "anim", "cuts.img"))
+        app._warned.clear()
+        app.set_game_folder(pirated)
+        check(box.count("askyesno") == 2 and app.install_btn.cget("state") == "disabled", "incomplete copy not blocked")
+        # Tiap kartu mengingat foldernya sendiri
+        app.select_game("III")
+        check(app._get_path(app.game_entry) == "" and not app.validation.valid, "GTA III card shows the other folder")
+        app.set_game_folder(iii)
+        check("LIBERTYNX" in app.install_btn.cget("text") and app.validation.valid, "GTA III card")
+        app.select_game("SA")
+        check(app._get_path(app.game_entry) == pirated, "San Andreas folder was forgotten")
+        AppConfig.MIN_AUDIO_DIR_GB = real_min
     finally:
         messagebox = real_box
         app.destroy()
@@ -2395,51 +2571,70 @@ def _self_test_install(tmpdir: str) -> List[str]:
     return failed
 
 
-def _self_test_sound_banks(tmpdir: str) -> List[str]:
-    """Cek CONFIG & SFX: salinan yang cocok lolos, yang terpotong, tertukar, atau hilang ditolak dengan nama filenya."""
+def _self_test_txd(tmpdir: str, splash: Tuple[Optional[str], Optional[str]]) -> List[str]:
+    if patch_loadscs_txd is None or not all(splash):
+        return [f"patcher or splash pictures missing: {splash}"]
+
+    def chunk(name: bytes) -> bytes:
+        st = struct.pack("<II", 9, 0x02) + name.ljust(32, b"\x00") + (b"\x00" * 48)
+        st_chunk = struct.pack("<III", 0x0001, len(st), 0x1803FFFF) + st
+        return struct.pack("<III", 0x0015, len(st_chunk), 0x1803FFFF) + st_chunk
+
+    payload = chunk(b"eax") + chunk(b"nvidia")
+    txd = _put(tmpdir, "loadscs.txd", struct.pack("<III", 0x0016, len(payload), 0x1803FFFF) + payload)
+    ok, names, message = patch_loadscs_txd(txd, *splash)
+    return [] if ok and {"eax", "nvidia"} <= set(names) else [f"ok={ok}, names={names}, msg={message}"]
+
+
+def _self_test_ui(report: Dict[str, object]) -> List[str]:
     failed: List[str] = []
-    audio = os.path.join(tmpdir, "banks_audio")
-    config, sfx = os.path.join(audio, "CONFIG"), os.path.join(audio, "SFX")
-    os.makedirs(config)
-    os.makedirs(sfx)
-
-    def put(path: str, size: int, data: bytes = b"") -> None:
-        with open(path, "wb") as f:
-            f.write(data.ljust(size, b"\x00"))
-
-    def expect(label: str, name: Optional[str]) -> None:
+    for lang, table in I18N.items():
+        if table.keys() != I18N["EN"].keys():
+            failed.append(f"texts differ between EN and {lang}: {sorted(table.keys() ^ I18N['EN'].keys())}")
+        for key, text in table.items():
+            if set(re.findall(r"{(\w+)", text)) != set(re.findall(r"{(\w+)", I18N["EN"][key])):
+                failed.append(f"placeholders of {key} differ in {lang}")
+    app = InstallerApp()
+    try:
+        app.withdraw()
+        texts = []
         for lang in I18N:
-            error = GameValidator.check_sound_banks(audio, sfx, lang=lang)
-            if (error is None) != (name is None) or (name and name not in str(error)):
-                failed.append(f"{label} ({lang}): {error!r}")
+            for game in AppConfig.GAMES:
+                app._on_language_changed(lang)
+                app.select_game(game)
+                texts.append(app.install_btn.cget("text"))
+        report["install_buttons"] = texts
+        if len(set(texts)) != len(texts):
+            failed.append(f"install buttons: {texts}")
+        for name in (
+            "emblem_carlnx.png", "emblem_libertynx.png", "ganton.png", "icon_folder.png", "icon_sd.png",
+            "icon_download.png", "icon_cup.png", "icon_gift.png", "discord.png", "status_ok.png", "status_warn.png",
+            "status_error.png", "status_idle.png",
+        ):
+            if app.assets.load_image(name, (16, 16)) is None:
+                failed.append(f"missing picture: {name}")
+        if not app.assets.find_asset("ganton.ico"):
+            failed.append("missing ganton.ico")
+    finally:
+        app.destroy()
+    return failed
 
-    pak_count = len(AppConfig.SFX_FILES)
-    bank_count = AppConfig.AUDIO_CONFIG_SIZES["BankLkup.dat"] // 12
-    bank_bytes = AppConfig.SFX_BANK_HEADER_BYTES + 100
-    lookup = b"".join(struct.pack("<B3xII", i % pak_count, i // pak_count * bank_bytes, 100) for i in range(bank_count))
-    sfx_sizes = {
-        name: len(range(pak, bank_count, pak_count)) * bank_bytes for pak, name in enumerate(AppConfig.SFX_FILES)
-    }
 
-    def reset() -> None:
-        for name, size in AppConfig.AUDIO_CONFIG_SIZES.items():
-            put(os.path.join(config, name), size, lookup if name == "BankLkup.dat" else b"")
-        for name, size in sfx_sizes.items():
-            put(os.path.join(sfx, name), size)
-
-    reset()
-    expect("matching sound banks refused", None)
-    put(os.path.join(sfx, "GENRL"), sfx_sizes["GENRL"] - 1)
-    expect("short GENRL accepted", "SFX/GENRL")
-    put(os.path.join(sfx, "GENRL"), sfx_sizes["GENRL"] + 1)
-    expect("another copy's GENRL accepted", "SFX/GENRL")
-    os.remove(os.path.join(sfx, "GENRL"))
-    expect("missing GENRL accepted", "SFX/GENRL")
-    reset()
-    put(os.path.join(config, "BankLkup.dat"), 4644, lookup[:4644])
-    expect("short BankLkup.dat accepted", "CONFIG/BankLkup.dat")
-    os.remove(os.path.join(config, "BankLkup.dat"))
-    expect("missing BankLkup.dat accepted", "CONFIG/BankLkup.dat")
+def _self_test_nro_lookup(tmpdir: str) -> List[str]:
+    failed: List[str] = []
+    assets = AssetManager()
+    for nro_name, folder in (("gta_sa.nro", "CarlNX"), ("LibertyNX.nro", "LibertyNX")):
+        root = os.path.join(tmpdir, f"bundle_{folder}")
+        program = os.path.join(root, "Installer", "nested")
+        os.makedirs(program)
+        # Isi kartu SD di sebelah folder program, lalu root zip rilis dua tingkat di atasnya
+        for path, base in ((f"switch/{folder}/{nro_name}", os.path.dirname(program)), (nro_name, program)):
+            expected = _put(root, path)
+            assets.base_dirs = [base]
+            found = assets.find_nro_source(nro_name, folder)
+            if not found or not os.path.samefile(found, expected):
+                failed.append(f"{path} from {base}: {found}")
+            os.remove(expected)
     return failed
 
 
@@ -2447,39 +2642,10 @@ def _run_self_test(out_path: str) -> int:
     import tempfile
 
     report: Dict[str, object] = {
-        "ok": False,
-        "app_version": AppConfig.APP_VERSION,
-        "frozen": bool(getattr(sys, "frozen", False)),
+        "ok": False, "app_version": AppConfig.APP_VERSION, "frozen": bool(getattr(sys, "frozen", False)),
         "executable": sys.executable,
-        "ssl_excluded": False,
-        "_ssl_excluded": False,
-        "icons_loaded": {},
-        "window_icon": None,
-        "splash_assets": [],
-        "language_toggle_ok": False,
-        "webbrowser_ok": False,
-        "log_signing_ok": False,
-        "log_signature": "",
-        "txd_patch_ok": False,
-        "txd_patched_names": [],
-        "nro_lookup_ok": False,
-        "sound_bank_check_ok": False,
-        "install_and_mods_ok": False,
-        "errors": [],
     }
-    errors: List[str] = report["errors"]  # type: ignore[assignment]
-
-    try:
-        import ssl  # noqa: F401
-        report["ssl_excluded"] = False
-    except ImportError:
-        report["ssl_excluded"] = True
-
-    try:
-        import _ssl  # noqa: F401
-        report["_ssl_excluded"] = False
-    except ImportError:
-        report["_ssl_excluded"] = True
+    errors: List[str] = []
 
     # Installer publik tidak boleh membawa file game
     game_files = []
@@ -2491,169 +2657,28 @@ def _run_self_test(out_path: str) -> int:
                 if name.lower() == "timecyc.dat"
                 or name.lower().endswith((".txd", ".fxp", ".ipl", ".ide", ".dff", ".col", ".ifp", ".img", ".gxt", ".scm"))
             ]
-    report["bundled_game_files"] = game_files
     if game_files:
         errors.append(f"game files are bundled: {game_files}")
 
-    app: Optional[CarlNXInstallerApp] = None
-    try:
-        app = CarlNXInstallerApp()
-        app.withdraw()
-        app.update_idletasks()
-
-        app._on_language_changed("ID")
-        id_btn = app.install_btn.cget("text")
-        app._on_language_changed("EN")
-        en_btn = app.install_btn.cget("text")
-        report["language_toggle_ok"] = (id_btn != en_btn and bool(id_btn) and bool(en_btn))
-        if not report["language_toggle_ok"]:
-            errors.append(f"language toggle check failed: id={id_btn!r}, en={en_btn!r}")
-
-        icon_results = {}
-        for icon_name in ("discord.png", "steam.png", "pcgames.png", "rockstar.png"):
-            icon_results[icon_name] = app.assets.load_icon(icon_name, size=(16, 16)) is not None
-        report["icons_loaded"] = icon_results
-        if not all(icon_results.values()):
-            errors.append(f"missing PNG icons: {icon_results}")
-
-        win_ico = app.assets.find_window_icon()
-        report["window_icon"] = win_ico
-        if not win_ico or not os.path.isfile(win_ico):
-            errors.append("window icon not found by AssetManager")
-
-        eax_img, nv_img = app.assets.find_splash_assets()
-        report["splash_assets"] = [eax_img, nv_img]
-        if not (eax_img and nv_img and os.path.isfile(eax_img) and os.path.isfile(nv_img)):
-            errors.append("splash_eax.jpeg or splash_nvidia_qr.jpeg not found by AssetManager")
-        app.update_idletasks()
-    except Exception as exc:
-        errors.append(f"UI init/asset check failed: {exc}")
-    finally:
-        if app is not None:
+    with tempfile.TemporaryDirectory(prefix="ganton_selftest_") as tmpdir:
+        for name, test in (
+            ("ui", lambda: _self_test_ui(report)),
+            ("browser", lambda: [] if webbrowser.get() else ["no browser"]),
+            ("nro_lookup", lambda: _self_test_nro_lookup(tmpdir)),
+            ("txd_patch", lambda: _self_test_txd(tmpdir, AssetManager().find_splash_assets())),
+            ("validation", lambda: _self_test_validation(tmpdir)),
+            ("install", lambda: _self_test_install(tmpdir)),
+        ):
             try:
-                app.destroy()
-            except Exception:
-                pass
+                failures = test()
+            except Exception as exc:
+                failures = [f"{type(exc).__name__}: {exc}"]
+            report[name] = not failures
+            errors += [f"{name}: {failure}" for failure in failures]
 
-    try:
-        browser = webbrowser.get()
-        report["webbrowser_ok"] = browser is not None
-    except Exception as exc:
-        errors.append(f"webbrowser.get() failed: {exc}")
-
-    with tempfile.TemporaryDirectory(prefix="carlnx_selftest_") as tmpdir:
-        try:
-            game_dir = os.path.join(tmpdir, "game")
-            target_dir = os.path.join(tmpdir, "sd", "switch", "CarlNX")
-            os.makedirs(os.path.join(game_dir, "models"), exist_ok=True)
-            with open(os.path.join(game_dir, "stream.ini"), "w", encoding="utf-8") as f:
-                f.write("memory 13500\n")
-
-            dummy_val = ValidationResult(
-                valid=True,
-                status="CLEAN",
-                support_eligible=True,
-                platform_key="PCGAMES",
-                platform_label="PCGAMES / Retail",
-                source_label="Retail / Official / Manual Dump",
-                exe_size=14383616,
-                stream_count=16,
-                audio_size_gb=3.20,
-            )
-            prof_cfg = AppConfig.BUILD_PROFILES["Standard (CarlNX)"]
-            log_path = InstallLogWriter.write_log(
-                target_dir=target_dir,
-                game_dir=game_dir,
-                profile_name="Standard (CarlNX)",
-                profile_cfg=prof_cfg,
-                validation=dummy_val,
-                nro_copied=False,
-                mp3_copied=False,
-                copied_files_count=1,
-            )
-            with open(log_path, "r", encoding="utf-8") as f:
-                log_text = f.read()
-            sig_match = re.search(r"^log_signature=([0-9a-f]{16})$", log_text, re.MULTILINE)
-            if sig_match:
-                report["log_signing_ok"] = True
-                report["log_signature"] = sig_match.group(1)
-            else:
-                errors.append("InstallLogWriter output missing valid 16-hex log_signature")
-        except Exception as exc:
-            errors.append(f"InstallLogWriter test failed: {exc}")
-
-        try:
-            if patch_loadscs_txd is None:
-                raise RuntimeError("patch_loadscs_txd is None")
-            eax_img, nv_img = report["splash_assets"]  # type: ignore[misc]
-            if not (eax_img and nv_img):
-                raise RuntimeError("splash assets unavailable for TXD patch test")
-
-            def _make_tex_chunk(name: bytes) -> bytes:
-                st = struct.pack("<II", 9, 0x02) + name.ljust(32, b"\x00") + (b"\x00" * 48)
-                st_chunk = struct.pack("<III", 0x0001, len(st), 0x1803FFFF) + st
-                return struct.pack("<III", 0x0015, len(st_chunk), 0x1803FFFF) + st_chunk
-
-            txd_payload = _make_tex_chunk(b"eax") + _make_tex_chunk(b"nvidia")
-            txd_bytes = struct.pack("<III", 0x0016, len(txd_payload), 0x1803FFFF) + txd_payload
-            txd_file = os.path.join(tmpdir, "loadscs.txd")
-            with open(txd_file, "wb") as f:
-                f.write(txd_bytes)
-
-            ok_txd, patched_names, txd_msg = patch_loadscs_txd(txd_file, eax_img, nv_img)
-            report["txd_patch_ok"] = bool(ok_txd and "eax" in patched_names and "nvidia" in patched_names)
-            report["txd_patched_names"] = patched_names
-            if not report["txd_patch_ok"]:
-                errors.append(f"patch_loadscs_txd test failed: ok={ok_txd}, names={patched_names}, msg={txd_msg}")
-        except Exception as exc:
-            errors.append(f"TXD patcher test failed: {exc}")
-
-        try:
-            nro_rel = os.path.join(tmpdir, "bundle_root", "switch", "CarlNX", "gta_sa.nro")
-            os.makedirs(os.path.dirname(nro_rel), exist_ok=True)
-            with open(nro_rel, "wb") as f:
-                f.write(b"NRO0")
-            sub_dir = os.path.join(tmpdir, "bundle_root", f"CarlNX_Installer_{AppConfig.APP_VERSION}")
-            os.makedirs(sub_dir, exist_ok=True)
-            am = AssetManager()
-            am.base_dirs = [sub_dir]
-            found_nro = am.find_nro_source("gta_sa.nro", "CarlNX")
-            report["nro_lookup_ok"] = (
-                found_nro is not None and os.path.normcase(os.path.abspath(found_nro)) == os.path.normcase(os.path.abspath(nro_rel))
-            )
-            if not report["nro_lookup_ok"]:
-                errors.append(f"find_nro_source relative lookup mismatch: got={found_nro!r}, expected={nro_rel!r}")
-            os.remove(nro_rel)
-            nro_zip = os.path.join(tmpdir, "bundle_root", "gta_sa.nro")
-            with open(nro_zip, "wb") as f:
-                f.write(b"NRO0")
-            am.base_dirs = [os.path.join(sub_dir, "nested")]
-            os.makedirs(am.base_dirs[0])
-            found_nro = am.find_nro_source("gta_sa.nro", "CarlNX")
-            if found_nro is None or not os.path.samefile(found_nro, nro_zip):
-                report["nro_lookup_ok"] = False
-                errors.append(f"find_nro_source missed the release zip's gta_sa.nro: got={found_nro!r}")
-        except Exception as exc:
-            errors.append(f"find_nro_source test failed: {exc}")
-
-        try:
-            bank_errors = _self_test_sound_banks(tmpdir)
-            report["sound_bank_check_ok"] = not bank_errors
-            errors.extend(f"sound bank test: {e}" for e in bank_errors)
-        except Exception as exc:
-            errors.append(f"sound bank test failed: {type(exc).__name__}: {exc}")
-
-        try:
-            install_errors = _self_test_install(tmpdir)
-            report["install_and_mods_ok"] = not install_errors
-            errors.extend(f"install test: {e}" for e in install_errors)
-        except Exception as exc:
-            errors.append(f"install test failed: {type(exc).__name__}: {exc}")
-
-    report["ok"] = len(errors) == 0
-    out_dir = os.path.dirname(os.path.abspath(out_path))
-    if out_dir:
-        os.makedirs(out_dir, exist_ok=True)
+    report["errors"] = errors
+    report["ok"] = not errors
+    os.makedirs(os.path.dirname(os.path.abspath(out_path)), exist_ok=True)
     with open(out_path, "w", encoding="utf-8") as f:
         json.dump(report, f, indent=2)
     return 0 if report["ok"] else 1
@@ -2667,5 +2692,4 @@ if __name__ == "__main__":
             os.environ["LD_LIBRARY_PATH"] = os.environ.pop("LD_LIBRARY_PATH_ORIG")
     if len(sys.argv) >= 3 and sys.argv[1] == "--self-test":
         sys.exit(_run_self_test(sys.argv[2]))
-    app = CarlNXInstallerApp()
-    app.mainloop()
+    InstallerApp().mainloop()
