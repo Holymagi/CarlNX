@@ -2093,6 +2093,8 @@ unsigned portRqTexturesReused, portRqTexturesNew;
 unsigned long long portGpuNs;
 unsigned portGpuFrames;
 bool portGpuTimerWanted;
+// and the samples a pixel its back buffer has, as the driver says (1: no multisampling)
+unsigned portBackSamples = 1;
 
 // CarlNX v0.9.1: the finished frames' time on this thread since the start, for the benchmark
 static unsigned long long switchLimitNs, switchGameNs, switchDrawNs;
@@ -2291,6 +2293,15 @@ static void SwitchTraceFrame(unsigned long long loopStart, unsigned long long li
         switchGameNs += switchIdleMarks[1] - idleStart;
         switchDrawNs += now - switchIdleMarks[1];
     }
+    // the GPU's frames whose time has come since the last one here: those of some frames ago, one as a rule
+    static unsigned long long gpuNs;
+    static unsigned gpuFrames;
+    const unsigned long long gpuNsNow = __atomic_load_n(&portGpuNs, __ATOMIC_RELAXED);
+    const unsigned gpuFramesNow = __atomic_load_n(&portGpuFrames, __ATOMIC_RELAXED);
+    const unsigned long long frameGpuNs = gpuNsNow - gpuNs;
+    const unsigned frameGpuFrames = gpuFramesNow - gpuFrames;
+    gpuNs = gpuNsNow;
+    gpuFrames = gpuFramesNow;
     bool telemetry = CarlNXTelemetryEnabled() != 0;
     bool skip = switchSkipNextFrame || !lastEnd || FrontEndMenuManager.m_field5c || CTimer::m_UserPause;
     switchSkipNextFrame = false;
@@ -2384,6 +2395,8 @@ static void SwitchTraceFrame(unsigned long long loopStart, unsigned long long li
         frame.waitNs = idleStart - loopStart + (portRateQueueWait - queueWait);
         frame.swapNs = rqFrameNs[3];
         frame.idleNs = rqFrameNs[4];
+        frame.gpuNs = frameGpuNs;
+        frame.gpuFrames = frameGpuFrames;
         CarlNXOverlayAddFrame(frame);
     }
 
@@ -2401,7 +2414,9 @@ static void SwitchTraceFrame(unsigned long long loopStart, unsigned long long li
     // tracer can write or the benchmark measures: with ShowFPS and the Debug Menu off, play does no extra timing
     const bool benchmark = CarlNXBenchmarkIsActive();
     portRateTrace = switchEnvRateTrace || telemetry || benchmark;
-    __atomic_store_n(&portGpuTimerWanted, benchmark, __ATOMIC_RELAXED);
+    // the GPU's timer only for what shows its time: the benchmark and the FPS bar's DETAILS
+    const bool gpuTimer = benchmark || CarlNXOverlayMode() == CARLNX_OVERLAY_DETAILS;
+    __atomic_store_n(&portGpuTimerWanted, gpuTimer, __ATOMIC_RELAXED);
 }
 #endif
 

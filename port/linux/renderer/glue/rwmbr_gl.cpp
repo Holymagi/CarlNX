@@ -34,6 +34,10 @@ extern "C" void *__stdcall eglGetProcAddress(const char *name) { return PortWind
 extern "C" void *eglGetProcAddress(const char *name) { return PortWindowGLGetProcAddress(name); }
 #endif
 
+#ifdef __SWITCH__
+extern unsigned portBackSamples;  // osw_linux.cpp's: the count the back buffer really has
+#endif
+
 namespace {
 
 int backWidth = 640, backHeight = 480;
@@ -64,6 +68,9 @@ GLuint resolveFramebuffer, resolveColour;  // the multisampled back buffer resol
 #endif
 #ifndef GL_SAMPLES
 #define GL_SAMPLES 0x80A9
+#endif
+#ifndef GL_RENDERBUFFER_SAMPLES
+#define GL_RENDERBUFFER_SAMPLES 0x8CAB
 #endif
 #ifndef GL_NUM_SAMPLE_COUNTS
 #define GL_NUM_SAMPLE_COUNTS 0x9380
@@ -149,6 +156,48 @@ bool MakeResolveFramebuffer()
     return glCheckFramebufferStatus(GL_FRAMEBUFFER) == GL_FRAMEBUFFER_COMPLETE;
 }
 
+#ifdef __SWITCH__
+// CarlNX v1.0.2: the samples the driver says a renderbuffer has (GL ES 3.0's query), 1 for one that isn't multisampled
+unsigned RenderbufferSamples(GLuint renderbuffer)
+{
+    GLint samples = 0;
+    glBindRenderbuffer(GL_RENDERBUFFER, renderbuffer);
+    glGetRenderbufferParameteriv(GL_RENDERBUFFER, GL_RENDERBUFFER_SAMPLES, &samples);
+    return samples > 1 ? (unsigned)samples : 1;
+}
+
+// the back buffer as the driver made it, beside the antialiasing chosen. Only after its storage is made: at the start,
+// and when the video mode or the antialiasing changes
+void LogBackBuffer()
+{
+    const unsigned chosen = PortRendererSamples(), counts = PortRendererSampleCounts();
+    unsigned colour = 1, depth = 1;
+    if (backFramebuffer && renderbufferStorageMultisample) {
+        while (glGetError() != GL_NO_ERROR) {
+        }
+        colour = RenderbufferSamples(backColour);
+        depth = RenderbufferSamples(backDepth);
+        if (glGetError() != GL_NO_ERROR) {
+            PortSwitchLogWarn("[Render] the driver doesn't tell the back buffer's samples: %d asked", backSamples);
+            colour = depth = (unsigned)backSamples;
+        }
+    }
+    __atomic_store_n(&portBackSamples, colour, __ATOMIC_RELAXED);
+
+    char available[32] = "1";
+    size_t length = 1;
+    for (unsigned n = 2; n <= 64; n <<= 1)
+        if ((counts & n) && length < sizeof(available)) {
+            const int added = snprintf(available + length, sizeof(available) - length, ",%u", n);
+            length += added > 0 ? (size_t)added : 0;
+        }
+    PortSwitchLogLevelV(colour < chosen || !backFramebuffer ? SWITCH_LOG_WARN : SWITCH_LOG_INFO,
+                        "[Render] back buffer %dx%d: MSAA chosen=%u driver=%u (depth %u), available=%s%s", backWidth,
+                        backHeight, chosen, colour, depth, available,
+                        backFramebuffer ? "" : "; incomplete, drawing to the window");
+}
+#endif
+
 // on the GL thread: the back buffer's storage at the wanted size, on the same framebuffer name (the render queue
 // keeps it)
 void SizeBackBuffer()
@@ -184,6 +233,9 @@ void SizeBackBuffer()
     if (getenv("GTASA_PORT_TRACE"))
         fprintf(stderr, "renderer: back buffer %dx%d, %d sample%s\n", backWidth, backHeight, backSamples,
                 backSamples > 1 ? "s" : "");
+#ifdef __SWITCH__
+    LogBackBuffer();
+#endif
 }
 
 // on the GL thread: the framebuffer that has the back buffer's pixels to read, the back buffer itself or, when it's
@@ -329,7 +381,7 @@ void PortRendererReadPixels(int x, int y, int width, int height, void *pixels)
 }
 
 #ifdef __SWITCH__
-// CarlNX v0.9.1: the GPU's own time for each frame, while the benchmark asks for it (osw_linux.cpp's
+// CarlNX v0.9.1: the GPU's own time for each frame, while the benchmark or the FPS bar's DETAILS want it (osw_linux's
 // portGpuTimerWanted): GL_EXT_disjoint_timer_query's elapsed time from after one swap to just before the next. The
 // GPU's waits for more commands count in it, so it's the most the frame can have cost the GPU. A result is read frames
 // later, once it's there: nothing waits for one
@@ -371,7 +423,7 @@ void FindGpuTimer()
                 gpuTimerState = 1;
         }
     }
-    PortSwitchLogInfo("[Benchmark] the GPU's timer: %s", gpuTimerState > 0 ? "there" : "not there");
+    PortSwitchLogInfo("[Render] the GPU's timer: %s", gpuTimerState > 0 ? "there" : "not there");
 }
 
 void GpuTimerEnd()
@@ -412,7 +464,7 @@ void GpuTimerBegin()
         checked = true;
         if (glGetError() != GL_NO_ERROR) {
             gpuTimerState = -1;
-            PortSwitchLogWarn("[Benchmark] the GPU's timer doesn't start: not used");
+            PortSwitchLogWarn("[Render] the GPU's timer doesn't start: not used");
             return;
         }
     }
